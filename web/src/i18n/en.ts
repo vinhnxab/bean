@@ -112,6 +112,13 @@ export const en: Record<MessageKey, string> = {
   "chat.scrollToBottom": "Scroll to bottom",
   "chat.newMessages": "New messages",
   "chat.logout": "Sign out",
+  // --- Attach an image to a message (send image from chat) -------------------
+  "chat.image.attach": "Attach an image",
+  "chat.image.remove": "Remove attached image",
+  "chat.image.tooLarge": "The image is too large — choose a smaller one.",
+  "chat.image.processing": "Processing image…",
+  "chat.image.invalid": "This image could not be read. Try a PNG, JPEG or WebP image.",
+  "chat.image.alt": "Image sent in the conversation",
   // --- System notifications while the tab is hidden (bell button on TopNav) ---
   "notify.enable": "Enable notifications when you leave the tab",
   "notify.disable": "Disable background notifications",

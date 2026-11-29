@@ -159,6 +159,7 @@ async fn turn_with(
         llm: &provider,
         config: &c,
         session: SessionId::new(1),
+        user_image: None,
         user_text: "làm đi".into(),
         io: owned_io.clone(),
         cancel: owned_io.cancel.clone(),

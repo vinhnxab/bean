@@ -32,6 +32,33 @@ fn user_message_round_trips() {
 }
 
 #[test]
+fn user_message_with_image_round_trips() {
+    let image = bean_types::ImageBlock::new(
+        "image/png",
+        "aGVsbG8",
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    )
+    .unwrap();
+    let message = Message::user_with_image("nhìn ảnh này đi", image.clone());
+    let json = serde_json::to_string(&message).unwrap();
+    let back: Message = serde_json::from_str(&json).unwrap();
+    assert_eq!(message, back);
+    assert_eq!(back.role, Role::User);
+    assert_eq!(back.text.as_deref(), Some("nhìn ảnh này đi"));
+    assert_eq!(back.image.as_ref(), Some(&image));
+
+    // Text rỗng hợp lệ — người dùng được gửi mỗi ảnh không kèm chữ.
+    let bare = Message::user_with_image("", image);
+    let back_bare: Message = serde_json::from_str(&serde_json::to_string(&bare).unwrap()).unwrap();
+    assert_eq!(back_bare, bare);
+    assert!(back_bare.image.is_some());
+
+    // Message cũ (không có trường image) vẫn deserialize được.
+    let legacy: Message = serde_json::from_value(json!({ "role": "user", "text": "cũ" })).unwrap();
+    assert_eq!(legacy, Message::user("cũ"));
+}
+
+#[test]
 fn tool_pair_stays_consistent_through_serde() {
     let call = ToolCall::new("call_1", "read_file", json!({ "path": "a.txt" }));
     let assistant = Message::assistant(Some("đọc file".to_string()), vec![call.clone()]);

@@ -177,6 +177,7 @@ async fn run(
         llm: &provider,
         config: &config,
         session: SessionId::new(1),
+        user_image: None,
         user_text: "bắt đầu".into(),
         io: owned_io.clone(),
         cancel: owned_io.cancel.clone(),

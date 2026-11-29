@@ -37,6 +37,8 @@ pub struct Incoming {
     /// [`bean_types::RolePermissions::restrict_to_safe_only`]) và chèn hướng dẫn trả lời
     /// ngắn vào system prompt. Adapter web đặt cờ này khi tin nhắn đến từ nút mic.
     pub voice: bool,
+    /// Ảnh đính kèm tin nhắn (gửi ảnh từ chat); `None` khi là tin thuần chữ.
+    pub image: Option<ImageBlock>,
 }
 
 impl Incoming {
@@ -56,6 +58,7 @@ impl Incoming {
             session_id: None,
             project: None,
             voice: false,
+            image: None,
         }
     }
 
@@ -77,6 +80,13 @@ impl Incoming {
     #[must_use]
     pub fn with_voice(mut self, voice: bool) -> Self {
         self.voice = voice;
+        self
+    }
+
+    /// Gắn ảnh đính kèm tin nhắn (gửi ảnh từ chat).
+    #[must_use]
+    pub fn with_image(mut self, image: impl Into<Option<ImageBlock>>) -> Self {
+        self.image = image.into();
         self
     }
 }

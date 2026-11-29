@@ -137,6 +137,7 @@ async fn fake_provider_loads_matching_skill_before_answering() {
         llm: &provider,
         config: &config,
         session: SessionId::new(1),
+        user_image: None,
         user_text: "Hãy nghiên cứu chủ đề này.".to_string(),
         io: owned_io.clone(),
         cancel: owned_io.cancel.clone(),

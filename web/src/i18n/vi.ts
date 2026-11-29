@@ -116,6 +116,13 @@ export const vi = {
   "chat.scrollToBottom": "Cuộn xuống cuối",
   "chat.newMessages": "Có tin nhắn mới",
   "chat.logout": "Đăng xuất",
+  // --- Đính kèm ảnh vào tin nhắn (gửi ảnh từ chat) ----------------------------
+  "chat.image.attach": "Đính kèm ảnh",
+  "chat.image.remove": "Xoá ảnh đính kèm",
+  "chat.image.tooLarge": "Ảnh quá lớn — hãy chọn ảnh nhỏ hơn.",
+  "chat.image.processing": "Đang xử lý ảnh…",
+  "chat.image.invalid": "Không đọc được ảnh này. Hãy thử ảnh PNG, JPEG hoặc WebP.",
+  "chat.image.alt": "Ảnh đã gửi trong hội thoại",
   // --- Thông báo hệ thống khi tab đang ẩn (nút chuông trên TopNav) ------------
   "notify.enable": "Bật thông báo khi rời tab",
   "notify.disable": "Tắt thông báo nền",

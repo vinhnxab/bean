@@ -158,6 +158,7 @@ async fn turn(
         llm: &provider,
         config: &c,
         session: SessionId::new(1),
+        user_image: None,
         user_text: "đọc ghi chú dự án giúp tôi".into(),
         io: owned_io.clone(),
         cancel: owned_io.cancel.clone(),

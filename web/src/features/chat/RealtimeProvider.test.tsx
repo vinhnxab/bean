@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { queryKeys } from "@/features/auth/queries";
-import { RealtimeProvider } from "@/features/chat/RealtimeProvider";
+import { RealtimeProvider, useRealtime } from "@/features/chat/RealtimeProvider";
 import { renderManagement } from "@/test/management";
 import { testServer } from "@/test/server";
 
@@ -24,6 +25,8 @@ let lastSocket: FakeWebSocket | null = null;
 
 class FakeWebSocket {
   readyState = 1;
+  /** Mọi frame client gửi lên — dùng để kiểm wire shape của `ClientMsg`. */
+  sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
@@ -33,7 +36,10 @@ class FakeWebSocket {
     lastSocket = this;
   }
 
-  send(): void {}
+  send(data: string): void {
+    this.sent.push(data);
+  }
+
   close(): void {
     this.onclose?.();
   }
@@ -150,6 +156,63 @@ describe("RealtimeProvider — notification (M13)", () => {
     expect(sessions.calls()).toBe(before.s);
     expect(messages.calls()).toBe(before.m);
     expect(drafts.calls()).toBe(before.d);
+  });
+});
+
+/** Nút gọi `sendStart` với đúng tham số test cần kiểm trên wire. */
+function StartButton({ image }: { image?: { media_type: string; data: string } }) {
+  const { sendStart } = useRealtime();
+  return (
+    <button type="button" onClick={() => sendStart(7, "nội dung", false, image)}>
+      send
+    </button>
+  );
+}
+
+describe("RealtimeProvider — gửi Start (gửi ảnh từ chat)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    lastSocket = null;
+  });
+
+  it("kèm ảnh: ClientMsg Start đúng shape ImageDto trên wire", async () => {
+    const user = userEvent.setup();
+    renderManagement(
+      <RealtimeProvider>
+        <StartButton image={{ media_type: "image/png", data: "QUJD" }} />
+      </RealtimeProvider>,
+    );
+    await waitFor(() => expect(lastSocket).not.toBeNull());
+    lastSocket?.onopen?.();
+
+    await user.click(screen.getByRole("button", { name: "send" }));
+
+    await waitFor(() => expect(lastSocket?.sent.length).toBeGreaterThan(0));
+    const sent = JSON.parse(lastSocket?.sent[0] ?? "") as unknown;
+    expect(sent).toEqual({
+      type: "start",
+      session_id: 7,
+      text: "nội dung",
+      voice: false,
+      image: { media_type: "image/png", data: "QUJD" },
+    });
+  });
+
+  it("lượt thường (không ảnh): wire không chứa khoá image", async () => {
+    const user = userEvent.setup();
+    renderManagement(
+      <RealtimeProvider>
+        <StartButton />
+      </RealtimeProvider>,
+    );
+    await waitFor(() => expect(lastSocket).not.toBeNull());
+    lastSocket?.onopen?.();
+
+    await user.click(screen.getByRole("button", { name: "send" }));
+
+    await waitFor(() => expect(lastSocket?.sent.length).toBeGreaterThan(0));
+    const sent = JSON.parse(lastSocket?.sent[0] ?? "") as Record<string, unknown>;
+    expect(Object.hasOwn(sent, "image")).toBe(false);
   });
 });
 

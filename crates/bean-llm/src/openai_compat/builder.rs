@@ -37,15 +37,26 @@ pub fn build_request_body(req: ChatRequest<'_>, model: &str, stream: bool) -> Va
     for m in req.messages {
         match m.role {
             Role::User => {
-                if let Some(text) = &m.text {
+                let text = m.text.as_deref().unwrap_or_default();
+                if let Some(image) = &m.image {
+                    // (gửi ảnh từ chat) Text + ảnh gộp trong MỘT message user với
+                    // content là mảng part — đúng spec Chat Completions. Không tách
+                    // thành hai message như đường tool result (mục M26) vì tách
+                    // thì thứ tự message user liên tiếp dễ bị provider compat gộp
+                    // sai hoặc từ chối.
+                    let mut parts: Vec<Value> = Vec::new();
+                    if !text.is_empty() {
+                        parts.push(json!({ "type": "text", "text": text }));
+                    }
+                    parts.push(image_url_part(image));
+                    messages.push(json!({ "role": "user", "content": parts }));
+                } else if !text.is_empty() {
                     messages.push(json!({
                         "role": "user",
                         "content": text
                     }));
-                } else {
-                    // OpenAI compat provider: chưa có tool input builder cho file/image ở v1.
-                    // Nếu gặp message User rỗng text (có thể do lỗi upstream), bỏ qua.
                 }
+                // text rỗng + không ảnh: bỏ qua (như trước — lỗi upstream).
             }
             Role::Assistant => {
                 let mut wire = json!({"role": "assistant"});
@@ -128,16 +139,22 @@ pub fn build_request_body(req: ChatRequest<'_>, model: &str, stream: bool) -> Va
 /// `media_type` được kiểm lại: lịch sử cũ (đọc từ DB) có thể ghi media type lạ, và một media
 /// type lạ sẽ khiến API trả 400 — hỏng cả lượt chat chứ không chỉ tool ảnh.
 fn image_user_message(image: &ImageBlock) -> Value {
+    json!({
+        "role": "user",
+        "content": [image_url_part(image)]
+    })
+}
+
+/// `ImageBlock` → part `image_url` dạng data-URI (dùng chung cho đường tool result M26
+/// và đường user đính kèm ảnh).
+fn image_url_part(image: &ImageBlock) -> Value {
     let media_type = if ALLOWED_IMAGE_MEDIA_TYPES.contains(&image.media_type.as_str()) {
         image.media_type.as_str()
     } else {
         "image/png"
     };
     json!({
-        "role": "user",
-        "content": [{
-            "type": "image_url",
-            "image_url": { "url": format!("data:{media_type};base64,{}", image.data) }
-        }]
+        "type": "image_url",
+        "image_url": { "url": format!("data:{media_type};base64,{}", image.data) }
     })
 }

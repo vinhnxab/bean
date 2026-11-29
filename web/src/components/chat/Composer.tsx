@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { ArrowUpIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { VoiceButton } from "@/components/chat/VoiceButton";
 import { useI18n } from "@/i18n";
@@ -36,6 +36,19 @@ export type ComposerProps = {
   voiceEnabled?: boolean;
   /** Kết quả STT được gửi thẳng như một lượt voice (Safe-only + trả lời ngắn). */
   onVoice?: (text: string) => void;
+  /**
+   * Ảnh đính kèm đang chờ gửi (gửi ảnh từ chat): `data:` URI cho thumbnail,
+   * `null` khi không có. Tối đa một ảnh mỗi tin — chọn ảnh mới là thay ảnh cũ.
+   */
+  imagePreview?: string | null;
+  /** Đang đọc/resize ảnh: nút gửi khoá, chip hiện trạng thái chờ. */
+  imageBusy?: boolean;
+  /** Lỗi ảnh (quá lớn, không đọc được) — hiển thị dưới khung soạn, viền khung đỏ. */
+  imageError?: string | null;
+  /** Nhận file từ nút đính kèm hoặc paste; không có thì ẩn nút đính kèm. */
+  onPickImage?: (file: File) => void;
+  /** Xoá ảnh đang đính kèm (nút ✕ trên chip). */
+  onRemoveImage?: () => void;
 };
 
 export function Composer({
@@ -49,10 +62,20 @@ export function Composer({
   sendError,
   voiceEnabled = false,
   onVoice,
+  imagePreview = null,
+  imageBusy = false,
+  imageError = null,
+  onPickImage,
+  onRemoveImage,
 }: ComposerProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLTextAreaElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const hasImage = Boolean(imagePreview);
+  // Gửi được khi có chữ HOẶC có ảnh; đang chuẩn bị ảnh thì khoá — ảnh chưa có
+  // trong state, gửi bây giờ là mất ảnh (chuẩn bị xong mới enable lại).
+  const canSend = !disabled && !imageBusy && (value.trim().length > 0 || hasImage);
 
   // Gửi ↔ Dừng là hai nút khác nhau (hai nhánh JSX), nên mỗi lần đổi là một
   // phần tử mới mount: bung nhẹ vào để mắt thấy cuộc trao đổi trạng thái, thay
@@ -95,8 +118,6 @@ export function Composer({
     element.style.height = `${Math.min(element.scrollHeight, MAX_HEIGHT_PX)}px`;
   }, [value]);
 
-  const canSend = !disabled && value.trim().length > 0;
-
   return (
     // `pt-2 pb-3` (dọc): cụm soạn mỏng theo thanh tìm kiếm iOS; đáy 12px để
     // viên thuốc kính không chạm bo góc dưới của đảo nội dung. Trước đây wrapper
@@ -116,60 +137,137 @@ export function Composer({
             cần mẹo `mb-1` cũ. `rounded-3xl` (24px) trên khung 44px: quy tắc
             chồng tràn của border-radius tự co thành capsule trọn như search
             field Apple; khi textarea giãn nhiều dòng, bán kính giữ nguyên 24px
-            nên hai đầu không phồng thành viên súng. */}
+            nên hai đầu không phồng thành viên súng. Chip ảnh nằm TRONG khung kính
+            (hàng trên), không đẩy trang dài ra. */}
         <div
           className={cn(
-            "glass flex items-end gap-1.5 rounded-3xl border p-1.5 transition-colors",
+            "glass rounded-3xl border p-1.5 transition-colors",
             "focus-within:border-brand",
-            sendError ? "border-alert" : "border-rule",
+            sendError || imageError ? "border-alert" : "border-rule",
           )}
         >
-          {voiceEnabled && onVoice ? <VoiceButton disabled={disabled} onResult={onVoice} /> : null}
-          <textarea
-            ref={ref}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={(event) => {
-              // `isComposing`: IME tiếng Việt — Enter đang chọn dấu, gửi tin ở
-              // giữa lúc gõ là mất dấu. Bỏ qua Enter khi đang compose.
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                onSubmit();
-              }
-            }}
-            rows={1}
-            placeholder={t("chat.placeholder")}
-            disabled={disabled}
-            aria-label={t("chat.placeholder")}
-            className="max-h-[200px] min-h-8 flex-1 resize-none bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-muted-foreground"
-          />
-          {canStop ? (
-            <button
-              ref={actionRef}
-              type="button"
-              onClick={onStop}
-              disabled={stopping}
-              aria-label={stopping ? t("chat.stopping") : t("chat.stop")}
-              title={stopping ? t("chat.stopping") : t("chat.stop")}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full border border-alert text-alert transition-colors hover:bg-alert hover:text-alert-ink disabled:opacity-50"
-            >
-              <SquareIcon className="size-3.5 fill-current" />
-            </button>
-          ) : (
-            <button
-              ref={actionRef}
-              type="submit"
-              disabled={!canSend}
-              aria-label={t("chat.send")}
-              title={t("chat.send")}
-              // Nút tròn 32px đúng như Open WebUI: thao tác gửi lặp lại liên tục
-              // nên phải là mục tiêu chạm lớn và không cần đọc nhãn.
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-brand-ink transition-colors hover:bg-brand-strong disabled:pointer-events-none disabled:opacity-40"
-            >
-              <ArrowUpIcon className="size-4" />
-            </button>
-          )}
+          {imageBusy || hasImage ? (
+            <div className="px-0.5 pb-1.5">
+              <div className="flex items-center gap-2 rounded-2xl border border-rule bg-surface-raised p-1">
+                {imageBusy ? (
+                  <span className="px-1.5 py-2 text-xs text-muted-foreground" role="status">
+                    {t("chat.image.processing")}
+                  </span>
+                ) : (
+                  <>
+                    <img
+                      src={imagePreview ?? ""}
+                      alt=""
+                      className="size-12 shrink-0 rounded-lg border border-border object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={onRemoveImage}
+                      aria-label={t("chat.image.remove")}
+                      title={t("chat.image.remove")}
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-ink"
+                    >
+                      <XIcon className="size-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : null}
+          <div className="flex items-end gap-1.5">
+            {onPickImage ? (
+              <>
+                {/* Input file ẩn: nút giấy kẹp chỉ gọi `click()` của nó. `sr-only`
+                    thay `hidden` để userEvent.upload vươn tới được trong test. */}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    // Reset để chọn lại CÙNG một file vẫn fire `change` lần nữa.
+                    event.target.value = "";
+                    if (file) onPickImage(file);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={disabled || imageBusy}
+                  onClick={() => fileRef.current?.click()}
+                  aria-label={t("chat.image.attach")}
+                  title={t("chat.image.attach")}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <PaperclipIcon className="size-4" />
+                </button>
+              </>
+            ) : null}
+            {voiceEnabled && onVoice ? <VoiceButton disabled={disabled} onResult={onVoice} /> : null}
+            <textarea
+              ref={ref}
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              onKeyDown={(event) => {
+                // `isComposing`: IME tiếng Việt — Enter đang chọn dấu, gửi tin ở
+                // giữa lúc gõ là mất dấu. Bỏ qua Enter khi đang compose.
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  onSubmit();
+                }
+              }}
+              onPaste={(event) => {
+                // Ảnh trong clipboard (screenshot chép vào) đi vào đường đính kèm;
+                // clipboard chỉ có chữ thì giữ paste mặc định.
+                const file = event.clipboardData?.files?.[0];
+                if (file?.type.startsWith("image/")) {
+                  event.preventDefault();
+                  onPickImage?.(file);
+                }
+              }}
+              rows={1}
+              placeholder={t("chat.placeholder")}
+              disabled={disabled}
+              aria-label={t("chat.placeholder")}
+              className="max-h-[200px] min-h-8 flex-1 resize-none bg-transparent px-2 py-1 text-sm leading-6 outline-none placeholder:text-muted-foreground"
+            />
+            {canStop ? (
+              <button
+                ref={actionRef}
+                type="button"
+                onClick={onStop}
+                disabled={stopping}
+                aria-label={stopping ? t("chat.stopping") : t("chat.stop")}
+                title={stopping ? t("chat.stopping") : t("chat.stop")}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-alert text-alert transition-colors hover:bg-alert hover:text-alert-ink disabled:opacity-50"
+              >
+                <SquareIcon className="size-3.5 fill-current" />
+              </button>
+            ) : (
+              <button
+                ref={actionRef}
+                type="submit"
+                disabled={!canSend}
+                aria-label={t("chat.send")}
+                title={t("chat.send")}
+                // Nút tròn 32px đúng như Open WebUI: thao tác gửi lặp lại liên tục
+                // nên phải là mục tiêu chạm lớn và không cần đọc nhãn.
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-brand-ink transition-colors hover:bg-brand-strong disabled:pointer-events-none disabled:opacity-40"
+              >
+                <ArrowUpIcon className="size-4" />
+              </button>
+            )}
+          </div>
         </div>
+        {imageError ? (
+          <Enter kind="shake">
+            <p className="mt-2 text-sm text-alert" role="alert">
+              {imageError}
+            </p>
+          </Enter>
+        ) : null}
         {sendError ? (
           <Enter kind="shake">
             <p className="mt-2 text-sm text-alert" role="alert">

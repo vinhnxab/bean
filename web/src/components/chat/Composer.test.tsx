@@ -90,4 +90,56 @@ describe("Composer", () => {
     const box = screen.getByLabelText("Type your message…");
     expect(box.className).toContain("resize-none");
   });
+
+  it("paste ảnh vào ô soạn đưa vào đường đính kèm, paste chữ giữ hành vi mặc định", async () => {
+    const onPickImage = vi.fn();
+    const user = userEvent.setup();
+    renderComposer({ onPickImage });
+    const box = screen.getByLabelText("Type your message…");
+
+    const image = new File([new Uint8Array([1])], "shot.png", { type: "image/png" });
+    const imageEvent = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(imageEvent, "clipboardData", { value: { files: [image] } });
+    box.dispatchEvent(imageEvent);
+    expect(onPickImage).toHaveBeenCalledWith(image);
+
+    const pdf = new File([new Uint8Array([1])], "doc.pdf", { type: "application/pdf" });
+    const pdfEvent = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pdfEvent, "clipboardData", { value: { files: [pdf] } });
+    box.dispatchEvent(pdfEvent);
+    expect(onPickImage).toHaveBeenCalledTimes(1);
+
+    const textEvent = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(textEvent, "clipboardData", { value: { files: [] } });
+    box.dispatchEvent(textEvent);
+    await user.type(box, "x");
+    expect(onPickImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("chip preview ảnh: hiện thumbnail + nút xoá, bấm xoá gọi onRemoveImage", async () => {
+    const onRemoveImage = vi.fn();
+    const user = userEvent.setup();
+    const { container } = renderComposer({
+      imagePreview: "data:image/png;base64,QUJD",
+      onRemoveImage,
+    });
+    expect(container.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,QUJD");
+    expect(screen.getByRole("button", { name: "Remove attached image" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove attached image" }));
+    expect(onRemoveImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("đang xử lý ảnh: chip hiện trạng thái chờ và nút gửi bị khoá", () => {
+    renderComposer({ value: "xem ảnh này", imageBusy: true });
+    expect(screen.getByText("Processing image…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("chỉ có ảnh không có chữ vẫn gửi được; nút đính kèm hiện đúng nhãn", () => {
+    // Nút attach chỉ render khi có `onPickImage` — phải truyền để nhãn được kiểm.
+    renderComposer({ value: "", imagePreview: "data:image/png;base64,QUJD", onPickImage: vi.fn() });
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Attach an image" })).toBeInTheDocument();
+  });
 });

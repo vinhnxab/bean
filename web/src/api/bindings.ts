@@ -13,6 +13,7 @@ export type { ClientMsg } from "./generated/ClientMsg";
 export type { CreateSessionRequest } from "./generated/CreateSessionRequest";
 export type { DecisionDto } from "./generated/DecisionDto";
 export type { DeleteResponse } from "./generated/DeleteResponse";
+export type { ImageDto } from "./generated/ImageDto";
 export type { LanAccessDto } from "./generated/LanAccessDto";
 export type { LanAccessMutateResponse } from "./generated/LanAccessMutateResponse";
 export type { LanAccessRequest } from "./generated/LanAccessRequest";

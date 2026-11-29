@@ -394,10 +394,19 @@ pub fn build_request_body(
         match message.role {
             Role::User => {
                 flush_tool_results(&mut messages, &mut pending_tool_results);
-                messages.push(json!({
-                    "role": "user",
-                    "content": [{ "type": "text", "text": message.text.as_deref().unwrap_or_default() }]
-                }));
+                // (gửi ảnh từ chat) Ảnh nằm **trong cùng message user**, trước block
+                // text — thứ tự Anthropic khuyến nghị cho cặp image + text. User
+                // không text vẫn hợp lệ (chỉ block ảnh); user không ảnh giữ nguyên
+                // block text như trước kể cả text rỗng.
+                let mut blocks: Vec<Value> = Vec::new();
+                if let Some(image) = &message.image {
+                    blocks.push(image_to_wire(image));
+                }
+                let text = message.text.as_deref().unwrap_or_default();
+                if !text.is_empty() || blocks.is_empty() {
+                    blocks.push(json!({ "type": "text", "text": text }));
+                }
+                messages.push(json!({ "role": "user", "content": blocks }));
             }
             Role::Assistant => {
                 flush_tool_results(&mut messages, &mut pending_tool_results);

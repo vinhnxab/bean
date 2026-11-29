@@ -114,6 +114,7 @@ impl<'a> Agent<'a> {
         // bị model hiểu nhầm là câu lệnh của người dùng). Giữ `turn_input` để dựng lỡ
         // trường hợp lịch sử rỗng.
         let turn_input = turn.user_text.clone();
+        let turn_image = turn.user_image.clone();
         // Mọi biến `&mut` của lượt gom ở `TurnState` — kể cả cờ `untrusted_seen`
         // dùng chung cho MỌI tool trong lượt (mục 15.4).
         let mut state = TurnState::default();
@@ -121,7 +122,10 @@ impl<'a> Agent<'a> {
             store,
             session,
             &state.transcript,
-            Message::user(turn_input.clone()),
+            match turn_image.clone() {
+                Some(image) => Message::user_with_image(turn_input.clone(), image),
+                None => Message::user(turn_input.clone()),
+            },
         )
         .await?;
         match store.compact(session, llm, config).await {
@@ -183,7 +187,10 @@ impl<'a> Agent<'a> {
             if messages.is_empty() {
                 // Provider (Anthropic) từ chối `messages: []`. Sau `append` ở trên lịch sử
                 // không bao giờ rỗng — đây chỉ là lưới an toàn, không phải đường đi bình thường.
-                messages.push(Message::user(turn_input.clone()));
+                messages.push(match turn_image.clone() {
+                    Some(image) => Message::user_with_image(turn_input.clone(), image),
+                    None => Message::user(turn_input.clone()),
+                });
             }
 
             let usage_day = chrono::Utc::now().format("%Y-%m-%d").to_string();

@@ -22,8 +22,8 @@ use bean_security::policy::{PolicyDecision, SessionPolicy, decide, deny_list_rea
 use bean_security::untrusted::contains_untrusted_block;
 use bean_tools::{AlertSink, ToolCtx, ToolError, ToolOutput, WorkspaceCheckpoint};
 use bean_types::{
-    Config, LlmDelta, LlmResponse, Message, Risk, RolePermissions, StopReason, ToolCall, ToolSpec,
-    Usage,
+    Config, ImageBlock, LlmDelta, LlmResponse, Message, Risk, RolePermissions, StopReason,
+    ToolCall, ToolSpec, Usage,
 };
 use futures_util::StreamExt;
 use tokio::time::timeout;
@@ -65,6 +65,8 @@ pub struct RunTurnArgs<'a> {
     pub session: bean_types::SessionId,
     /// Tin nhắn người dùng mở đầu lượt.
     pub user_text: String,
+    /// Ảnh người dùng đính kèm tin mở đầu lượt (gửi ảnh từ chat); `None` khi không có.
+    pub user_image: Option<ImageBlock>,
     /// Kênh I/O (hiển thị tiến trình, xin xác nhận).
     pub io: Arc<dyn RunIo>,
     /// Token huỷ run đang chạy.
@@ -135,6 +137,8 @@ pub struct Turn<'a> {
     pub session: bean_types::SessionId,
     /// Tin nhắn người dùng mở đầu lượt.
     pub user_text: String,
+    /// Ảnh người dùng đính kèm tin mở đầu lượt; `None` khi không có.
+    pub user_image: Option<ImageBlock>,
     /// Kênh I/O (hiển thị tiến trình, xin xác nhận).
     pub io: Arc<dyn RunIo>,
     /// Token huỷ run đang chạy.
@@ -254,6 +258,7 @@ pub async fn run_turn_outcome(args: RunTurnArgs<'_>) -> Result<RunOutcome, Agent
         config,
         session,
         user_text,
+        user_image,
         io,
         cancel,
         session_policy,
@@ -278,6 +283,7 @@ pub async fn run_turn_outcome(args: RunTurnArgs<'_>) -> Result<RunOutcome, Agent
     .run(Turn {
         session,
         user_text,
+        user_image,
         io,
         cancel,
         session_policy,

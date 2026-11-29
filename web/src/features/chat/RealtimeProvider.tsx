@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { DecisionDto, ServerMsg } from "@/api/bindings";
+import type { DecisionDto, ImageDto, ServerMsg } from "@/api/bindings";
 import { api } from "@/api/client";
 import { ChatSocket, type SocketStatus } from "@/api/ws";
 import { queryKeys } from "@/features/auth/queries";
@@ -25,8 +25,11 @@ type RealtimeValue = {
    *
    * `voice = true` khi nội dung đến từ nút mic push-to-talk (M27): Router giới hạn
    * lượt chỉ chạy tool `Safe` và chèn hướng dẫn trả lời một câu ngắn để TTS đọc.
+   *
+   * `image` đính kèm ảnh tin nhắn (gửi ảnh từ chat): lượt voice luôn không ảnh.
+   * Bỏ qua khi undefined — wire JSON không chứa khoá `image`.
    */
-  sendStart: (sessionId: number, text: string, voice?: boolean) => boolean;
+  sendStart: (sessionId: number, text: string, voice?: boolean, image?: ImageDto) => boolean;
   sendCancel: (sessionId: number) => boolean;
   sendConfirm: (confirmId: string, decision: DecisionDto) => boolean;
 };
@@ -125,8 +128,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   }, [applyServerMessage, applySync, queryClient, speakReply]);
 
   const sendStart = useCallback(
-    (sessionId: number, text: string, voice = false) => {
-      if (!socket?.send({ type: "start", session_id: sessionId, text, voice })) return false;
+    (sessionId: number, text: string, voice = false, image?: ImageDto) => {
+      if (!socket?.send({ type: "start", session_id: sessionId, text, voice, image })) return false;
       // Nhớ session này để đọc câu trả lời khi `final` tới (xem `onMessage`).
       if (voice) voiceTurns.current.add(sessionId);
       markSubmitting(sessionId);

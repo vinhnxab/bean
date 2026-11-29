@@ -144,6 +144,7 @@ impl Router {
             config: &config,
             session: queued.session_id,
             user_text: queued.incoming.text.clone(),
+            user_image: queued.incoming.image.clone(),
             io,
             cancel: queued.cancel.clone(),
             session_policy: Some(policy),

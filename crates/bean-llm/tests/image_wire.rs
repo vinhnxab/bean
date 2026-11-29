@@ -105,6 +105,79 @@ fn anthropic_keeps_plain_tool_result_as_string() {
     assert_eq!(result["content"], "nội dung file");
 }
 
+/// (gửi ảnh từ chat) Ảnh user đính kèm nằm **trong cùng message user**, trước
+/// block text — không tạo message phụ.
+#[test]
+fn anthropic_user_image_shares_message_with_text() {
+    let messages = vec![Message::user_with_image("ảnh này là gì", image())];
+    let body = build_anthropic_body(
+        &ChatRequest {
+            system: "",
+            messages: &messages,
+            tools: &[],
+            max_tokens: 256,
+        },
+        "claude-test",
+        false,
+    )
+    .expect("dựng body được");
+    let msgs = body["messages"].as_array().expect("messages là mảng");
+    assert_eq!(msgs.len(), 1, "chỉ có MỘT message user");
+    let blocks = msgs[0]["content"]
+        .as_array()
+        .expect("content là mảng block");
+    assert_eq!(blocks.len(), 2, "ảnh + text trong cùng message");
+    assert_eq!(blocks[0]["type"], "image", "ảnh đứng trước text");
+    assert_eq!(blocks[0]["source"]["data"], DATA);
+    assert_eq!(blocks[1]["type"], "text");
+    assert_eq!(blocks[1]["text"], "ảnh này là gì");
+}
+
+/// User gửi MỖI ảnh không kèm chữ vẫn hợp lệ (chỉ block ảnh, không block text rỗng).
+#[test]
+fn anthropic_user_image_without_text_has_image_only() {
+    let messages = vec![Message::user_with_image("", image())];
+    let body = build_anthropic_body(
+        &ChatRequest {
+            system: "",
+            messages: &messages,
+            tools: &[],
+            max_tokens: 256,
+        },
+        "claude-test",
+        false,
+    )
+    .expect("dựng body được");
+    let blocks = body["messages"][0]["content"]
+        .as_array()
+        .expect("content là mảng block");
+    assert_eq!(blocks.len(), 1, "chỉ có block ảnh");
+    assert_eq!(blocks[0]["type"], "image");
+}
+
+/// User thuần chữ giữ nguyên shape cũ (content mảng một block text) — hồi quy.
+#[test]
+fn anthropic_plain_user_message_unchanged() {
+    let messages = vec![Message::user("xin chào")];
+    let body = build_anthropic_body(
+        &ChatRequest {
+            system: "",
+            messages: &messages,
+            tools: &[],
+            max_tokens: 256,
+        },
+        "claude-test",
+        false,
+    )
+    .expect("dựng body được");
+    let blocks = body["messages"][0]["content"]
+        .as_array()
+        .expect("content là mảng block");
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0]["type"], "text");
+    assert_eq!(blocks[0]["text"], "xin chào");
+}
+
 // ---------------------------------------------------------------------------
 // OpenAI-compat
 // ---------------------------------------------------------------------------
@@ -175,6 +248,55 @@ fn openai_image_message_follows_its_tool_result() {
         msgs[tool_index + 1]["content"].is_array(),
         "message ngay sau tool result phải chứa ảnh"
     );
+}
+
+/// (gửi ảnh từ chat) Text + ảnh của user nằm trong MỘT message user content mảng
+/// part — không tách thành hai message như đường tool result.
+#[test]
+fn openai_user_image_and_text_share_one_message() {
+    let messages = vec![Message::user_with_image("ảnh này là gì", image())];
+    let body = build_openai_body(
+        ChatRequest {
+            system: "",
+            messages: &messages,
+            tools: &[],
+            max_tokens: 256,
+        },
+        "gpt-test",
+        false,
+    );
+    let msgs = body["messages"].as_array().expect("messages là mảng");
+    assert_eq!(msgs.len(), 1, "chỉ có MỘT message user");
+    let parts = msgs[0]["content"].as_array().expect("content là mảng part");
+    assert_eq!(parts.len(), 2, "text part + image part");
+    assert_eq!(parts[0]["type"], "text");
+    assert_eq!(parts[0]["text"], "ảnh này là gì");
+    assert_eq!(parts[1]["type"], "image_url");
+    assert_eq!(
+        parts[1]["image_url"]["url"],
+        format!("data:image/png;base64,{DATA}")
+    );
+}
+
+/// User MỖI ảnh (không text) vẫn push một message với content mảng một part ảnh.
+#[test]
+fn openai_user_image_without_text_still_sends_image() {
+    let messages = vec![Message::user_with_image("", image())];
+    let body = build_openai_body(
+        ChatRequest {
+            system: "",
+            messages: &messages,
+            tools: &[],
+            max_tokens: 256,
+        },
+        "gpt-test",
+        false,
+    );
+    let msgs = body["messages"].as_array().expect("messages là mảng");
+    assert_eq!(msgs.len(), 1, "ảnh không text vẫn phải gửi đi");
+    let parts = msgs[0]["content"].as_array().expect("content là mảng part");
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0]["type"], "image_url");
 }
 
 /// `media_type` lạ trong lịch sử cũ bị thay bằng `image/png` thay vì gửi đi và

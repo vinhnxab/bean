@@ -21,6 +21,7 @@ import { useRealtime } from "@/features/chat/RealtimeProvider";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
 import { Enter, type ScrollTween, tweenToBottom, useGsapAnimate } from "@/lib/anim";
+import { MAX_IMAGE_FILE_BYTES, type PreparedImage, prepareImageFile } from "@/lib/image";
 import { useChatStore } from "@/store/chat";
 
 /** Trạng thái "lịch sử nào đã sẵn có khi mở phiên" — reset theo `sessionId`. */
@@ -47,6 +48,11 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   const expireConfirm = useChatStore((state) => state.expireConfirm);
   const [text, setText] = useState("");
   const [sendError, setSendError] = useState(false);
+  // Ảnh đính kèm (gửi ảnh từ chat): tối đa một ảnh mỗi tin — chọn/paste ảnh mới
+  // là thay ảnh cũ. `imageBusy` giữa lúc đọc/resize: nút gửi khoá đến khi xong.
+  const [image, setImage] = useState<PreparedImage | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previousHeight = useRef<number | null>(null);
   // `atBottom` theo dõi vị trí cuộn để (1) không tự cuộn khi người dùng đang đọc
@@ -187,17 +193,44 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   );
   const expire = useCallback((confirmId: string) => expireConfirm(confirmId), [expireConfirm]);
 
+  /**
+   * Nhận file ảnh từ nút đính kèm hoặc paste: chuẩn bị (downscale/convert)
+   * xong mới hiện chip thumbnail — nút gửi được khoá trong lúc đó (Composer
+   * khóa theo `imageBusy`) để không gửi lượt thiếu ảnh.
+   */
+  function pickImage(file: File) {
+    if (imageBusy) return; // đang chuẩn bị ảnh khác — nút attach đã khoá, paste cũng bỏ qua
+    setImageError(null);
+    if (file.size > MAX_IMAGE_FILE_BYTES) {
+      setImageError(t("chat.image.tooLarge"));
+      return;
+    }
+    setImage(null);
+    setImageBusy(true);
+    void prepareImageFile(file).then((prepared) => {
+      setImageBusy(false);
+      if (!prepared) {
+        setImageError(t("chat.image.invalid"));
+        return;
+      }
+      setImage(prepared);
+    });
+  }
+
   function submit() {
     const value = text.trim();
-    if (!value || status !== "connected") {
+    // Ảnh kèm chữ rỗng vẫn gửi được (paste screenshot rồi Enter ngay) — server
+    // chấp nhận tin user chỉ có ảnh.
+    if ((!value && !image) || status !== "connected") {
       if (value) setSendError(true);
       return;
     }
-    if (!sendStart(sessionId, value)) {
+    if (!sendStart(sessionId, value, false, image ?? undefined)) {
       setSendError(true);
       return;
     }
     setText("");
+    setImage(null);
     setSendError(false);
     // Gửi tin nghĩa là muốn xem **câu trả lời mới nhất**: đưa khung về đáy ngay,
     // bất kể đang đọc lại chỗ nào (khác với tin nhắm mới — tin nhắm không được
@@ -355,6 +388,11 @@ function ChatSession({ sessionId }: { sessionId: number }) {
         sendError={sendError}
         voiceEnabled={voice.data?.enabled === true}
         onVoice={sendVoice}
+        imagePreview={image ? `data:${image.media_type};base64,${image.data}` : null}
+        imageBusy={imageBusy}
+        imageError={imageError}
+        onPickImage={pickImage}
+        onRemoveImage={() => setImage(null)}
       />
     </div>
   );
@@ -494,6 +532,7 @@ function InvalidSession() {
 }
 
 function HistoryMessage({ dto }: { dto: MessageDto }) {
+  const { t } = useI18n();
   const parsed = parseStoredMessage(dto);
   if (!parsed || isWorkMessage(parsed)) return null;
   if (parsed.role === "tool") {
@@ -514,7 +553,30 @@ function HistoryMessage({ dto }: { dto: MessageDto }) {
       </MessageRow>
     );
   }
-  return <MessageBubble messageRole={parsed.role}>{parsed.text}</MessageBubble>;
+  // Tin user kèm ảnh (gửi ảnh từ chat): ảnh hiện trên văn bản trong cùng hàng,
+  // lấy từ lịch sử REST — đường optimistic không giữ tin user nên đây là nơi
+  // duy nhất hiển thị ảnh đã gửi. Assistant không bao giờ có khối ảnh không kèm
+  // tool_calls (đã bị `isWorkMessage` lọc), nên nhánh này thực tế chỉ là user.
+  const image = parsed.image;
+  if (!image) return <MessageBubble messageRole={parsed.role}>{parsed.text}</MessageBubble>;
+  return (
+    <MessageRow
+      author={parsed.role === "user" ? "user" : "assistant"}
+      headingId={`msg-${parsed.role}-${dto.id}`}
+    >
+      <div className="space-y-2">
+        {/* `src` luôn là URI `data:` từ khối đã kiệm ở biên (`parseImage`) —
+            CSP `img-src 'self' data:` là lớp chặn thứ hai. Không bao giờ tạo
+            thẻ ảnh từ URL ngoài (mục 12.3). */}
+        <img
+          src={`data:${image.mediaType};base64,${image.data}`}
+          alt={parsed.text || t("chat.image.alt")}
+          className="max-h-72 w-auto max-w-full rounded-lg border border-border object-contain"
+        />
+        {parsed.text ? <SafeMarkdown>{parsed.text}</SafeMarkdown> : null}
+      </div>
+    </MessageRow>
+  );
 }
 
 function MessageBubble({ messageRole, children }: { messageRole: StoredMessage["role"]; children: string }) {

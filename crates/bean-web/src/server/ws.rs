@@ -23,16 +23,19 @@ use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum_extra::extract::cookie::CookieJar;
+use base64::Engine;
 use bean_core::{Decision, Incoming, Router};
-use bean_types::{Config, Risk, RunEvent, SessionId};
+use bean_types::{Config, ImageBlock, Risk, RunEvent, SessionId};
+use sha2::{Digest, Sha256};
 use tokio::sync::{OwnedSemaphorePermit, broadcast};
 
 use crate::api_types::{
-    ClientMsg, DecisionDto, PendingConfirm, PlanStepDto, RiskDto, RunningInfo, ServerMsg,
+    ClientMsg, DecisionDto, ImageDto, PendingConfirm, PlanStepDto, RiskDto, RunningInfo, ServerMsg,
 };
 
 use super::{
-    ApiFailure, MAX_WS_MESSAGE_BYTES, WS_HEARTBEAT, WS_IDLE_TIMEOUT, WebState, cookie_token,
+    ApiFailure, MAX_WS_IMAGE_B64_BYTES, MAX_WS_MESSAGE_BYTES, MAX_WS_TEXT_BYTES, WS_HEARTBEAT,
+    WS_IDLE_TIMEOUT, WebState, cookie_token,
 };
 /// WebSocket handler: xác thực trước khi `on_upgrade`, rồi mỗi socket có receiver riêng.
 pub(super) async fn ws_handler(
@@ -144,21 +147,37 @@ async fn run_socket(
                             Ok(ClientMsg::Ping) => {
                                 if send_msg(&mut socket, &ServerMsg::Pong).await.is_err() { break; }
                             }
-                            Ok(ClientMsg::Start { session_id, text, voice }) => {
-                                if text.len() > MAX_WS_MESSAGE_BYTES {
+                            Ok(ClientMsg::Start { session_id, text, voice, image }) => {
+                                if text.len() > MAX_WS_TEXT_BYTES {
                                     let _ = send_msg(&mut socket, &ServerMsg::Error {
                                         session_id: Some(session_id),
                                         run_id: None,
                                         code: "text_too_large".into(),
                                         message: "nội dung vượt giới hạn".into(),
                                     }).await;
-                                } else if handle_start(&state, &user_id, session_id, text, voice).await.is_err() {
-                                    let _ = send_msg(&mut socket, &ServerMsg::Error {
-                                        session_id: Some(session_id),
-                                        run_id: None,
-                                        code: "invalid_session".into(),
-                                        message: "session không hợp lệ".into(),
-                                    }).await;
+                                } else {
+                                    // Validate + giải mã ảnh TRƯỚC khi đụng Router để lỗi
+                                    // ảnh trả message rõ ràng, không lẫn thành "invalid_session".
+                                    match image_from_dto(image) {
+                                        Err(reason) => {
+                                            let _ = send_msg(&mut socket, &ServerMsg::Error {
+                                                session_id: Some(session_id),
+                                                run_id: None,
+                                                code: "invalid_image".into(),
+                                                message: reason,
+                                            }).await;
+                                        }
+                                        Ok(image) => {
+                                            if handle_start(&state, &user_id, session_id, text, voice, image).await.is_err() {
+                                                let _ = send_msg(&mut socket, &ServerMsg::Error {
+                                                    session_id: Some(session_id),
+                                                    run_id: None,
+                                                    code: "invalid_session".into(),
+                                                    message: "session không hợp lệ".into(),
+                                                }).await;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             Ok(ClientMsg::Cancel { session_id }) => {
@@ -225,6 +244,7 @@ async fn handle_start(
     session_id: i64,
     text: String,
     voice: bool,
+    image: Option<ImageBlock>,
 ) -> Result<(), ()> {
     let info = state
         .store
@@ -240,11 +260,42 @@ async fn handle_start(
         .submit(
             Incoming::new("web", user_id, user_id, text)
                 .with_session(SessionId::new(session_id))
-                .with_voice(voice),
+                .with_voice(voice)
+                .with_image(image),
         )
         .await
         .map_err(|_| ())?;
     Ok(())
+}
+
+/// `ImageDto` từ client → [`ImageBlock`] tin cậy để lưu lịch sử.
+///
+/// Server **không tin** client ở bất kỳ bước nào: kiểm trần base64 trước khi giải
+/// mã (đỡ công khi bị spam), giải mã để chặn chuỗi base64 rác lọt vào lịch sử
+/// (lượt sau đọc lại sẽ làm provider trả 400), và **tự tính** SHA-256 từ byte
+/// thật thay vì tin `sha256` client gửi lên (tham chiếu audit phải đúng).
+fn image_from_dto(image: Option<ImageDto>) -> Result<Option<ImageBlock>, String> {
+    let Some(dto) = image else {
+        return Ok(None);
+    };
+    if dto.data.len() > MAX_WS_IMAGE_B64_BYTES {
+        return Err(format!(
+            "ảnh quá lớn ({} MB sau base64, tối đa {} MB) — hãy thu nhỏ ảnh lại",
+            dto.data.len() / (1024 * 1024),
+            MAX_WS_IMAGE_B64_BYTES / (1024 * 1024),
+        ));
+    }
+    let bytes = base64::prelude::BASE64_STANDARD
+        .decode(dto.data.as_bytes())
+        .map_err(|_| "ảnh không phải base64 hợp lệ".to_string())?;
+    if bytes.is_empty() {
+        return Err("ảnh rỗng".to_string());
+    }
+    let digest = Sha256::digest(&bytes);
+    let sha256: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    ImageBlock::new(&dto.media_type, dto.data, sha256)
+        .map_err(|_| "định dạng ảnh không được phép; chỉ nhận PNG, JPEG hoặc WebP".to_string())
+        .map(Some)
 }
 
 async fn handle_cancel(state: &WebState, user_id: &str, session_id: i64) -> Result<(), ()> {

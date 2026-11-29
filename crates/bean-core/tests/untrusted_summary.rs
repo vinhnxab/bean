@@ -166,6 +166,7 @@ async fn turn(
         llm: &provider,
         config: &c,
         session,
+        user_image: None,
         user_text: "tiếp tục việc đang dở nhé".into(),
         io: owned_io.clone(),
         cancel: owned_io.cancel.clone(),

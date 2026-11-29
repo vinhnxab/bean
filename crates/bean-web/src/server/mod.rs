@@ -114,7 +114,20 @@ pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 /// push-to-talk (một câu ngắn) mà vẫn chặn upload khổng lồ (mục 15.7).
 pub const VOICE_TRANSCRIBE_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// Kích thước message WebSocket tối đa.
-pub const MAX_WS_MESSAGE_BYTES: usize = 64 * 1024;
+///
+/// Trần này phải đủ cho `ClientMsg::Start` kèm **ảnh base64** (gửi ảnh từ chat):
+/// ảnh client đã downscale về JPEG ~1568px thường ≤ 500 KB, base64 tăng ~33%,
+/// nhưng để không cắt mất ảnh chụp lớn cho phép tới ~4.5 MB byte ảnh (≈ 6 MB
+/// base64) trong khung 8 MB. Text thuần có trần riêng nhỏ hơn — xem
+/// [`MAX_WS_TEXT_BYTES`].
+pub const MAX_WS_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
+/// Trần riêng cho trường `text` của `ClientMsg::Start` — tin nhắn chữ không vì
+/// nâng trần khung cho ảnh mà được phép phình theo.
+pub const MAX_WS_TEXT_BYTES: usize = 64 * 1024;
+/// Trần riêng cho chuỗi base64 của ảnh đính kèm `ClientMsg::Start`
+/// (≈ 4.5 MB byte ảnh sau giải mã). Vượt trần này bị từ chối ngay, không tốn
+/// công giải mã (mục 15.7 — giới hạn kích thước body).
+pub const MAX_WS_IMAGE_B64_BYTES: usize = 6 * 1024 * 1024;
 /// Nhịp heartbeat WebSocket.
 pub const WS_HEARTBEAT: Duration = Duration::from_secs(30);
 /// Đóng socket im lặng quá lâu.

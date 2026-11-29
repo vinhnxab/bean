@@ -939,6 +939,21 @@ pub struct PendingConfirm {
     pub role: Option<String>,
 }
 
+/// Ảnh đính kèm `ClientMsg::Start` (gửi ảnh từ chat).
+///
+/// Client đã downscale về JPEG (cạnh dài ~1568px) và mã hoá base64; `sha256` do
+/// client tính nhưng server **không tin** — server giải mã lại và tự tính lại hash
+/// trước khi dựng [`bean_types::ImageBlock`] (audit cần tham chiếu đúng byte thật).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ImageDto {
+    /// MIME — chỉ nhận `image/png` \| `image/jpeg` \| `image/webp`.
+    pub media_type: String,
+    /// Ảnh đã mã hoá base64 (chuỗi thuần, không có prefix `data:`).
+    pub data: String,
+}
+
 /// Message client gửi lên WebSocket.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -950,6 +965,10 @@ pub enum ClientMsg {
         /// (M27) Lượt bắt nguồn từ nút mic push-to-talk — Router sẽ giới hạn Safe-only.
         #[serde(default)]
         voice: bool,
+        /// Ảnh đính kèm tin nhắn (gửi ảnh từ chat); bỏ qua khi gửi thuần chữ.
+        #[serde(default)]
+        #[ts(optional)]
+        image: Option<ImageDto>,
     },
     Cancel {
         session_id: i64,

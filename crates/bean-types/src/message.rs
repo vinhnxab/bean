@@ -181,6 +181,19 @@ impl Message {
         }
     }
 
+    /// Message của người dùng **có kèm ảnh** (gửi ảnh từ chat).
+    ///
+    /// `text` có thể rỗng — người dùng được phép gửi mỗi ảnh không kèm chữ. Provider
+    /// tự quyết định cách nhét cặp text/ảnh vào wire của mình; ở tầng này chỉ cần cả
+    /// hai thông tin đều được giữ nguyên vẹn qua lịch sử.
+    #[must_use]
+    pub fn user_with_image(text: impl Into<String>, image: ImageBlock) -> Self {
+        Self {
+            image: Some(image),
+            ..Self::user(text)
+        }
+    }
+
     /// Kết quả tool **có kèm ảnh** (M26 — `browser_screenshot`).
     ///
     /// `caption` là dòng mô tả ngắn đi cùng ảnh: provider nào cũng cần ít nhất một
