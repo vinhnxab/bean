@@ -652,6 +652,65 @@ async fn auth_audit_never_contains_password_or_token() {
     assert!(!content.contains(&session.token));
 }
 
+/// `GET /api/sessions/{id}/context` — chỉ báo mức dùng context: 401 khi chưa đăng
+/// nhập, shape đúng (budget = mặc định 100_000, used > 0 vì system prompt luôn
+/// chiếm token) và 404 với phiên của user khác (chống IDOR, cùng luật `list_messages`).
+#[tokio::test]
+async fn session_context_reports_usage_and_enforces_owner_only() {
+    use http_body_util::BodyExt;
+
+    let origin = "http://127.0.0.1:7878";
+    let (_dir, app, _state, store) = fixture(origin, vec![]).await;
+    let token = login(&app, origin).await;
+
+    let session = store
+        .create_session("web", "web:admin", "web:admin", "context")
+        .await
+        .unwrap();
+    store
+        .append(session, Message::user("một câu hỏi dài vừa vừa để đo"))
+        .await
+        .unwrap();
+
+    let path = format!("/api/sessions/{}/context", session.get());
+    assert_eq!(
+        app.clone()
+            .oneshot(get_request(&path, origin, None))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let response = app
+        .clone()
+        .oneshot(get_request(&path, origin, Some(&token)))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["budget_tokens"], 100_000);
+    assert!(
+        json["used_tokens"].as_u64().is_some_and(|used| used > 0),
+        "used_tokens phải > 0: system prompt luôn chiếm token"
+    );
+
+    let other = store
+        .create_session("web", "web:other", "web:other", "private")
+        .await
+        .unwrap();
+    let other_path = format!("/api/sessions/{}/context", other.get());
+    assert_eq!(
+        app.clone()
+            .oneshot(get_request(&other_path, origin, Some(&token)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
 #[tokio::test]
 async fn rest_session_access_is_owner_only() {
     let origin = "http://127.0.0.1:7878";

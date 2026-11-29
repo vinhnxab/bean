@@ -351,6 +351,17 @@ pub struct MessageListResponse {
     pub messages: Vec<MessageDto>,
 }
 
+/// Mức dùng context của một phiên cho chỉ báo UI (`GET /api/sessions/{id}/context`).
+/// Ước lượng `chars/4` + định phí ảnh cố định — cùng công thức với vòng lặp agent.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ContextUsageDto {
+    /// Token ước lượng đang dùng (system + lịch sử vừa ngân sách).
+    pub used_tokens: u32,
+    /// Ngân sách token của phiên (theo role, M21.7).
+    pub budget_tokens: u32,
+}
+
 /// Query session.
 #[derive(Debug, Clone, Default, Deserialize, TS)]
 #[ts(export)]

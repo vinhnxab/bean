@@ -102,6 +102,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.messages(effect.sessionId) });
           if (message.type === "final" || message.type === "notification") {
             void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+            // Chỉ báo context cập nhật sau mỗi lượt chạy xong (context chỉ đổi khi
+            // có message mới được ghi DB).
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.contextUsage(effect.sessionId),
+            });
           }
           if (message.type === "notification") {
             void queryClient.invalidateQueries({ queryKey: queryKeys.skillDrafts });

@@ -97,6 +97,9 @@ export const vi = {
   "chat.historyError": "Không tải được lịch sử hội thoại.",
   "chat.sendError": "Không gửi được tin nhắn. Kiểm tra kết nối rồi thử lại.",
   "chat.enterHint": "Enter để gửi · Shift+Enter xuống dòng",
+  "chat.context.left": "Còn {percent}% context",
+  "chat.context.hint":
+    "Ước lượng mức dùng ngữ cảnh của hội thoại (system + lịch sử trong ngân sách). Dưới 70% Bean tự tóm tắt tin cũ; dưới 20% các tin cũ nhất sẽ bị lược.",
   "chat.invalidSession": "Phiên hội thoại không hợp lệ.",
   // --- Màn hình chat: lời chào, gợi ý, thao tác khi rê chuột -----------------
   // Bố cục rút từ Open WebUI: tin nhắn trải hết chiều ngang, thanh thao tác

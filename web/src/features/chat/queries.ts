@@ -16,6 +16,21 @@ export function useSessionMessages(sessionId: number) {
   });
 }
 
+/**
+ * Mức dùng context của phiên cho chỉ báo trên composer. Server tự tính theo cùng
+ * công thức vòng lặp agent (chars/4 + định phí ảnh), nên client chỉ hiển thị.
+ * `staleTime` ngắn: giá trị chỉ đổi sau `Final` (invalidate lúc đó), giữa run giữ
+ * nguyên để không nhấp nháy.
+ */
+export function useSessionContext(sessionId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.contextUsage(sessionId ?? 0),
+    queryFn: ({ signal }) => api.sessionContext(sessionId as number, signal),
+    enabled: sessionId !== null,
+    staleTime: 15_000,
+  });
+}
+
 /** Query key trạng thái voice — dùng chung cho query và mutation (set cache sau PATCH). */
 export const VOICE_STATUS_QUERY_KEY = ["voice", "status"] as const;
 

@@ -11,6 +11,8 @@ export const queryKeys = {
   sessions: ["sessions"] as const,
   sessionList: (q: string, archived: boolean) => ["sessions", { q, archived }] as const,
   messages: (sessionId: number) => ["messages", sessionId] as const,
+  /** Mức dùng context của phiên — chỉ báo "còn bao nhiêu" trên composer. */
+  contextUsage: (sessionId: number) => ["context-usage", sessionId] as const,
   memoryFiles: ["memory-files"] as const,
   memoryFile: (name: string) => ["memory-files", name] as const,
   memories: (q: string) => ["memories", { q }] as const,

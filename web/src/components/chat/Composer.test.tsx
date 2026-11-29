@@ -142,4 +142,16 @@ describe("Composer", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Attach an image" })).toBeInTheDocument();
   });
+
+  it("chỉ báo context hiện khi có dữ liệu, ẩn khi không truyền", () => {
+    const withUsage = renderComposer({
+      value: "",
+      contextUsage: { used_tokens: 80_000, budget_tokens: 100_000 },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("20% context left");
+    withUsage.unmount();
+
+    renderComposer({ value: "" });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
 });

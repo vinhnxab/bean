@@ -16,7 +16,7 @@ import {
   parseStoredMessage,
   type StoredMessage,
 } from "@/features/chat/messages";
-import { useSessionMessages, useVoiceStatus } from "@/features/chat/queries";
+import { useSessionContext, useSessionMessages, useVoiceStatus } from "@/features/chat/queries";
 import { useRealtime } from "@/features/chat/RealtimeProvider";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
@@ -41,6 +41,7 @@ export function ChatPage() {
 function ChatSession({ sessionId }: { sessionId: number }) {
   const { t } = useI18n();
   const history = useSessionMessages(sessionId);
+  const contextUsage = useSessionContext(sessionId);
   const voice = useVoiceStatus();
   const { status, sendStart, sendCancel, sendConfirm } = useRealtime();
   const run = useChatStore((state) => state.runsBySession[sessionId]);
@@ -393,6 +394,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
         imageError={imageError}
         onPickImage={pickImage}
         onRemoveImage={() => setImage(null)}
+        contextUsage={contextUsage.data ?? null}
       />
     </div>
   );

@@ -1,6 +1,8 @@
 import gsap from "gsap";
 import { ArrowUpIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
+import type { ContextUsageDto } from "@/api/bindings";
+import { ContextIndicator } from "@/components/chat/ContextIndicator";
 import { VoiceButton } from "@/components/chat/VoiceButton";
 import { useI18n } from "@/i18n";
 import { Enter, useGsapAnimate } from "@/lib/anim";
@@ -49,6 +51,8 @@ export type ComposerProps = {
   onPickImage?: (file: File) => void;
   /** Xoá ảnh đang đính kèm (nút ✕ trên chip). */
   onRemoveImage?: () => void;
+  /** Mức dùng context cho chỉ báo dưới ô soạn; không truyền thì ẩn chỉ báo. */
+  contextUsage?: ContextUsageDto | null;
 };
 
 export function Composer({
@@ -67,6 +71,7 @@ export function Composer({
   imageError = null,
   onPickImage,
   onRemoveImage,
+  contextUsage = null,
 }: ComposerProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -275,9 +280,21 @@ export function Composer({
             </p>
           </Enter>
         ) : (
-          // Gợi ý phím tắt ở độ mờ thấp, chỉ đọc được khi người dùng chủ động
-          // tìm — không phải dòng chữ cạnh tranh với lời cuội.
-          <p className="mt-1.5 text-right text-xs text-muted-foreground/70">{t("chat.enterHint")}</p>
+          <div className="mt-1.5 flex items-baseline justify-between gap-3">
+            {/* Chỉ báo context nằm cạnh gợi ý phím tắt — cùng độ mờ thấp, không
+                cạnh tranh với nội dung chat. */}
+            {contextUsage ? (
+              <ContextIndicator
+                usedTokens={contextUsage.used_tokens}
+                budgetTokens={contextUsage.budget_tokens}
+              />
+            ) : (
+              <span />
+            )}
+            {/* Gợi ý phím tắt ở độ mờ thấp, chỉ đọc được khi người dùng chủ động
+                tìm — không phải dòng chữ cạnh tranh với lời cuội. */}
+            <p className="min-w-0 text-right text-xs text-muted-foreground/70">{t("chat.enterHint")}</p>
+          </div>
         )}
       </form>
     </div>

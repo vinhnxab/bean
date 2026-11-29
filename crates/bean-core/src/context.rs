@@ -157,6 +157,45 @@ pub async fn build_for_project(
     build_full(store, config, session, options).await
 }
 
+/// Mức dùng context ước lượng của một phiên cho chỉ báo UI.
+///
+/// Dùng **cùng công thức** [`message_token_cost`] (văn bản `chars/4` + định phí ảnh
+/// cố định [`IMAGE_BUDGET_TOKENS`], không đếm base64) trên đúng context mà lượt kế
+/// tiếp sẽ dựng — nên con số phản ánh cả system prompt + summary + lịch sử trong
+/// ngân sách, khớp với những gì vòng lặp thật sẽ gửi đi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContextUsage {
+    /// Token ước lượng đang dùng (system + lịch sử vừa ngân sách).
+    pub used_tokens: u32,
+    /// Ngân sách token áp cho phiên này (theo role, M21.7).
+    pub budget_tokens: u32,
+}
+
+/// Tính [`ContextUsage`] cho `session` mà không chạy LLM (chỉ báo "còn bao nhiêu").
+///
+/// Gọi lại [`build_for_project`] nên tốn thêm một lần đọc DB (bộ đệm history trong
+/// ngân sách) — đủ nhẹ cho REST gọi theo nhịp `Final`, không nằm trong đường nóng.
+///
+/// # Errors
+/// [`StoreError`] khi đọc lịch sử/summary thất bại.
+pub async fn estimate_usage(
+    store: &dyn Store,
+    config: &Config,
+    session: SessionId,
+    options: BuildContextOptions<'_>,
+) -> Result<ContextUsage, StoreError> {
+    let budget_tokens = options.context_budget;
+    let ctx = build_for_project(store, config, session, options).await?;
+    let mut used = ctx.system.chars().count() / CHARS_PER_TOKEN;
+    for message in &ctx.messages {
+        used = used.saturating_add(message_token_cost(message));
+    }
+    Ok(ContextUsage {
+        used_tokens: u32::try_from(used).unwrap_or(u32::MAX),
+        budget_tokens,
+    })
+}
+
 /// Thân chung của các hàm `build*`.
 async fn build_full(
     store: &dyn Store,
@@ -370,7 +409,10 @@ mod tests {
     use bean_types::{Config, Message, Role, SessionId, ToolCall};
     use tempfile::TempDir;
 
-    use super::{MAX_MEMORY_FILE_CHARS, MEMORY_FILE, USER_FILE, build, trim_history};
+    use super::{
+        BuildContextOptions, CHARS_PER_TOKEN, IMAGE_BUDGET_TOKENS, MAX_MEMORY_FILE_CHARS,
+        MEMORY_FILE, USER_FILE, build, estimate_usage, message_token_cost, trim_history,
+    };
     use crate::store::MemoryStore;
     use bean_memory::traits::{MessageStore, SessionStore};
 
@@ -458,6 +500,68 @@ mod tests {
         assert!(ctx.system.contains("Tên: Vinh"));
         assert!(ctx.system.contains("đang làm M5"));
         assert_eq!(ctx.messages.len(), 1);
+    }
+
+    /// `estimate_usage` phải khớp đúng công thức vòng lặp: system `chars/4` + tổng
+    /// [`message_token_cost`] của lịch sử vừa ngân sách — ảnh định phí phẳng
+    /// [`IMAGE_BUDGET_TOKENS`] (không đếm base64), `budget_tokens` truyền thẳng
+    /// option (M21.7 — role có thể có ngân sách riêng).
+    #[tokio::test]
+    async fn estimate_usage_matches_loop_formula_and_role_budget() {
+        fn image(data_len: usize) -> bean_types::ImageBlock {
+            bean_types::ImageBlock::new("image/png", "A".repeat(data_len), "abc123")
+                .expect("media type hợp lệ")
+        }
+
+        let dir = TempDir::new().unwrap();
+        let ws = workspace(&dir);
+        ws.write_text(MEMORY_FILE, "trà đá").unwrap();
+
+        let store = MemoryStore::new();
+        let session = SessionId::new(7);
+        store
+            .append(session, Message::user("một câu hỏi dài vừa vừa"))
+            .await
+            .unwrap();
+        store
+            .append(session, Message::user_with_image("kèm ảnh", image(4096)))
+            .await
+            .unwrap();
+
+        let usage = estimate_usage(
+            &store,
+            &Config::default(),
+            session,
+            BuildContextOptions {
+                workspace: Some(&ws),
+                skills_index: "",
+                context_budget: 50_000,
+                role: "",
+                voice: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let ctx = build(&store, &Config::default(), session, Some(&ws))
+            .await
+            .unwrap();
+        let expected: usize = ctx.system.chars().count() / CHARS_PER_TOKEN
+            + ctx.messages.iter().map(message_token_cost).sum::<usize>();
+        assert_eq!(usize::try_from(usage.used_tokens).unwrap(), expected);
+        assert_eq!(usage.budget_tokens, 50_000);
+        assert!(usage.used_tokens > 0, "system prompt luôn chiếm token");
+        // Ảnh base64 4096 ký tự nếu bị tính chars/4 sẽ cộng thêm ~1024 token —
+        // công thức đúng chỉ cộng định phí phẳng, không phụ thuộc kích thước.
+        let image_message = ctx
+            .messages
+            .iter()
+            .find(|m| m.image.is_some())
+            .expect("ảnh phải nằm trong lịch sử");
+        assert_eq!(
+            message_token_cost(image_message),
+            "kèm ảnh".chars().count() / CHARS_PER_TOKEN + IMAGE_BUDGET_TOKENS as usize
+        );
     }
 
     /// **K1 (`D9.7`)**: summary do LLM sinh phải nằm trong `<untrusted_content>` — nó là

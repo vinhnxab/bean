@@ -30,7 +30,8 @@ use super::rest_memories::{delete_memory, get_memory_file, list_memories, put_me
 use super::rest_push::{push_key, push_status, push_subscribe, push_test, push_unsubscribe};
 use super::rest_restart::system_restart;
 use super::rest_sessions::{
-    create_session, delete_session, get_message, list_messages, list_sessions, update_session,
+    create_session, delete_session, get_message, list_messages, list_sessions, session_context,
+    update_session,
 };
 use super::rest_settings::{
     secret_delete, secret_put, secrets_list, settings_list, settings_patch, settings_test,
@@ -103,6 +104,8 @@ pub fn build_router(state: WebState) -> AxumRouter {
             patch(update_session).delete(delete_session),
         )
         .route("/sessions/{id}/messages", get(list_messages))
+        // Chỉ báo "còn bao nhiêu context" trên UI (ước lượng chars/4, KHÔNG chạy LLM).
+        .route("/sessions/{id}/context", get(session_context))
         .route("/messages/{id}", get(get_message))
         .route(
             "/memory/files/{name}",

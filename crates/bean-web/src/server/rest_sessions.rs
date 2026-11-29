@@ -9,11 +9,12 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum_extra::extract::cookie::CookieJar;
+use bean_core::context::{BuildContextOptions, estimate_usage};
 use bean_types::SessionId;
 
 use crate::api_types::{
-    CreateSessionRequest, DeleteResponse, MessageDto, MessageListResponse, MessageQuery,
-    OkResponse, SessionDto, SessionListResponse, SessionQuery, UpdateSessionRequest,
+    ContextUsageDto, CreateSessionRequest, DeleteResponse, MessageDto, MessageListResponse,
+    MessageQuery, OkResponse, SessionDto, SessionListResponse, SessionQuery, UpdateSessionRequest,
 };
 
 use super::{ApiFailure, ApiResult, WebState, message_dto, require_user, session_dto};
@@ -126,6 +127,45 @@ pub(super) async fn list_messages(
         .map(message_dto)
         .collect::<ApiResult<Vec<_>>>()?;
     Ok(Json(MessageListResponse { messages }))
+}
+
+/// Mức dùng context của phiên cho chỉ báo UI (estimation `chars/4`, cùng công thức
+/// vòng lặp agent). Cùng chống IDOR như [`list_messages`].
+pub(super) async fn session_context(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<ContextUsageDto>> {
+    let user_id = require_user(&state, &jar).await?;
+    let info = state
+        .store
+        .session_info(SessionId::new(id))
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    if !info.is_some_and(|item| item.user_id == user_id && item.channel == "web") {
+        return Err(ApiFailure::not_found());
+    }
+    // Dựng đúng option như lượt kế tiếp sẽ chạy (agent/run.rs) để con số khớp reality:
+    // ngân sách theo role (M21.7), workspace của default project, index skill hiện có.
+    let permissions = state.config.permissions_for(&user_id);
+    let usage = estimate_usage(
+        state.store.as_ref(),
+        &state.config,
+        SessionId::new(id),
+        BuildContextOptions {
+            workspace: state.workspace.as_deref(),
+            skills_index: &state.skills.index(),
+            context_budget: state.config.context_budget_for(&permissions),
+            role: &permissions.role,
+            voice: false,
+        },
+    )
+    .await
+    .map_err(|_| ApiFailure::internal())?;
+    Ok(Json(ContextUsageDto {
+        used_tokens: usage.used_tokens,
+        budget_tokens: usage.budget_tokens,
+    }))
 }
 
 pub(super) async fn get_message(

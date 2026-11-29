@@ -95,6 +95,9 @@ export const en: Record<MessageKey, string> = {
   "chat.historyError": "Could not load the conversation history.",
   "chat.sendError": "Could not send the message. Check your connection and try again.",
   "chat.enterHint": "Enter to send · Shift+Enter for a new line",
+  "chat.context.left": "{percent}% context left",
+  "chat.context.hint":
+    "Estimated context usage for this conversation (system + history within budget). Below 70% Bean starts summarizing older messages; below 20% the oldest ones get trimmed.",
   "chat.invalidSession": "The conversation session is invalid.",
   // --- Chat screen: greeting, suggestions, hover actions --------------------
   "chat.greeting": "Hello",

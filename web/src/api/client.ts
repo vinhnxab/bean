@@ -4,6 +4,7 @@ import type {
   AuthMeResponse,
   ChangePasswordRequest,
   ChangePasswordResponse,
+  ContextUsageDto,
   CreateSessionRequest,
   DeleteResponse,
   LanAccessDto,
@@ -315,6 +316,10 @@ export const api = {
       withQuery(`/api/sessions/${sessionId}/messages`, { before, limit: 30 }),
       { signal },
     ),
+
+  /** Mức dùng context của phiên (ước lượng chars/4) — chỉ báo còn bao nhiêu. */
+  sessionContext: (sessionId: number, signal?: AbortSignal) =>
+    requestJson<ContextUsageDto>(`/api/sessions/${sessionId}/context`, { signal }),
 
   getMessage: (messageId: number, signal?: AbortSignal) =>
     requestJson<MessageDto>(`/api/messages/${messageId}`, { signal }),
