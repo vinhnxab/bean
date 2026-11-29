@@ -121,6 +121,7 @@
 - Quản lý session, memory files, memories, skills, tasks, audit, status.
 - WebSocket reconnect với `Sync`.
 - Streaming token hiện dần.
+- Gửi ảnh từ chat (`da9da0e`, 2026-11-29): paste/attach ảnh kèm tin nhắn web — client downscale canvas cạnh dài 1568px/JPEG q85, MIME lạ (gif/heic…) tự convert JPEG, PNG/JPEG/WebP nhỏ ≤ 200 KB giữ nguyên byte; `ClientMsg::Start` thêm `image?: ImageDto` với trần WS 3 lớp (text 64 KB / base64 6 MB / frame 8 MB); server **không tin client**: tự giải mã base64, tự tính SHA-256 cho audit, tự chặn MIME lạ. Wire 2 provider: Anthropic gộp `[image, text]` trong một message user (ảnh trước text), OpenAI-compat mảng part data-URI không tách hai message. Ảnh không kèm chữ vẫn gửi được; lịch sử render ảnh qua REST (`data:` URI đúng CSP mục 12.3). Đã triển khai instabox (2026-11-29).
 - Markdown render an toàn; không raw HTML và không remote image.
 
 ### Vận hành
