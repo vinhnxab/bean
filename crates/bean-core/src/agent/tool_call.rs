@@ -1,7 +1,11 @@
 //! Thực thi một tool call: xác định rủi ro, xin xác nhận, chạy, cắt output,
 //! ghi audit và trả về `Message` kết quả (`Agent::run_tool_call`).
 
+use super::audit::{record_audit, record_hook_audit};
 use super::confirm::build_confirm_prompt;
+use super::exec::{ensure_run_checkpoint, execute_tool};
+use super::hooks::{HookPayload, truncate_hook_output};
+use super::output::{args_preview, hash_args, truncate_output};
 use super::*;
 
 impl<'a> Agent<'a> {
@@ -195,6 +199,86 @@ impl<'a> Agent<'a> {
             return Ok(());
         }
 
+        // (Hooks) Pre-hook chạy TRƯỚC `decide()`: tool bị hook chặn thì người dùng không
+        // bị hỏi xác nhận vô ích — cùng triết lý các chốt RBAC/disable/safe_only phía
+        // trên. Hook là lệnh người dùng viết trong bean.toml (tin cậy ngang cấu hình)
+        // nên tự chạy không confirm; dữ liệu call đi qua stdin JSON, không bao giờ qua
+        // argv. Mã khác 0/spawn lỗi/timeout chỉ là cảnh báo — tool vẫn chạy (fail-open).
+        if !self.hooks.is_empty() {
+            let payload = HookPayload {
+                tool: &call.name,
+                session_id: session.get(),
+                project,
+                args: &call.args,
+                ok: None,
+                output: None,
+            };
+            let pre = self.hooks.run_pre(&payload, ctx.workspace.root()).await;
+            for run in &pre.runs {
+                record_hook_audit(
+                    audit_log.as_ref(),
+                    session.get(),
+                    channel,
+                    "hook_pre",
+                    &call.name,
+                    run,
+                );
+            }
+            if pre.blocked {
+                let reason = if pre.block_reason.is_empty() {
+                    "hook từ chối hành động này".to_string()
+                } else {
+                    pre.block_reason.clone()
+                };
+                tracing::warn!(tool = %call.name, reason = %reason, "pre-hook chặn tool call");
+                // Entry chính của tool: deny bởi hook (mục 15.8) — riêng phần entry của
+                // từng hook đã ghi phía trên.
+                let mut audit = entry_now(session.get(), channel, &call.name, &call.args);
+                audit.decision = "deny";
+                audit.decided_by = "hook".into();
+                audit.ok = Some(false);
+                audit.error = Some(reason.chars().take(300).collect());
+                record_audit(audit_log.as_ref(), &audit);
+                // Hook chặn là một thất bại của call: cộng sổ chống lặp (mục 6) để sau
+                // 2 lần bị chặn giống nhau model nhận gợi ý đổi cách.
+                let mut counts = state.failure_counts.lock().await;
+                let count = counts.entry(key.clone()).or_insert(0);
+                *count = count.saturating_add(1);
+                *state.consecutive_same_failure.lock().await = Some(key.clone());
+                let failed_twice = *count >= 2;
+                drop(counts);
+                let message = if failed_twice {
+                    format!(
+                        "Tool `{}` bị chặn bởi hook cấu hình (pre-hook): {reason}\
+                         \n[Gợi ý] Hai lần gọi giống nhau đều bị hook chặn — hãy thử cách khác.",
+                        call.name
+                    )
+                } else {
+                    format!(
+                        "Tool `{}` bị chặn bởi hook cấu hình (pre-hook): {reason}",
+                        call.name
+                    )
+                };
+                append_run_message(
+                    store,
+                    session,
+                    &state.transcript,
+                    Message::tool_error(call.id.clone(), message.clone()),
+                )
+                .await?;
+                io.on_tool_end(&call.id, &call.name, false, &message);
+                return Ok(());
+            }
+            for run in pre.runs.iter().filter(|run| run.decision == "warn") {
+                tracing::warn!(
+                    tool = %call.name,
+                    matcher = %run.matcher,
+                    error = ?run.error,
+                    "pre-hook cảnh báo — tool vẫn chạy"
+                );
+            }
+        }
+
         let untrusted = state.untrusted_seen.load(Ordering::SeqCst);
         let decision = decide(&call.name, risk, &call.args, untrusted, session_policy);
 
@@ -378,7 +462,7 @@ impl<'a> Agent<'a> {
 
         // Ảnh KHÔNG đi qua `truncate_output`: cắt theo ký tự một chuỗi base64 sẽ
         // sinh PNG hỏng. Trần byte đã do tool áp (`[browser].max_image_bytes`).
-        let output = truncate_output(&output);
+        let mut output = truncate_output(&output);
         // Audit **không** bao giờ ghi base64 (mục 15.8): chỉ ghi tham chiếu.
         if let Some(image) = image_block.as_ref() {
             audit.artifact = Some(format!(
@@ -408,6 +492,36 @@ impl<'a> Agent<'a> {
             audit.error = Some(output.chars().take(300).collect());
         }
         record_audit(audit_log.as_ref(), &audit);
+
+        // (Hooks) Post-hook: chạy sau khi tool hoàn tất (kể cả tool lỗi/hết thời gian);
+        // bỏ qua khi lượt bị huỷ — tool chưa hoàn thành thì không có gì hậu xử lý.
+        // Stdout nối vào tool result với nhãn `[hook]`, cắt ở 2.000 ký tự ranh giới
+        // UTF-8, đặt TRƯỚC phần `[Gợi ý]` chống lặp để gợi ý luôn đứng cuối result.
+        if !cancelled && !self.hooks.is_empty() {
+            let payload = HookPayload {
+                tool: &call.name,
+                session_id: session.get(),
+                project,
+                args: &call.args,
+                ok: Some(ok),
+                output: Some(output.as_str()),
+            };
+            let post = self.hooks.run_post(&payload, ctx.workspace.root()).await;
+            for run in &post.runs {
+                record_hook_audit(
+                    audit_log.as_ref(),
+                    session.get(),
+                    channel,
+                    "hook_post",
+                    &call.name,
+                    run,
+                );
+            }
+            let stdout = post.stdout.trim_end().to_string();
+            if !stdout.is_empty() {
+                output.push_str(&format!("\n[hook] {}", truncate_hook_output(&stdout)));
+            }
+        }
         // Cập nhật sổ chống lặp (mục 6). Trong nhóm song song, các task hoàn tất
         // theo thứ tự không xác định nên thứ tự cập nhật hai map này cũng vậy —
         // hành vi chặn lặp vẫn đúng cho các lượt **sau** nhóm; số thất bại cộng dồn
@@ -453,123 +567,5 @@ impl<'a> Agent<'a> {
             return Ok(());
         }
         Ok(())
-    }
-}
-
-/// Ghi một bản ghi audit — lỗi được log cảnh báo và **không** làm hỏng vòng lặp
-/// (audit là observability, không phải rào cản an ninh — mục 15.8).
-fn record_audit(log: Option<&Arc<AuditLog>>, entry: &AuditEntry) {
-    if let Some(log) = log
-        && let Err(err) = log.record(entry)
-    {
-        tracing::warn!("ghi audit log thất bại: {err}");
-    }
-}
-
-async fn execute_tool(
-    registry: &bean_tools::ToolRegistry,
-    ctx: &ToolCtx,
-    call: &ToolCall,
-) -> Result<ToolOutput, ToolError> {
-    let tool = registry
-        .get(&call.name)
-        .ok_or_else(|| ToolError::NotFound(call.name.clone()))?;
-    // (M26) `call_rich` mặc định gọi `call`, nên tool cũ không đổi hành vi.
-    tool.call_rich(ctx, call.args.clone()).await
-}
-
-/// (D26) Chụp checkpoint workspace cho lượt — **một lần duy nhất**, trước tool có
-/// rủi ro đầu tiên. Trả `Ok(None)` khi tính năng tắt hoặc lượt đã có checkpoint.
-///
-/// Không đua: tool `Confirm`/`Dangerous` luôn chạy trong đoạn tuần tự (mục 5a chỉ
-/// ghép nhóm call `Safe`), nên “kiểm rồi chụp” giữa hai lượt gọi tool là an toàn.
-async fn ensure_run_checkpoint(
-    checkpoints: Option<&Arc<CheckpointStore>>,
-    state: &TurnState,
-    workspace: &Arc<dyn bean_tools::WorkspaceFs>,
-) -> Result<Option<Arc<RunCheckpoint>>, CheckpointError> {
-    let Some(store) = checkpoints else {
-        return Ok(None);
-    };
-    if state.checkpoint.lock().await.is_some() {
-        return Ok(None);
-    }
-    let root = workspace.root().to_path_buf();
-    store.capture(&root).await.map(Some)
-}
-
-fn truncate_output(output: &str) -> String {
-    let len = output.chars().count();
-    if len <= MAX_TOOL_OUTPUT_CHARS {
-        return output.to_string();
-    }
-    let cut_pos = output
-        .char_indices()
-        .enumerate()
-        .find_map(|(count, (idx, _))| {
-            if count >= MAX_TOOL_OUTPUT_CHARS {
-                Some(idx)
-            } else {
-                None
-            }
-        })
-        .unwrap_or(output.len());
-    let mut result = output[..cut_pos].to_string();
-    result.push_str(&format!(
-        "[đã cắt {} ký tự, dùng offset để đọc tiếp]",
-        len - MAX_TOOL_OUTPUT_CHARS
-    ));
-    result
-}
-
-fn args_preview(args: &serde_json::Value) -> String {
-    match args {
-        serde_json::Value::Object(map) => {
-            let mut parts = Vec::new();
-            for (k, v) in map.iter() {
-                let v_str = match v {
-                    serde_json::Value::String(s) => s.clone(),
-                    other => other.to_string(),
-                };
-                parts.push(format!("{}={}", k, v_str));
-            }
-            parts.join("; ")
-        }
-        _ => args.to_string(),
-    }
-}
-
-fn hash_args(args: &serde_json::Value) -> String {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    let mut s = DefaultHasher::new();
-    args.hash(&mut s);
-    format!("{:#x}", s.finish())
-}
-
-#[cfg(test)]
-mod truncate_tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
-    use super::super::MAX_TOOL_OUTPUT_CHARS;
-    use super::truncate_output;
-
-    #[test]
-    fn truncate_respects_utf8_boundaries() {
-        // Tiếng Việt + emoji (ký tự đa byte) — cắt không được panic và không cắt giữa ký tự.
-        let vi = "Xin chào thế giới 🧸 — dấu ệ ư ơ đ 🎏".repeat(1500);
-        let out = truncate_output(&vi);
-        assert!(out.contains("đã cắt"));
-        assert!(out.chars().count() <= MAX_TOOL_OUTPUT_CHARS + 80);
-
-        // Dưới ngưỡng: nguyên vẹn.
-        assert_eq!(truncate_output("ngắn 🧸"), "ngắn 🧸");
-
-        // Chuỗi toàn emoji 4 byte: phải cắt đúng tại ranh giới ký tự.
-        let emoji = "🧸".repeat(MAX_TOOL_OUTPUT_CHARS + 7);
-        let out = truncate_output(&emoji);
-        assert!(out.chars().count() >= MAX_TOOL_OUTPUT_CHARS);
-        // Phần thân (trước ghi chú) phải parse được thành String hợp lệ (không panic).
-        let body: String = out.split("[đã cắt").next().unwrap().to_string();
-        assert_eq!(body.chars().count(), MAX_TOOL_OUTPUT_CHARS);
     }
 }

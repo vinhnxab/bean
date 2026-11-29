@@ -18,6 +18,7 @@
 //! ├─ tools.rs                 [tools] [security.sandbox] [security]
 //! ├─ channels.rs              [web] [telegram]
 //! ├─ integrations.rs          [[mcp_servers]] [mcp] [browser]
+//! ├─ hooks.rs                 [[hooks]] hook pre/post tool use
 //! ├─ products.rs              [billing] [scan] [marketing] [qa]
 //! ├─ voice.rs                 [voice] push-to-talk (M27)
 //! ├─ load.rs                  load / load_or_default / validate
@@ -67,6 +68,7 @@ mod agent;
 mod channels;
 mod enums;
 mod error;
+mod hooks;
 mod integrations;
 mod llm;
 mod llm_state;
@@ -88,6 +90,7 @@ pub use enums::{
     LlmProviderKind, QaRunner, SandboxMode, ScanTargetKind, SpeechProviderKind, WebSearchProvider,
 };
 pub use error::ConfigError;
+pub use hooks::{DEFAULT_HOOK_TIMEOUT_SECONDS, HookEntry, HookPhase, MAX_HOOK_TIMEOUT_SECONDS};
 pub use integrations::{BrowserConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings};
 pub use llm::{
     DEFAULT_PROFILE_NAME, LearningConfig, LlmConfig, LlmProfile, LlmProfileInvalid,
@@ -250,6 +253,9 @@ pub struct Config {
     pub mcp_clients: Vec<McpClientConfig>,
     /// `[mcp_server]` — Bean đóng vai MCP server read-only (M25).
     pub mcp_server: McpServerConfigSettings,
+    /// `[[hooks]]` — hook pre/post tool use chạy trên host. Rỗng (mặc định) ⇒ không
+    /// sinh tiến trình nào; đổi cấu hình cần restart.
+    pub hooks: Vec<HookEntry>,
 }
 
 /// Secret đã đọc từ biến môi trường.

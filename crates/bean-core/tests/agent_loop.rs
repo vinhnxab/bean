@@ -14,6 +14,7 @@ use bean_core::{RunTurnArgs, run_turn};
 use bean_llm::{ChatRequest, LlmError, LlmProvider};
 use bean_memory::traits::*;
 use bean_security::CapWorkspace;
+use bean_security::audit::AuditLog;
 use bean_tools::{Tool, ToolCtx, ToolError, ToolRegistry};
 use bean_types::{
     Config, LlmDelta, LlmResponse, LlmToolCallDelta, Risk, Role, RolePermissions, SessionId,
@@ -1326,4 +1327,180 @@ async fn edit_file_confirm_prompt_warns_non_unique_old() {
         "không có khối diff khi sẽ lỗi: {}",
         prompts[0]
     );
+}
+
+// ===== (Hooks `[[hooks]]`) pre/post tool use — chạy lệnh shell thật qua vòng lặp =====
+
+use bean_types::config::{HookEntry, HookPhase};
+
+fn hook(phase: HookPhase, matcher: &str, command: &str) -> HookEntry {
+    HookEntry {
+        phase,
+        matcher: matcher.to_string(),
+        command: command.to_string(),
+        timeout_seconds: 5,
+    }
+}
+
+fn cfg_with_hooks(max_steps: u32, hooks: Vec<HookEntry>) -> Config {
+    let mut c = cfg(max_steps);
+    c.hooks = hooks;
+    c
+}
+
+/// Như `turn` nhưng cầm audit log để kiểm chứng entry `hook_pre`/`hook_post`.
+async fn turn_audited(
+    responses: Vec<LlmResponse>,
+    registry: &ToolRegistry,
+    io: &TestIo,
+    store: &MemoryStore,
+    config: &Config,
+    audit: &Arc<AuditLog>,
+) -> String {
+    let provider = ScriptProvider {
+        responses,
+        cursor: AtomicUsize::new(0),
+    };
+    let owned_io = Arc::new(io.clone());
+    let perms = RolePermissions::unrestricted("test");
+
+    run_turn(RunTurnArgs {
+        store,
+        registry,
+        llm: &provider,
+        config,
+        session: SessionId::new(1),
+        user_image: None,
+        user_text: "bắt đầu".into(),
+        io: owned_io.clone(),
+        cancel: owned_io.cancel.clone(),
+        session_policy: None,
+        audit: Some(audit.clone()),
+        channel: "cli",
+        skills_index: "",
+        permissions: &perms,
+        project: "default",
+        alerts: None,
+        checkpoints: None,
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn hook_pre_blocks_tool_call_without_confirm_and_writes_audit() {
+    let (probe, _dir, reg) = probe(Risk::Safe, false);
+    let audit_dir = tempfile::tempdir().unwrap();
+    let audit = Arc::new(AuditLog::open(audit_dir.path()).unwrap());
+    let config = cfg_with_hooks(
+        5,
+        vec![hook(
+            HookPhase::Pre,
+            "probe",
+            "echo 'cấm probe' >&2; exit 2",
+        )],
+    );
+    let io = TestIo::new(None);
+    let store = MemoryStore::new();
+    turn_audited(
+        vec![tool_resp(vec![probe_call("t1")]), text_resp("đã hiểu")],
+        &reg,
+        &io,
+        &store,
+        &config,
+        &audit,
+    )
+    .await;
+    // Tool KHÔNG chạy và KHÔNG hỏi xác nhận — hook chặn trước `decide()`.
+    assert_eq!(probe.count(), 0);
+    assert_eq!(io.confirm_count.load(Ordering::SeqCst), 0);
+    let messages = tool_messages(&store).await;
+    assert_eq!(messages.len(), 1);
+    assert!(messages[0].is_error);
+    let text = messages[0].text.as_deref().unwrap_or("");
+    assert!(text.contains("bị chặn"), "{text}");
+    assert!(text.contains("cấm probe"), "{text}");
+    // Audit: entry riêng của hook + entry chính của tool bị deny bởi hook.
+    let content = std::fs::read_to_string(audit.path()).unwrap();
+    assert!(content.contains("\"hook_pre\""), "{content}");
+    assert!(
+        content.contains("\"decided_by\":\"hook:probe\""),
+        "{content}"
+    );
+    assert!(content.contains("\"decision\":\"deny\""), "{content}");
+}
+
+#[tokio::test]
+async fn hook_post_appends_stdout_to_tool_result() {
+    let (_probe, _dir, reg) = probe(Risk::Safe, false);
+    let config = cfg_with_hooks(
+        5,
+        vec![hook(HookPhase::Post, "probe", "echo 'đã qua hook'")],
+    );
+    let io = TestIo::allow_all();
+    let store = MemoryStore::new();
+    turn(
+        vec![tool_resp(vec![probe_call("t1")]), text_resp("xong")],
+        &reg,
+        &io,
+        &store,
+        &config,
+    )
+    .await
+    .unwrap();
+    let messages = tool_messages(&store).await;
+    assert_eq!(messages.len(), 1);
+    assert!(!messages[0].is_error);
+    let text = messages[0].text.as_deref().unwrap_or("");
+    assert!(text.contains("ok-probe"), "{text}");
+    assert!(text.contains("\n[hook] đã qua hook"), "{text}");
+}
+
+#[tokio::test]
+async fn hook_does_not_run_for_unmatched_tool() {
+    let (probe, _dir, reg) = probe(Risk::Safe, false);
+    let config = cfg_with_hooks(5, vec![hook(HookPhase::Pre, "write_file", "exit 2")]);
+    let io = TestIo::new(None);
+    let store = MemoryStore::new();
+    turn(
+        vec![tool_resp(vec![probe_call("t1")]), text_resp("xong")],
+        &reg,
+        &io,
+        &store,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(probe.count(), 1);
+    let messages = tool_messages(&store).await;
+    assert_eq!(messages.len(), 1);
+    assert!(!messages[0].is_error);
+}
+
+#[tokio::test]
+async fn hook_pre_block_twice_same_args_gets_repeat_hint() {
+    let (probe, _dir, reg) = probe(Risk::Safe, false);
+    let config = cfg_with_hooks(5, vec![hook(HookPhase::Pre, "", "exit 2")]);
+    let io = TestIo::new(None);
+    let store = MemoryStore::new();
+    turn(
+        vec![
+            tool_resp(vec![probe_call("t1")]),
+            tool_resp(vec![probe_call("t2")]),
+            text_resp("dừng"),
+        ],
+        &reg,
+        &io,
+        &store,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(probe.count(), 0);
+    let messages = tool_messages(&store).await;
+    assert_eq!(messages.len(), 2);
+    let first = messages[0].text.as_deref().unwrap_or("");
+    let second = messages[1].text.as_deref().unwrap_or("");
+    assert!(!first.contains("[Gợi ý]"), "{first}");
+    assert!(second.contains("[Gợi ý]"), "{second}");
 }

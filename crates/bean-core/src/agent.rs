@@ -16,8 +16,8 @@ use bean_llm::{LlmError, LlmProvider};
 use bean_memory::{
     ensure_daily_budget, ensure_role_daily_budget, record_usage, record_usage_for_role,
 };
-use bean_security::audit::{AuditEntry, AuditLog, entry_now};
-use bean_security::checkpoint::{CheckpointError, CheckpointStore, RunCheckpoint};
+use bean_security::audit::{AuditLog, entry_now};
+use bean_security::checkpoint::{CheckpointStore, RunCheckpoint};
 use bean_security::policy::{PolicyDecision, SessionPolicy, decide, deny_list_reason};
 use bean_security::untrusted::contains_untrusted_block;
 use bean_tools::{AlertSink, ToolCtx, ToolError, ToolOutput, WorkspaceCheckpoint};
@@ -30,7 +30,6 @@ use tokio::time::timeout;
 
 use crate::run_io::{Decision, RunIo};
 
-const MAX_TOOL_OUTPUT_CHARS: usize = 20_000;
 const CANCELLED_MSG: &str = "[bị người dùng huỷ]";
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(300);
 /// Trần số tool `Safe` chạy đồng thời trong một nhóm song song — model có thể
@@ -39,8 +38,12 @@ const CONFIRM_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_PARALLEL_TOOL_CALLS: usize = 4;
 type RepeatKey = (String, String);
 
+mod audit;
 mod confirm;
 mod error;
+mod exec;
+mod hooks;
+mod output;
 mod parallel;
 mod run;
 mod tool_call;
@@ -126,6 +129,9 @@ pub struct Agent<'a> {
     /// Kho checkpoint workspace (D26); `None` khi `[security.checkpoint].enabled = false`
     /// hoặc trong ngữ cảnh không cần checkpoint (MCP server read-only, test).
     checkpoints: Option<Arc<CheckpointStore>>,
+    /// Hook pre/post tool use (`[[hooks]]`) — matcher biên dịch sẵn **một lần mỗi run**;
+    /// rỗng ⇒ không sinh tiến trình nào. Bất biến, dùng chung giữa các task tool song song.
+    hooks: hooks::HookRunner,
 }
 
 /// Dữ liệu **riêng của một lượt** — phần thay đổi theo từng lần gọi.
@@ -279,6 +285,7 @@ pub async fn run_turn_outcome(args: RunTurnArgs<'_>) -> Result<RunOutcome, Agent
         skills_index,
         alerts,
         checkpoints,
+        hooks: hooks::HookRunner::from_config(&config.hooks),
     }
     .run(Turn {
         session,

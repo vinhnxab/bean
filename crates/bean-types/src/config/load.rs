@@ -69,6 +69,7 @@ impl Config {
         self.validate_mcp_servers()?;
         self.validate_mcp_servers()?;
         self.validate_mcp_server()?;
+        self.validate_hooks()?;
         self.validate_paths()
     }
 }

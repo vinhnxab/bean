@@ -1218,3 +1218,74 @@ fn llm_state_profile_empty_means_default() {
     assert_eq!(config.llm.active_profile_name(), "default");
     assert_eq!(config.llm.model, "claude-sonnet-5");
 }
+
+// ===== (Hooks `[[hooks]]`) validate section hook pre/post tool use =====
+
+#[test]
+fn hooks_valid_entries_parse_with_defaults() {
+    let body = "
+[[hooks]]
+phase = \"pre\"
+matcher = \"write_file|edit_file\"
+command = \"rustfmt --check workspace\"
+
+[[hooks]]
+phase = \"post\"
+command = \"echo xong\"
+";
+    let (_dir, path) = write_config(body);
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.hooks.len(), 2);
+    assert_eq!(config.hooks[0].phase, bean_types::config::HookPhase::Pre);
+    assert_eq!(config.hooks[0].matcher, "write_file|edit_file");
+    assert_eq!(
+        config.hooks[0].timeout_seconds,
+        bean_types::config::DEFAULT_HOOK_TIMEOUT_SECONDS
+    );
+    // matcher rỗng ⇒ khớp mọi tool; timeout default vẫn 10.
+    assert_eq!(config.hooks[1].matcher, "");
+    assert_eq!(config.hooks[1].phase, bean_types::config::HookPhase::Post);
+}
+
+#[test]
+fn hooks_invalid_entries_are_rejected() {
+    let cases = [
+        (
+            "[[hooks]]\nphase = \"pre\"\ncommand = \"\"\n",
+            "hooks[0].command",
+        ),
+        (
+            "[[hooks]]\nphase = \"pre\"\ncommand = \"x\"\ntimeout_seconds = 0\n",
+            "timeout_seconds",
+        ),
+        (
+            "[[hooks]]\nphase = \"post\"\ncommand = \"x\"\ntimeout_seconds = 61\n",
+            "timeout_seconds",
+        ),
+        ("[[hooks]]\nphase = \"trước\"\ncommand = \"x\"\n", "phase"),
+    ];
+    for (body, needle) in cases {
+        let (_dir, path) = write_config(body);
+        let err = Config::load(&path).unwrap_err();
+        match err {
+            ConfigError::Invalid(message) => {
+                assert!(
+                    message.contains(needle),
+                    "thông báo `{message}` phải nhắc `{needle}` (body: {body})"
+                );
+            }
+            ConfigError::Parse { .. } if needle == "phase" => {}
+            other => panic!("body {body} phải là Invalid, nhận {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn hooks_unknown_key_is_rejected() {
+    let (_dir, path) = write_config("[[hooks]]\nphase = \"pre\"\ncommand = \"x\"\nargv = true\n");
+    let err = Config::load(&path).unwrap_err();
+    assert!(
+        matches!(err, ConfigError::Parse { .. }),
+        "phải là Parse (deny_unknown_fields), nhận {err:?}"
+    );
+}

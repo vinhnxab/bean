@@ -465,6 +465,7 @@ dependencies = [
  "croner",
  "futures-util",
  "getrandom 0.3.4",
+ "regex",
  "rmcp",
  "schemars 1.2.2",
  "secrecy",

@@ -505,3 +505,38 @@ token_ttl_hours = 8760                   # 8760 = 1 năm; 0 = không hết hạn
 # Identity của client MCP phải xuất hiện trong `[agent].user_roles`, nếu không client sẽ
 # là `no-access` và không thấy tool nào (validate chặn ngay lúc nạp cấu hình):
 # user_roles = { "mcp-client:cline" = "monitor" }
+
+# ---------------------------------------------------------------------------
+# Hooks pre/post tool use — lệnh do BẠN viết, chạy trên HOST trước/sau mỗi tool call.
+# ---------------------------------------------------------------------------
+# Mỗi lần agent gọi tool, mọi hook khớp (regex tên tool) được chạy:
+#   * phase = "pre":  thoát mã 2  ⇒ CHẶN tool call, stderr trở thành lý do hiện cho model.
+#                     mã khác 0 / không spawn được / hết timeout ⇒ chỉ cảnh báo, tool vẫn chạy
+#                     (fail-open — hook lỗi không được biến thành chặn sai).
+#   * phase = "post": stdout được nối vào kết quả tool với nhãn `[hook]` (tối đa 2.000 ký tự,
+#                     cắt an toàn UTF-8); thoát mã khác 0 chỉ là cảnh báo trong audit.
+#
+# Dữ liệu call truyền cho hook qua STDIN JSON, KHÔNG BAO GIỜ qua argv:
+#   {"hook":"pre"|"post","tool":"...","session_id":1,"project":"default","args":{...}}
+#   (post thêm "ok":true|false và "output":"..." — output đã cắt ở 20.000 ký tự)
+# → Chống injection: đừng bao giờ nối chuỗi args/đường dẫn vào `command` — hook nhận đủ
+#   dữ liệu qua stdin, ví dụ `jq -r .args.path` để lấy path.
+#
+# An toàn: hook là code chạy trên host với quyền tiến trình Bean (tin cậy ngang bean.toml),
+# tự chạy KHÔNG qua confirm kể cả với tool Safe; cwd = workspace root của project; môi trường
+# kế thừa tiến trình Bean. Mọi lần chạy hook đều được ghi vào `data.dir/audit/audit.jsonl`
+# (tool = `hook_pre`/`hook_post`, `decided_by = "hook:<matcher>"`).
+#
+# Đổi cấu hình hooks CẦN RESTART để có hiệu lực (không nằm trong bảng cài đặt UI).
+#
+# Ví dụ — chặn ghi file ngoài whitelist đuôi, và chạy rustfmt-check sau mỗi lần sửa .rs:
+# [[hooks]]
+# phase = "pre"
+# matcher = "write_file|edit_file"       # regex tên tool; rỗng = khớp mọi tool
+# command = "jq -r .args.path | grep -qE '\\.(md|txt|rs|toml)$'"
+# timeout_seconds = 10                   # mặc định 10, trần 60
+#
+# [[hooks]]
+# phase = "post"
+# matcher = "edit_file"
+# command = "file=$(jq -r .args.path); case $file in *.rs) rustfmt --check --edition 2021 \"$file\" 2>&1 || true ;; esac"

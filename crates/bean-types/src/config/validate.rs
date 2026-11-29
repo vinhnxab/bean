@@ -403,6 +403,28 @@ impl Config {
         Ok(())
     }
 }
+
+impl Config {
+    /// Kiểm tra `[[hooks]]` — hook chạy trên host nên lệnh và timeout phải có nghĩa
+    /// ngay từ lúc nạp cấu hình (regex matcher lỗi biên dịch thì xử lý lúc runtime:
+    /// warn + bỏ qua, không phá khởi động — kiểu skills loader).
+    pub(super) fn validate_hooks(&mut self) -> Result<(), ConfigError> {
+        for (index, hook) in self.hooks.iter().enumerate() {
+            if hook.command.trim().is_empty() {
+                return Err(invalid(format!(
+                    "hooks[{index}].command rỗng — hook không có gì để chạy"
+                )));
+            }
+            if !(1..=MAX_HOOK_TIMEOUT_SECONDS).contains(&hook.timeout_seconds) {
+                return Err(invalid(format!(
+                    "hooks[{index}].timeout_seconds phải trong 1..={MAX_HOOK_TIMEOUT_SECONDS} (đang là {})",
+                    hook.timeout_seconds
+                )));
+            }
+        }
+        Ok(())
+    }
+}
 /// Kiểm tra cú pháp một giá trị trong `[[infra_scope]]`.
 ///
 /// Trả `Err(mô tả lỗi)` nếu sai. Cố ý **không** chấp nhận hostname: xem
