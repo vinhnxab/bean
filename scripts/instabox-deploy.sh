@@ -1,11 +1,11 @@
 #!/bin/sh
-# Orchestrator: chờ instabox cooldown hết rồi deploy Bean S3 (commit 6adab50) lên sandbox "bean".
+# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (commit f149919 — S4+S5) lên sandbox "bean".
 # Chạy nền bằng nohup; log đầy đủ ở /tmp/bean-instabox-deploy.log.
 # Kết quả: dòng RESULT=OK / RESULT=FAIL ... ở cuối log + file marker /tmp/bean-instabox-deploy.done khi thành công.
 LOG=/tmp/bean-instabox-deploy.log
 KEY=ibk_2lkq4baz3gyjbyi6ldwm6n5xbe4bxdxj4f3nis7snclpuzdc4vza
-SHA=ece1119fa5e74ce54c1a3a0da9c2f129418f26397f3e0bce156550f7a474e544
-WAKE_EPOCH=$(date -u -d 2026-11-30T11:11:47Z +%s)
+SHA=3a104e1445274b3db4682b4263c8f6ae3db1aeac65ecdb3debba2dcf4339cddd
+WAKE_EPOCH=$(date -u -d 2026-11-30T12:00:00Z +%s)
 
 exec >>"$LOG" 2>&1
 echo "=== [$(date -u)] orchestrator start, wake_epoch=$WAKE_EPOCH ==="
@@ -19,10 +19,13 @@ TARGET=$((WAKE_EPOCH + 240))
 while [ "$(date -u +%s)" -lt "$TARGET" ]; do sleep 60; done
 echo "=== [$(date -u)] hết buffer cooldown, bắt đầu probe sandbox ==="
 
+# Bean trên sandbox nằm ở /data/home/bean-app (MACHINE.md: home là /data/home, không phải ~/bean như layout cũ)
+APP=/data/home/bean-app
+
 # Phase 1: probe tới khi với được sandbox (8 lần × 5 phút)
 PROBE_OK=0; DIAG=""; i=1
 while [ $i -le 8 ]; do
-  DIAG=$(INSTABOX_API_KEY=$KEY npx -y instabox@latest exec bean -- 'ls -la ~; echo ---BEAN_DIR---; ls -la ~/bean 2>/dev/null; echo ---PROC---; ps aux | grep [b]ean; echo ---SHA_OLD---; sha256sum ~/bean/bean 2>/dev/null' 2>&1)
+  DIAG=$(INSTABOX_API_KEY=$KEY npx -y instabox@latest exec bean -- "ls -la ~; echo ---BEAN_DIR---; ls -la $APP 2>/dev/null; echo ---PROC---; ps aux | grep [b]ean; echo ---SHA_OLD---; sha256sum $APP/bean 2>/dev/null" 2>&1)
   echo "--- probe $i [$(date -u)] ---"
   echo "$DIAG"
   case "$DIAG" in
@@ -34,17 +37,17 @@ if [ "$PROBE_OK" -ne 1 ]; then echo "RESULT=FAIL reason=unreachable-or-cooldown-
 echo "$DIAG" > /tmp/bean-instabox-diag.txt
 
 # Phase 2: backup binary + dist hiện tại TRƯỚC khi push (giữ đường lùi)
-OUT=$(INSTABOX_API_KEY=$KEY npx -y instabox@latest exec bean -- 'cd ~/bean && cp -a bean bean.prev && (cp -a dist dist.old || true) && echo BACKUP_OK' 2>&1)
+OUT=$(INSTABOX_API_KEY=$KEY npx -y instabox@latest exec bean -- "cd $APP && cp -a bean bean.prev && (cp -a dist dist.old || true) && echo BACKUP_OK" 2>&1)
 echo "--- backup ---"; echo "$OUT"
 case "$OUT" in *BACKUP_OK*) ;; *) echo "RESULT=FAIL reason=backup"; exit 1;; esac
 
 # Phase 3: push binary + dist + swap script
 echo "--- push binary [$(date -u)] ---"
-if ! INSTABOX_API_KEY=$KEY npx -y instabox@latest push bean /tmp/bean-bin bean; then
+if ! INSTABOX_API_KEY=$KEY npx -y instabox@latest push bean /tmp/bean-bin $APP/bean; then
   echo "RESULT=FAIL reason=push-bin"; exit 1
 fi
 echo "--- push dist [$(date -u)] ---"
-if ! INSTABOX_API_KEY=$KEY npx -y instabox@latest push bean /tmp/bean-dist.tgz; then
+if ! INSTABOX_API_KEY=$KEY npx -y instabox@latest push bean /tmp/bean-dist.tgz $APP/dist.tgz; then
   echo "RESULT=FAIL reason=push-dist"; exit 1
 fi
 echo "--- push swap script ---"
@@ -53,10 +56,10 @@ if ! INSTABOX_API_KEY=$KEY npx -y instabox@latest push bean scripts/instabox-swa
 fi
 
 # Phase 4: xác minh binary mới đã ở ~/bean/bean với SHA đúng, tìm chỗ đích của dist.tgz + swap.sh
-OUT=$(INSTABOX_API_KEY=$KEY npx -y instabox@latest exec bean -- 'sha256sum ~/bean/bean 2>/dev/null; echo ---FIND---; find ~ -maxdepth 2 -name dist.tgz 2>/dev/null; find ~ -maxdepth 2 -name instabox-swap.sh 2>/dev/null' 2>&1)
+OUT=$(INSTABOX_API_KEY=$KEY npx -y instabox@latest exec bean -- "sha256sum $APP/bean 2>/dev/null; echo ---FIND---; find ~ -maxdepth 2 -name dist.tgz 2>/dev/null; find ~ -maxdepth 2 -name instabox-swap.sh 2>/dev/null" 2>&1)
 echo "--- verify [$(date -u)] ---"; echo "$OUT"
 case "$OUT" in
-  *$SHA*) echo "SHA khớp: binary mới đã vào ~/bean/bean";;
+  *$SHA*) echo "SHA khớp: binary mới đã vào $APP/bean";;
   *) echo "RESULT=FAIL reason=sha-mismatch"; exit 1;;
 esac
 SWAP_PATH=$(echo "$OUT" | grep -o '[^ ]*instabox-swap\.sh' | head -1)
