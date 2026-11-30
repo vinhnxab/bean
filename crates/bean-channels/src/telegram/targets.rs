@@ -95,6 +95,7 @@ pub(super) fn event_run_id(event: &RunEvent) -> &RunId {
         RunEvent::Queued { run_id, .. }
         | RunEvent::Text { run_id, .. }
         | RunEvent::TextDelta { run_id, .. }
+        | RunEvent::ReasoningDelta { run_id, .. }
         | RunEvent::ToolStart { run_id, .. }
         | RunEvent::ToolEnd { run_id, .. }
         | RunEvent::Plan { run_id, .. }

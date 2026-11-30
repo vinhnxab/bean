@@ -122,6 +122,58 @@ describe("chat event state", () => {
     expect(useChatStore.getState().runsBySession[1]?.streamText).toBe("");
   });
 
+  it("reasoning_delta tích luỹ riêng, reset xóa, final xóa sạch — không lẫn vào streamText", () => {
+    useChatStore.getState().reset();
+    useChatStore.getState().applyServerMessage({
+      type: "reasoning_delta",
+      session_id: 1,
+      run_id: "run-1",
+      text: "",
+      index: 0,
+      reset: true,
+    });
+    useChatStore.getState().applyServerMessage({
+      type: "reasoning_delta",
+      session_id: 1,
+      run_id: "run-1",
+      text: "đang nghĩ",
+      index: 1,
+      reset: false,
+    });
+    useChatStore.getState().applyServerMessage({
+      type: "reasoning_delta",
+      session_id: 1,
+      run_id: "run-1",
+      text: " kỹ hơn",
+      index: 2,
+      reset: false,
+    });
+    expect(useChatStore.getState().runsBySession[1]?.reasoningText).toBe("đang nghĩ kỹ hơn");
+
+    // Bước LLM mới: server phát reset — khung thinking phải trống lại.
+    useChatStore.getState().applyServerMessage({
+      type: "reasoning_delta",
+      session_id: 1,
+      run_id: "run-1",
+      text: "vòng 2",
+      index: 0,
+      reset: true,
+    });
+    expect(useChatStore.getState().runsBySession[1]?.reasoningText).toBe("vòng 2");
+
+    // Suy luận không được lẫn vào câu trả lời live.
+    expect(useChatStore.getState().runsBySession[1]?.streamText).toBe("");
+
+    useChatStore.getState().applyServerMessage({
+      type: "final",
+      session_id: 1,
+      run_id: "run-1",
+      message_id: 7,
+      text: "xong",
+    });
+    expect(useChatStore.getState().runsBySession[1]?.reasoningText).toBe("");
+  });
+
   it("bỏ event trùng theo run_id và chấp nhận Notification không có run_id", () => {
     useChatStore.getState().reset();
     expect(parseServerMessage({ type: "notification", session_id: 1, message_id: 3 })).not.toBeNull();

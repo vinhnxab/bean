@@ -430,6 +430,19 @@ fn map_run_event(event: RunEvent) -> Option<ServerMsg> {
             index,
             reset,
         },
+        RunEvent::ReasoningDelta {
+            session_id,
+            run_id,
+            text,
+            index,
+            reset,
+        } => ServerMsg::ReasoningDelta {
+            session_id: session_id.get(),
+            run_id: run_id.as_str().into(),
+            text,
+            index,
+            reset,
+        },
         RunEvent::ToolStart {
             session_id,
             run_id,

@@ -54,6 +54,21 @@ impl SseEventParser for OpenAiStreamParser {
 
             let delta = choice.get("delta");
             if let Some(delta) = delta {
+                // Model reasoning (GLM/DeepSeek gửi `reasoning_content`, OpenRouter dùng
+                // `reasoning`) suy nghĩ TRƯỚC khi sinh `content` — nếu bỏ qua, người dùng
+                // nhìn UI đứng im cả giai đoạn thinking. Phát riêng để UI hiển thị live;
+                // không ghép vào `content` vì suy luận không thuộc câu trả lời cuối.
+                let reasoning = delta
+                    .get("reasoning_content")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| delta.get("reasoning").and_then(|v| v.as_str()))
+                    .filter(|reasoning| !reasoning.is_empty());
+                if let Some(reasoning) = reasoning {
+                    deltas.push(LlmDelta::Reasoning {
+                        text: reasoning.to_string(),
+                    });
+                }
+
                 if let Some(text) = delta.get("content").and_then(|v| v.as_str()) {
                     deltas.push(LlmDelta::Text {
                         text: text.to_string(),

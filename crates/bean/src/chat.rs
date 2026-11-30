@@ -701,6 +701,7 @@ fn event_run_id(event: &RunEvent) -> &RunId {
         RunEvent::Queued { run_id, .. }
         | RunEvent::Text { run_id, .. }
         | RunEvent::TextDelta { run_id, .. }
+        | RunEvent::ReasoningDelta { run_id, .. }
         | RunEvent::ToolStart { run_id, .. }
         | RunEvent::ToolEnd { run_id, .. }
         | RunEvent::Plan { run_id, .. }
@@ -736,6 +737,8 @@ fn render_event(
         }
         // CLI giữ hành vi in một lần ở Final; Web mới dùng từng delta.
         RunEvent::TextDelta { .. } => CliEventAction::Ignore,
+        // Suy luận (thinking) cũng không in trên CLI — chỉ Web hiển thị live.
+        RunEvent::ReasoningDelta { .. } => CliEventAction::Ignore,
         RunEvent::ToolStart {
             tool,
             summary,

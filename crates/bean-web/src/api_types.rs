@@ -1017,6 +1017,15 @@ pub enum ServerMsg {
         index: u32,
         reset: bool,
     },
+    /// Văn bản suy luận (reasoning/thinking) đang chạy — chỉ hiển thị live,
+    /// không nằm trong câu trả lời cuối.
+    ReasoningDelta {
+        session_id: i64,
+        run_id: String,
+        text: String,
+        index: u32,
+        reset: bool,
+    },
     ToolStart {
         session_id: i64,
         run_id: String,

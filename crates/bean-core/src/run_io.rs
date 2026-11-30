@@ -33,6 +33,13 @@ pub trait RunIo: Send + Sync + 'static {
         self.on_text(delta);
     }
 
+    /// Nhận một phần văn bản suy luận (reasoning/thinking) của model.
+    ///
+    /// Suy luận chỉ hiển thị live cho người dùng đợi bớt sốt ruột — không bao giờ
+    /// nằm trong câu trả lời cuối. Mặc định no-op: kênh không có khung thinking
+    /// (CLI, Telegram) không phải quan tâm; kênh web cài đè để phát sự kiện riêng.
+    fn on_reasoning_delta(&self, _delta: &str, _index: u32, _reset: bool) {}
+
     /// Thông báo bắt đầu chạy tool.
     fn on_tool_start(&self, id: &str, tool: &str, risk: Risk, summary: &str, args: &str);
 

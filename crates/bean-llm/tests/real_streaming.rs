@@ -72,6 +72,7 @@ async fn real_stream_returns_multiple_text_deltas_with_usage() {
             }
             LlmDelta::Usage { usage: raw } => usage = Some(raw),
             LlmDelta::Stop { reason } => stop = Some(reason),
+            LlmDelta::Reasoning { .. } => {}
             LlmDelta::ToolCall(_) => panic!("không cấp tool mà model vẫn gọi tool"),
         }
     }
@@ -147,7 +148,10 @@ async fn real_stream_assembles_tool_call_arguments() {
                     entry.2.push_str(&args);
                 }
             }
-            LlmDelta::Stop { .. } | LlmDelta::Usage { .. } | LlmDelta::Text { .. } => {}
+            LlmDelta::Stop { .. }
+            | LlmDelta::Usage { .. }
+            | LlmDelta::Text { .. }
+            | LlmDelta::Reasoning { .. } => {}
         }
     }
 

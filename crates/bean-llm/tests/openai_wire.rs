@@ -270,6 +270,52 @@ async fn chat_stream_parses_sse_text_usage_and_done() {
 }
 
 #[tokio::test]
+async fn chat_stream_parses_reasoning_content_as_separate_delta() {
+    // Model reasoning (GLM/DeepSeek gửi `reasoning_content`, OpenRouter dùng
+    // `reasoning`) suy nghĩ TRƯỚC khi sinh content. Delta suy luận phải tách riêng
+    // khỏi Text — nếu lẫn vào thì suy luận rơi vào câu trả lời cuối; nếu bỏ qua
+    // thì UI đứng im suốt giai đoạn thinking (đã gặp thật với greeting ~5s).
+    let server = MockServer::start().await;
+    let sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"đang nghĩ\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\" kỹ hơn\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"reasoning\":\"xong ý\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(sse, "text/event-stream"))
+        .mount(&server)
+        .await;
+
+    let provider = provider_for(&server);
+    let messages = [Message::user("chào")];
+    let mut stream = provider.chat_stream(request(&messages, &[])).await.unwrap();
+    let mut deltas = Vec::new();
+    while let Some(item) = stream.next().await {
+        deltas.push(item.unwrap());
+    }
+    let reasoning = deltas
+        .iter()
+        .filter_map(|delta| match delta {
+            LlmDelta::Reasoning { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<String>();
+    assert_eq!(reasoning, "đang nghĩ kỹ hơnxong ý");
+    let text = deltas
+        .iter()
+        .filter_map(|delta| match delta {
+            LlmDelta::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<String>();
+    assert_eq!(text, "OK", "suy luận không được lẫn vào câu trả lời cuối");
+}
+
+#[tokio::test]
 async fn http_error_extracts_error_message() {
     let server = MockServer::start().await;
     let long_message = format!("{}{}", "chi tiết lỗi ", "y".repeat(2_000));

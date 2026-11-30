@@ -294,7 +294,18 @@ impl AnthropicStreamParser {
                             arguments_delta,
                         }));
                     }
-                    Some("thinking_delta" | "signature_delta") | None => {}
+                    Some("thinking_delta") => {
+                        if let Some(text) = delta
+                            .get("thinking")
+                            .and_then(Value::as_str)
+                            .filter(|text| !text.is_empty())
+                        {
+                            deltas.push(LlmDelta::Reasoning {
+                                text: text.to_string(),
+                            });
+                        }
+                    }
+                    Some("signature_delta") | None => {}
                     Some(other) => {
                         tracing::debug!(delta_type = other, "bỏ qua Anthropic delta chưa biết");
                     }

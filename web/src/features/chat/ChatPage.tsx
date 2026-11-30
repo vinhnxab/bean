@@ -40,6 +40,17 @@ function seedTracker(sessionId: number): SeedState {
  */
 type OptimisticSend = { text: string; image: ImageDto | null; afterId: number };
 
+/**
+ * Phần đuôi của text suy luận để hiển thị trong khung thinking — suy luận có thể
+ * rất dài, hiện cả khối sẽ trôi mất chữ mới. Cắt theo ranh giới ký tự (không
+ * đứt surrogate pair của emoji), giữ trần 800 ký tự cuối.
+ */
+function reasoningTail(text: string, limit = 800): string {
+  const chars = Array.from(text);
+  if (chars.length <= limit) return text;
+  return `…${chars.slice(chars.length - limit).join("")}`;
+}
+
 export function ChatPage() {
   const { sessionId: rawSessionId } = useParams();
   const sessionId = Number(rawSessionId);
@@ -89,6 +100,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   // cùng hiển thị (chống nhân đôi, pitfall 19).
   const runActive = run?.status === "submitting" || run?.status === "running" || run?.status === "stopping";
   const liveText = runActive ? (run?.streamText ?? "") : "";
+  const reasoningText = runActive ? (run?.reasoningText ?? "") : "";
 
   // Thẻ xác nhận nằm đúng dòng thời gian thay vì luôn ghim ở cuối: khi `final`
   // nạp lại lịch sử, câu trả lời cuối không còn chen lên trước thẻ đã duyệt.
@@ -163,7 +175,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   // lời mới nhất", nên thẻ suy nghĩ/xếp hàng phải nằm trong khung nhìn ngay sau
   // commit render. Độ dài text streaming cũng vậy: mỗi delta làm bubble live
   // cao thêm, đưa vào khóa để effect bám đáy tức thì trong lúc chữ chạy.
-  const scrollKey = `${messages.length}:${confirmCount}:${run?.status ?? "idle"}:${run?.queuePosition ?? ""}:${liveText.length}`;
+  const scrollKey = `${messages.length}:${confirmCount}:${run?.status ?? "idle"}:${run?.queuePosition ?? ""}:${liveText.length}:${reasoningText.length}`;
 
   useEffect(() => {
     void scrollKey;
@@ -400,6 +412,18 @@ function ChatSession({ sessionId }: { sessionId: number }) {
               <div className="mt-6">
                 <MessageRow author="assistant" headingId="msg-live-stream">
                   <SafeMarkdown>{liveText}</SafeMarkdown>
+                </MessageRow>
+              </div>
+            ) : null}
+            {/* Suy luận (thinking) của model reasoning đang stream — chỉ hiện cho
+                tới khi chữ trả lời đầu tiên xuất hiện (khi đó bubble live ở trên
+                là tín hiệu chính). Thu nhỏ theo dữ liệu: bó chiều cao, cuộn trong. */}
+            {runActive && !liveText && run?.reasoningText ? (
+              <div className="mt-4">
+                <MessageRow author="assistant" headingId="msg-live-reasoning">
+                  <div className="max-h-40 overflow-y-auto rounded-lg border border-rule bg-surface/60 p-3 text-sm whitespace-pre-wrap text-ink-muted italic">
+                    {reasoningTail(run.reasoningText)}
+                  </div>
                 </MessageRow>
               </div>
             ) : null}

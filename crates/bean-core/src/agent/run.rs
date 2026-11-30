@@ -11,6 +11,8 @@ struct StreamResponseBuilder {
     text: String,
     text_delta_index: u32,
     emitted_text: bool,
+    emitted_reasoning: bool,
+    reasoning_delta_index: u32,
     tool_calls: std::collections::BTreeMap<usize, (Option<String>, Option<String>, String)>,
     stop: Option<StopReason>,
     usage: Usage,
@@ -24,6 +26,13 @@ impl StreamResponseBuilder {
                 self.emitted_text = true;
                 self.text_delta_index = self.text_delta_index.saturating_add(1);
                 self.text.push_str(&text);
+            }
+            LlmDelta::Reasoning { text } => {
+                // Chỉ hiển thị live — không ghép vào `text` để câu trả lời cuối
+                // không lẫn suy luận của model.
+                io.on_reasoning_delta(&text, self.reasoning_delta_index, !self.emitted_reasoning);
+                self.emitted_reasoning = true;
+                self.reasoning_delta_index = self.reasoning_delta_index.saturating_add(1);
             }
             LlmDelta::ToolCall(call) => {
                 let entry = self.tool_calls.entry(call.index).or_default();
@@ -154,7 +163,7 @@ impl<'a> Agent<'a> {
             }
         };
 
-        for _step in 0..config.agent.max_steps {
+        for step in 0..config.agent.max_steps {
             // (M5, mục 8.2) Dựng context: system prompt + MEMORY.md/USER.md + summary của phiên
             // + lịch sử vừa ngân sách token, cắt ở ranh giới an toàn (không tách cặp tool).
             //
@@ -230,6 +239,8 @@ impl<'a> Agent<'a> {
                 tools: &tool_specs,
                 max_tokens: config.llm.max_tokens,
             };
+            let step_started = std::time::Instant::now();
+            let mut first_delta_at: Option<std::time::Duration> = None;
             let mut stream = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => return Err(AgentError::Cancelled),
@@ -237,6 +248,7 @@ impl<'a> Agent<'a> {
             };
             // Reset ngay khi bắt đầu từng lượt LLM, kể cả response chỉ gọi tool và không có text.
             io.on_text_delta("", 0, true);
+            io.on_reasoning_delta("", 0, true);
             let mut streamed = StreamResponseBuilder {
                 text_delta_index: 1,
                 emitted_text: true,
@@ -249,9 +261,22 @@ impl<'a> Agent<'a> {
                     item = stream.next() => item,
                 };
                 let Some(item) = item else { break };
+                if first_delta_at.is_none() {
+                    first_delta_at = Some(step_started.elapsed());
+                }
                 streamed.push(item?, io.as_ref());
             }
             let resp = streamed.finish()?;
+            // Quan sát độ trễ LLM từng bước: TTFT (time-to-first-delta) tách bạch
+            // thời gian chờ provider (queue + prefill + thinking) khỏi thời gian sinh.
+            tracing::info!(
+                step,
+                input_tokens = resp.usage.input_tokens,
+                output_tokens = resp.usage.output_tokens,
+                ttft_ms = first_delta_at.map_or(0, |d| d.as_millis() as u64),
+                total_ms = step_started.elapsed().as_millis() as u64,
+                "llm bước xong"
+            );
 
             // Ghi vào cả sổ tổng lẫn sổ riêng role (M21.7).
             record_usage(store, &usage_day, resp.usage).await?;

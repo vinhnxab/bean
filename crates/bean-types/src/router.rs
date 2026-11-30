@@ -77,6 +77,20 @@ pub enum RunEvent {
         /// `true` khi text phải thay snapshot cũ thay vì nối vào nó.
         reset: bool,
     },
+    /// Một phần văn bản suy luận (reasoning/thinking) của model — chỉ hiển thị
+    /// live, KHÔNG nằm trong câu trả lời cuối và không lưu transcript.
+    ReasoningDelta {
+        /// Session của run.
+        session_id: SessionId,
+        /// Run phát sự kiện.
+        run_id: RunId,
+        /// Phần suy luận mới.
+        text: String,
+        /// Delta index tăng trong một lượt LLM.
+        index: u32,
+        /// `true` khi phần suy luận phải thay snapshot cũ thay vì nối vào nó.
+        reset: bool,
+    },
     /// Tool call bắt đầu.
     ToolStart {
         /// Session của run.

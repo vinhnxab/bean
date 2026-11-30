@@ -549,6 +549,7 @@ impl EventCollector {
                 }
                 RunEvent::Queued { .. }
                 | RunEvent::TextDelta { .. }
+                | RunEvent::ReasoningDelta { .. }
                 | RunEvent::Plan { .. }
                 | RunEvent::ConfirmResolved { .. }
                 | RunEvent::VoiceResponse { .. } => {}

@@ -23,6 +23,8 @@ export type SessionRunState = {
   status: RunStatus;
   queuePosition: number | null;
   streamText: string;
+  /** Văn bản suy luận (thinking) đang stream — chỉ hiển thị live, không nằm trong câu trả lời cuối. */
+  reasoningText: string;
   liveTools: Record<string, LiveTool>;
   /** Kế hoạch bước mới nhất của run (D25) — event `plan` ghi đè toàn bộ. */
   plan: PlanStepDto[];
@@ -58,6 +60,7 @@ function idleRun(): SessionRunState {
     status: "idle",
     queuePosition: null,
     streamText: "",
+    reasoningText: "",
     liveTools: {},
     plan: [],
     startedAt: null,
@@ -83,7 +86,7 @@ function runFor(state: ChatState, sessionId: number, update: Partial<SessionRunS
  * dòng: chúng không bao giờ dedupe theo nội dung.
  */
 export function eventKey(message: Exclude<ServerMsg, { type: "sync" | "pong" }>): string | null {
-  if (message.type === "text_delta") return null;
+  if (message.type === "text_delta" || message.type === "reasoning_delta") return null;
   switch (message.type) {
     case "queued":
       return `${message.type}:${message.run_id}`;
@@ -144,6 +147,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           status: "submitting",
           queuePosition: null,
           streamText: "",
+          reasoningText: "",
           liveTools: {},
           plan: [],
           error: null,
@@ -184,6 +188,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           error: null,
           errorCode: null,
           streamText: previous?.runId === item.run_id ? previous.streamText : "",
+          reasoningText: previous?.runId === item.run_id ? previous.reasoningText : "",
           liveTools: previous?.runId === item.run_id ? previous.liveTools : {},
           // Kế hoạch khôi phục từ snapshot Sync — client nối lại giữa chừng không
           // mất plan mà không cần server phát lại sự kiện.
@@ -212,7 +217,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }),
 
   applyServerMessage: (message) => {
-    const key = message.type === "text_delta" ? null : eventKey(message);
+    const key =
+      message.type === "text_delta" || message.type === "reasoning_delta" ? null : eventKey(message);
     if (key && get().seenEventKeys[key]) return null;
     let effect: RefreshEffect = null;
     set((state) => {
@@ -235,6 +241,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             status: "running",
             queuePosition: null,
             streamText: message.text,
+            reasoningText: "",
             error: null,
             errorCode: null,
           });
@@ -249,6 +256,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
             status: "running",
             queuePosition: null,
             streamText: message.reset ? message.text : run.streamText + message.text,
+          };
+          break;
+        }
+        case "reasoning_delta": {
+          const run = runFor(state, message.session_id);
+          if (run.runId !== null && run.runId !== message.run_id) break;
+          runs[message.session_id] = {
+            ...run,
+            runId: message.run_id,
+            status: "running",
+            queuePosition: null,
+            reasoningText: message.reset ? message.text : run.reasoningText + message.text,
           };
           break;
         }
@@ -332,6 +351,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             runId: null,
             queuePosition: null,
             streamText: "",
+            reasoningText: "",
             liveTools: {},
             plan: [],
           };
@@ -352,6 +372,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               runId: null,
               queuePosition: null,
               streamText: "",
+              reasoningText: "",
               liveTools: {},
               plan: [],
             };

@@ -97,6 +97,7 @@ fn event_uses_run(event: &RunEvent, run_id: &RunId) -> bool {
         RunEvent::Queued { run_id: id, .. }
         | RunEvent::Text { run_id: id, .. }
         | RunEvent::TextDelta { run_id: id, .. }
+        | RunEvent::ReasoningDelta { run_id: id, .. }
         | RunEvent::ToolStart { run_id: id, .. }
         | RunEvent::ToolEnd { run_id: id, .. }
         | RunEvent::Plan { run_id: id, .. }
@@ -367,15 +368,17 @@ async fn router_forwards_text_delta_with_reset_marker() {
         }
     };
     assert_eq!(delta, ("".to_string(), 0, true));
-    assert!(matches!(
-        next_event(&mut events, &run).await,
-        RunEvent::TextDelta {
-            text,
-            index: 1,
-            reset: false,
-            ..
-        } if text == "từng phần"
-    ));
+    // Reset đầu lượt giờ phát CẢ ReasoningDelta — bỏ qua để bắt TextDelta kế tiếp.
+    let delta = loop {
+        let event = next_event(&mut events, &run).await;
+        if let RunEvent::TextDelta {
+            text, index, reset, ..
+        } = event
+        {
+            break (text, index, reset);
+        }
+    };
+    assert_eq!(delta, ("từng phần".to_string(), 1, false));
     assert_eq!(wait_final(&mut events, &run).await, "từng phần");
 }
 

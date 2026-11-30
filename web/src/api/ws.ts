@@ -78,6 +78,7 @@ export function parseServerMessage(raw: unknown): ServerMsg | null {
         return hasNumber(raw, "session_id") && hasString(raw, "run_id") && hasNumber(raw, "position");
       case "text":
       case "text_delta":
+      case "reasoning_delta":
         return (
           hasNumber(raw, "session_id") &&
           hasString(raw, "run_id") &&

@@ -80,6 +80,13 @@ pub enum LlmDelta {
         /// Đoạn text có thể ghép trực tiếp.
         text: String,
     },
+    /// Văn bản suy luận (reasoning) — GLM/DeepSeek gửi `reasoning_content`,
+    /// Anthropic gửi `thinking_delta`. Chỉ phục vụ hiển thị live: không ghép vào
+    /// câu trả lời cuối, không lưu transcript, không tính vào text rỗng.
+    Reasoning {
+        /// Đoạn suy luận mới.
+        text: String,
+    },
     /// Tool call mới hoặc phần bổ sung của một tool call.
     ToolCall(LlmToolCallDelta),
     /// Lý do provider kết thúc lượt sinh.
