@@ -67,6 +67,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   const run = useChatStore((state) => state.runsBySession[sessionId]);
   const allConfirms = useChatStore((state) => state.confirmsById);
   const expireConfirm = useChatStore((state) => state.expireConfirm);
+  const hydrateConfirms = useChatStore((state) => state.hydrateConfirms);
   const [text, setText] = useState("");
   const [sendError, setSendError] = useState(false);
   // Ảnh đính kèm (gửi ảnh từ chat): tối đa một ảnh mỗi tin — chọn/paste ảnh mới
@@ -92,6 +93,13 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     () => Object.values(allConfirms).filter((item) => item.session_id === sessionId),
     [allConfirms, sessionId],
   );
+
+  // S4: seed các confirm đã chốt từ REST history — thẻ duyệt hiện vĩnh viễn trong
+  // phiên ngay khi mở lại, không phụ thuộc WS còn giữ pending hay không.
+  useEffect(() => {
+    const rows = history.data?.pages.flatMap((page) => page.confirms ?? []) ?? [];
+    if (rows.length) hydrateConfirms(sessionId, rows);
+  }, [history.data, hydrateConfirms, sessionId]);
 
   const confirmCount = confirms.length;
 

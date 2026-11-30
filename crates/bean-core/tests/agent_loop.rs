@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bean_core::agent::AgentError;
-use bean_core::run_io::{Decision, RunIo};
+use bean_core::run_io::{ConfirmAsk, Decision, RunIo};
 use bean_core::store::MemoryStore;
 use bean_core::{RunTurnArgs, run_turn};
 use bean_llm::{ChatRequest, LlmError, LlmProvider};
@@ -236,21 +236,13 @@ impl RunIo for TestIo {
         self.plans.lock().unwrap().push(steps.to_vec());
     }
 
-    async fn confirm(
-        &self,
-        _id: &str,
-        _tool: &str,
-        _risk: Risk,
-        _prompt: &str,
-        allow_in_session: bool,
-        _timeout: Duration,
-    ) -> Option<Decision> {
+    async fn confirm(&self, ask: ConfirmAsk<'_>) -> Option<Decision> {
         self.confirm_count.fetch_add(1, Ordering::SeqCst);
         self.allow_in_session_flags
             .lock()
             .unwrap()
-            .push(allow_in_session);
-        self.prompts.lock().unwrap().push(_prompt.to_string());
+            .push(ask.allow_in_session);
+        self.prompts.lock().unwrap().push(ask.prompt.to_string());
         self.decision
     }
 

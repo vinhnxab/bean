@@ -609,6 +609,104 @@ async fn confirm_actor_is_written_to_audit_log() {
     assert_eq!(entry["decision"], "allow");
 }
 
+/// S4: quyết định confirm được persist vào `confirm_log` — thẻ duyệt đã chốt
+/// hiện lại trong lịch sử phiên qua REST, không phụ thuộc WS còn giữ pending.
+#[tokio::test]
+async fn resolve_confirm_persists_to_confirm_log() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        tool_calls(vec![probe_call("c1")]),
+        LlmResponse::text_only("xong"),
+    ]));
+    let probe = Arc::new(Probe {
+        risk: Risk::Confirm,
+        delay: Duration::ZERO,
+        calls: AtomicUsize::new(0),
+    });
+    let (_temp, router) = router_with(
+        store.clone(),
+        provider,
+        vec![probe.clone()],
+        RouterOptions::default(),
+    )
+    .await;
+    let mut events = router.events();
+    let run = router
+        .submit(Incoming::new("cli", "local", "cli:local", "duyệt"))
+        .await
+        .unwrap();
+    let confirm_id = loop {
+        if let RunEvent::ConfirmRequest { confirm_id, .. } = next_event(&mut events, &run).await {
+            break confirm_id;
+        }
+    };
+    router
+        .resolve_confirm(confirm_id.as_str(), Decision::Allow, "cli:local")
+        .await
+        .unwrap();
+    wait_final(&mut events, &run).await;
+
+    let session = store
+        .ensure_session_for_user("cli", "local", "cli:local", "")
+        .await
+        .unwrap();
+    let rows = store.list_session_confirms(session).await.unwrap();
+    assert_eq!(rows.len(), 1, "đúng một quyết định được ghi");
+    assert_eq!(rows[0].confirm_id, confirm_id.as_str());
+    assert_eq!(rows[0].tool, "probe", "tool bị chặn phải được lưu kèm");
+    assert_eq!(rows[0].risk, "confirm");
+    assert_eq!(rows[0].outcome, "allowed");
+    assert_eq!(rows[0].decided_by, "cli:local");
+}
+
+/// S4: confirm hết thời gian chờ được persist với outcome `expired`, không có ai quyết.
+#[tokio::test]
+async fn confirm_timeout_persists_expired_to_confirm_log() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        tool_calls(vec![probe_call("c1")]),
+        LlmResponse::text_only("đã xử lý"),
+    ]));
+    let probe = Arc::new(Probe {
+        risk: Risk::Confirm,
+        delay: Duration::ZERO,
+        calls: AtomicUsize::new(0),
+    });
+    let options = RouterOptions {
+        confirm_timeout: Duration::from_millis(30),
+        ..RouterOptions::default()
+    };
+    let (_temp, router) = router_with(store.clone(), provider, vec![probe.clone()], options).await;
+    let mut events = router.events();
+    let run = router
+        .submit(Incoming::new("cli", "local", "cli:local", "cần xác nhận"))
+        .await
+        .unwrap();
+    let confirm_id = loop {
+        if let RunEvent::ConfirmRequest { confirm_id, .. } = next_event(&mut events, &run).await {
+            break confirm_id;
+        }
+    };
+    assert!(matches!(
+        next_event(&mut events, &run).await,
+        RunEvent::ConfirmResolved {
+            outcome: ConfirmOutcome::Expired,
+            ..
+        }
+    ));
+    assert_eq!(wait_final(&mut events, &run).await, "đã xử lý");
+
+    let session = store
+        .ensure_session_for_user("cli", "local", "cli:local", "")
+        .await
+        .unwrap();
+    let rows = store.list_session_confirms(session).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].confirm_id, confirm_id.as_str());
+    assert_eq!(rows[0].outcome, "expired");
+    assert!(rows[0].decided_by.is_empty(), "hết hạn do hệ thống");
+}
+
 #[tokio::test]
 async fn cancel_keeps_every_tool_call_paired() {
     let store = Arc::new(MemoryStore::new());

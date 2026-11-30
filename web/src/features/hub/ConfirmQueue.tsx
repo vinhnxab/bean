@@ -68,14 +68,19 @@ function ConfirmRow({
         {/* "Cho phép trong phiên" chỉ hiện khi server nói được — Dangerous thì không
             có tuỳ chọn này (agents.md mục 7.2), nên không render nút "chết". */}
         {confirm.allow_session_option ? (
-          <Button variant="outline" size="sm" onClick={() => decide("allow_in_session")}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={() => decide("allow_in_session")}
+          >
             {t("confirm.allowSession")}
           </Button>
         ) : null}
-        <Button variant="attention" size="sm" onClick={() => decide("allow")}>
+        <Button variant="attention" size="sm" className="rounded-full" onClick={() => decide("allow")}>
           {t("confirm.allow")}
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => decide("deny")}>
+        <Button variant="ghost" size="sm" className="rounded-full" onClick={() => decide("deny")}>
           {t("confirm.deny")}
         </Button>
       </div>

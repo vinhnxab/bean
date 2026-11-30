@@ -388,3 +388,36 @@ pub struct OutboxEntry {
     /// RFC3339 UTC lúc tạo.
     pub created_at: String,
 }
+
+/// Một quyết định xác nhận đã chốt — bản ghi lịch sử của `confirm` (S4).
+///
+/// Khác với audit log (file JSONL, liệt kê theo thời gian toàn cục), bản ghi này
+/// nằm trong SQLite gắn với `session_id` để lịch sử phiên render lại được thẻ
+/// xác nhận đúng dòng thời gian, kể cả khi người duyệt bấm từ màn hình khác,
+/// tab khác hay sau khi trang đã tải lại.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ConfirmLogEntry {
+    /// Session sở hữu run chứa confirm (với agent con: session **cha** — nơi
+    /// người dùng thấy và duyệt).
+    pub session_id: SessionId,
+    /// Run chứa confirm.
+    pub run_id: String,
+    /// Id confirm (UNIQUE — lần ghi đầu thắng, chống ghi đè trùng).
+    pub confirm_id: String,
+    /// Tên tool bị chặn xác nhận.
+    pub tool: String,
+    /// Mức rủi ro: `safe` | `confirm` | `dangerous`.
+    pub risk: String,
+    /// Nguyên văn hành động hiển thị cho người duyệt.
+    pub prompt: String,
+    /// Kết quả: `allowed` | `denied` | `expired`.
+    pub outcome: String,
+    /// Ai quyết định (actor); rỗng = hệ thống (hết hạn, huỷ run, run kết thúc).
+    pub decided_by: String,
+    /// Role của agent đang chờ duyệt; rỗng khi RBAC tắt.
+    pub role: String,
+    /// RFC3339 UTC lúc confirm được yêu cầu.
+    pub created_at: String,
+    /// RFC3339 UTC lúc confirm được giải quyết.
+    pub resolved_at: String,
+}

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { PendingConfirm, PlanStepDto, ServerMsg } from "@/api/bindings";
+import type { ConfirmLogDto, PendingConfirm, PlanStepDto, ServerMsg } from "@/api/bindings";
 
 export type RunStatus = "idle" | "submitting" | "queued" | "running" | "stopping";
 export type ConfirmState = PendingConfirm & {
@@ -51,6 +51,8 @@ type ChatState = {
   applyServerMessage: (message: Exclude<ServerMsg, { type: "sync" | "pong" }>) => RefreshEffect;
   setConfirmSubmitting: (confirmId: string, submitting: boolean) => void;
   expireConfirm: (confirmId: string) => void;
+  /** Seed các confirm đã chốt từ REST history (S4) — không ghi đè pending/đã resolve sẵn. */
+  hydrateConfirms: (sessionId: number, confirms: ConfirmLogDto[]) => void;
   reset: () => void;
 };
 
@@ -202,7 +204,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (reconcile) {
         const pendingIds = new Set(message.pending_confirms.map((item) => item.confirm_id));
         for (const [confirmId, confirm] of Object.entries(confirms)) {
-          if (confirm.resolution === "pending" && !pendingIds.has(confirmId)) delete confirms[confirmId];
+          if (
+            (confirm.resolution === "pending" || confirm.resolution === "submitting") &&
+            !pendingIds.has(confirmId)
+          )
+            delete confirms[confirmId];
         }
       }
       for (const pending of message.pending_confirms) {
@@ -407,6 +413,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
           [confirmId]: { ...confirm, resolution: "expired" },
         },
       };
+    }),
+
+  hydrateConfirms: (sessionId, confirms) =>
+    set((state) => {
+      const next = { ...state.confirmsById };
+      for (const item of confirms) {
+        if (item.session_id !== sessionId) continue;
+        // Confirm đã có ở store (đang chờ, đang gửi hay đã chốt từ WS) — giữ nguyên:
+        // dữ liệu live luôn thắng REST history, và seed lặp lại không ghi đè.
+        if (next[item.confirm_id]) continue;
+        next[item.confirm_id] = {
+          confirm_id: item.confirm_id,
+          session_id: item.session_id,
+          run_id: item.run_id,
+          prompt: item.prompt,
+          risk: item.risk,
+          allow_session_option: false,
+          timeout_seconds: 0,
+          role: item.role || null,
+          receivedAt: Date.parse(item.resolved_at) || Date.now(),
+          resolution: resolutionFromOutcome(item.outcome),
+        };
+      }
+      return { confirmsById: next };
     }),
 
   reset: () => set({ runsBySession: {}, confirmsById: {}, seenEventKeys: {} }),

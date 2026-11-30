@@ -413,4 +413,8 @@ pub struct RouterSnapshot {
     pub running: Vec<RunningInfo>,
     /// Các confirm đang chờ.
     pub pending_confirms: Vec<PendingConfirmInfo>,
+    /// Agent con đang chạy theo role (S5): role → số agent con. Tách khỏi `running`
+    /// vì run agent con không nằm trong hàng đợi — gộp vào sẽ làm `Sync` gửi run giả
+    /// về client chat (client tính trạng thái "đang chạy" theo session thật).
+    pub subagent_active: HashMap<String, usize>,
 }

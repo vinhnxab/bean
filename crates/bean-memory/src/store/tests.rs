@@ -55,6 +55,7 @@ fn texts(hits: &[MemorySearchHit]) -> Vec<&str> {
 
 // Test tách theo ranh giới nghiệp vụ (`tests/*.rs`); nhóm mới → module mới,
 // đừng nhét vào file này (trần 1000 dòng được `tests/architecture.rs` đo thật).
+mod confirm;
 mod fts;
 mod messages;
 mod parity;

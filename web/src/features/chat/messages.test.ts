@@ -220,4 +220,20 @@ describe("mergeConfirmFlow — thẻ xác nhận nằm đúng dòng thời gian"
     expect(flow).toHaveLength(2);
     expect(flow.every((item) => item.kind === "message")).toBe(true);
   });
+
+  it("thẻ seed từ REST (S4, receivedAt = resolved_at) xếp đúng vị trí sau tin kích hoạt", () => {
+    // Trường hợp mở lại phiên: hydrateConfirms đặt receivedAt = Date.parse(resolved_at)
+    // — hợp lệ RFC3339 "Z" lẫn "+00:00" (định dạng `to_rfc3339()` của chrono).
+    const receivedAt = Date.parse("2026-11-30T01:00:05+00:00");
+    expect(Number.isNaN(receivedAt)).toBe(false);
+    const flow = mergeConfirmFlow(
+      [
+        msgDto(1, 1, "user", "làm giúp", "2026-11-30T01:00:00+00:00"),
+        msgDto(2, 2, "assistant", "xong rồi", "2026-11-30T01:00:10+00:00"),
+      ],
+      [confirmState({ receivedAt, resolution: "allowed" })],
+    );
+
+    expect(flow.map((item) => item.kind)).toEqual(["message", "confirm", "message"]);
+  });
 });

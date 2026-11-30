@@ -399,3 +399,79 @@ describe("chat plan state (D25)", () => {
     expect(run?.plan).toEqual([{ title: "Bước còn dang", status: "in_progress" }]);
   });
 });
+
+describe("confirm log S4", () => {
+  const logRow = {
+    session_id: 7,
+    run_id: "run-7",
+    confirm_id: "conf-7",
+    tool: "write_file",
+    risk: "confirm" as const,
+    prompt: "write_file path=ghi-chu.md",
+    outcome: "allowed",
+    decided_by: "web:admin",
+    role: "developer",
+    created_at: "2026-11-30T01:00:00+00:00",
+    resolved_at: "2026-11-30T01:00:05+00:00",
+  };
+
+  it("hydrateConfirms seed confirm đã chốt từ REST history", () => {
+    useChatStore.getState().reset();
+    useChatStore.getState().hydrateConfirms(7, [logRow]);
+    const state = useChatStore.getState().confirmsById["conf-7"];
+    expect(state).toBeDefined();
+    expect(state.resolution).toBe("allowed");
+    expect(state.session_id).toBe(7);
+    expect(state.prompt).toBe(logRow.prompt);
+    expect(state.receivedAt).toBe(Date.parse(logRow.resolved_at));
+    expect(state.timeout_seconds).toBe(0);
+    expect(state.allow_session_option).toBe(false);
+
+    // Seed lặp lại (history refetch) không đổi trạng thái đã chốt.
+    useChatStore.getState().hydrateConfirms(7, [logRow]);
+    expect(useChatStore.getState().confirmsById["conf-7"].resolution).toBe("allowed");
+  });
+
+  it("hydrateConfirms bỏ qua confirm của session khác và không ghi đè confirm live", () => {
+    useChatStore.getState().reset();
+    useChatStore.getState().applyServerMessage({
+      type: "confirm_request",
+      session_id: 8,
+      run_id: "run-8",
+      confirm_id: "conf-8",
+      prompt: "run_shell command=ls",
+      risk: "safe",
+      allow_session_option: true,
+      timeout_seconds: 60,
+      role: null,
+    });
+    useChatStore.getState().hydrateConfirms(8, [
+      { ...logRow, session_id: 8, confirm_id: "conf-8", prompt: "nội dung cũ từ REST" },
+      { ...logRow, confirm_id: "conf-khác" },
+    ]);
+    const live = useChatStore.getState().confirmsById["conf-8"];
+    expect(live.resolution).toBe("pending");
+    expect(live.prompt).toBe("run_shell command=ls");
+    expect(useChatStore.getState().confirmsById["conf-khác"]).toBeUndefined();
+  });
+
+  it("applySync reconcile xoá cả confirm submitting không còn trên server", () => {
+    useChatStore.getState().reset();
+    useChatStore.getState().applyServerMessage({
+      type: "confirm_request",
+      session_id: 1,
+      run_id: "run-1",
+      confirm_id: "conf-1",
+      prompt: "run_shell command=ls",
+      risk: "safe",
+      allow_session_option: false,
+      timeout_seconds: 60,
+      role: null,
+    });
+    useChatStore.getState().setConfirmSubmitting("conf-1", true);
+    expect(useChatStore.getState().confirmsById["conf-1"].resolution).toBe("submitting");
+    // Server không còn confirm này (đã giải quyết ở tab khác): không được kẹt "Đang gửi...".
+    useChatStore.getState().applySync({ type: "sync", running: [], pending_confirms: [] }, true);
+    expect(useChatStore.getState().confirmsById["conf-1"]).toBeUndefined();
+  });
+});

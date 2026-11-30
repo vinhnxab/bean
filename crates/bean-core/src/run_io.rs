@@ -21,6 +21,30 @@ pub enum Decision {
     Deny,
 }
 
+/// Một lời xin xác nhận từ vòng lặp tới [`RunIo::confirm`] (S5).
+///
+/// Gom tham số thành struct: thêm trường mới (như `role`) không phải sửa chữ ký của
+/// trait cùng mọi impl — cùng lý do với `ConfirmRequest` phía Router.
+pub struct ConfirmAsk<'a> {
+    /// Id tool call đang xin duyệt (RouterIo tự sinh `confirm_id` riêng nên thường bỏ qua).
+    pub id: &'a str,
+    /// Tên tool bị chặn.
+    pub tool: &'a str,
+    /// Mức rủi ro của hành động.
+    pub risk: Risk,
+    /// Nội dung hành động hiển thị cho người duyệt.
+    pub prompt: &'a str,
+    /// Có được hiện tuỳ chọn "cho phép trong phiên" không.
+    pub allow_in_session: bool,
+    /// Thời gian chờ (thường 300s).
+    pub timeout: Duration,
+    /// Role của run xin duyệt (`permissions.role`); `None` khi RBAC tắt. HUB dùng nó
+    /// gắn thẻ duyệt về đúng agent con. Wrapper Io (ví dụ Io của agent con) có thể
+    /// ghi đè bằng role khai báo của mình — với agent con, role luôn là tên
+    /// `[[roles]]` hợp lệ nên được ghi đè kể cả khi RBAC tắt.
+    pub role: Option<&'a str>,
+}
+
 /// Giao diện nhập/xuất của vòng lặp agent.
 #[async_trait::async_trait]
 pub trait RunIo: Send + Sync + 'static {
@@ -52,17 +76,9 @@ pub trait RunIo: Send + Sync + 'static {
     /// quan tâm; kênh web cài đè để phát `RunEvent::Plan`.
     fn on_plan(&self, _steps: &[PlanStep]) {}
 
-    /// Yêu cầu xác nhận trước hành động. `timeout` là thời gian chờ (thường 300s).
+    /// Yêu cầu xác nhận trước hành động (tham số gom trong [`ConfirmAsk`]).
     /// Trả về `None` nếu hết thời gian chờ, `Some(Decision)` nếu người dùng phản hồi.
-    async fn confirm(
-        &self,
-        id: &str,
-        tool: &str,
-        risk: Risk,
-        prompt: &str,
-        allow_in_session: bool,
-        timeout: Duration,
-    ) -> Option<Decision>;
+    async fn confirm(&self, ask: ConfirmAsk<'_>) -> Option<Decision>;
 
     /// Actor đã trả lời confirm gần nhất; adapter thường trả `None`.
     fn decision_actor(&self) -> Option<String> {
@@ -80,6 +96,16 @@ pub trait RunIo: Send + Sync + 'static {
     fn background_tool_allowed(&self, _tool: &str) -> bool {
         false
     }
+
+    /// Agent con theo `role` vừa bắt đầu chạy (S5). HUB dùng tín hiệu này để hiện
+    /// node của agent con ở trạng thái `Working` — run của agent con không nằm trong
+    /// hàng đợi của Router nên không thể suy ra từ danh sách run đang chạy.
+    /// Mặc định no-op: Io không nối với Router (test, CLI thuần) không phải quan tâm.
+    fn on_subagent_start(&self, _role: &str) {}
+
+    /// Agent con theo `role` vừa kết thúc (mọi nhánh: xong, lỗi, huỷ). Được gọi qua
+    /// guard `Drop` nên phải đồng bộ, không `async`.
+    fn on_subagent_end(&self, _role: &str) {}
 
     /// Nhận `CancellationToken` để kiểm tra huỷ giữa chừng (adapter có thể ignore nếu
     /// không hỗ trợ huỷ — ví dụ web không huỷ khi đóng tab).

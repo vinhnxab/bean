@@ -11,14 +11,13 @@
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
 
 use bean_types::{ConfirmOutcome, PlanStep, Risk, RunEvent, RunId, SessionId};
 use tokio_util::sync::CancellationToken;
 
 use super::confirm::ConfirmRequest;
 use super::{Router, RouterInner, preview, remember_actor};
-use crate::run_io::{Decision, RunIo};
+use crate::run_io::{ConfirmAsk, Decision, RunIo};
 
 pub(super) struct RouterIo {
     inner: Weak<RouterInner>,
@@ -99,17 +98,9 @@ impl RunIo for RouterIo {
         });
     }
 
-    async fn confirm(
-        &self,
-        _id: &str,
-        _tool: &str,
-        risk: Risk,
-        prompt: &str,
-        allow_in_session: bool,
-        timeout: Duration,
-    ) -> Option<Decision> {
+    async fn confirm(&self, ask: ConfirmAsk<'_>) -> Option<Decision> {
         if self.background_allowed_tools.is_some() {
-            return Some(if self.background_tool_allowed(_tool) {
+            return Some(if self.background_tool_allowed(ask.tool) {
                 Decision::Allow
             } else {
                 Decision::Deny
@@ -121,19 +112,21 @@ impl RunIo for RouterIo {
             .begin_confirm(ConfirmRequest {
                 session_id: self.session_id,
                 run_id: self.run_id.clone(),
-                risk,
-                prompt: prompt.to_string(),
-                allow_session_option: allow_in_session,
+                tool: ask.tool.to_string(),
+                risk: ask.risk,
+                prompt: ask.prompt.to_string(),
+                allow_session_option: ask.allow_in_session,
                 actor: self.user_id.clone(),
-                requested_timeout: timeout,
+                requested_timeout: ask.timeout,
+                role: ask.role.map(str::to_string),
             })
             .ok()?;
-        let effective_timeout = timeout.min(router.inner.options.confirm_timeout);
+        let effective_timeout = ask.timeout.min(router.inner.options.confirm_timeout);
         let mut receiver = receiver;
         let decision = tokio::select! {
             biased;
             _ = self.cancel.cancelled() => {
-                if router.expire_confirm(&confirm_id, ConfirmOutcome::Denied) {
+                if router.expire_confirm(&confirm_id, ConfirmOutcome::Denied).await {
                     None
                 } else {
                     receiver.await.ok().map(|confirmation| {
@@ -147,7 +140,7 @@ impl RunIo for RouterIo {
                 confirmation.decision
             }),
             _ = tokio::time::sleep(effective_timeout) => {
-                if router.expire_confirm(&confirm_id, ConfirmOutcome::Expired) {
+                if router.expire_confirm(&confirm_id, ConfirmOutcome::Expired).await {
                     None
                 } else {
                     receiver.await.ok().map(|confirmation| {
@@ -179,6 +172,14 @@ impl RunIo for RouterIo {
 
     fn cancel_token(&self) -> &CancellationToken {
         &self.cancel
+    }
+
+    fn on_subagent_start(&self, role: &str) {
+        self.with_router(|router| router.subagent_begin(role));
+    }
+
+    fn on_subagent_end(&self, role: &str) {
+        self.with_router(|router| router.subagent_end(role));
     }
 }
 

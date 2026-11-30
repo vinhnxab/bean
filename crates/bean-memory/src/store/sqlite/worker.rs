@@ -24,6 +24,7 @@ use super::q_bw::{
     add_work_note, create_project, create_work_task, delete_work_task, list_projects,
     list_work_notes, list_work_tasks, open_work_tasks, set_project_status, update_work_task,
 };
+use super::q_confirm::{list_session_confirms, record_confirm};
 use super::q_history_search::{delete_before, list_messages, load_history, memory_search};
 use super::q_mcp::{create_mcp_client, delete_mcp_client, get_mcp_client, list_mcp_clients};
 use super::q_memory_outbox::{
@@ -312,6 +313,12 @@ pub(super) fn dispatch(conn: &mut Connection, cmd: DbCommand) {
         }
         DbCommand::DeleteMcpClient { name, reply } => {
             let _ = reply.send(delete_mcp_client(conn, &name));
+        }
+        DbCommand::RecordConfirm { entry, reply } => {
+            let _ = reply.send(record_confirm(conn, &entry));
+        }
+        DbCommand::ListSessionConfirms { session, reply } => {
+            let _ = reply.send(list_session_confirms(conn, session));
         }
         DbCommand::UpsertPushSubscription { sub, reply } => {
             let _ = reply.send(upsert_push_subscription(conn, &sub));

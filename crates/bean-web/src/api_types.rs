@@ -349,6 +349,38 @@ pub struct MessageDto {
 pub struct MessageListResponse {
     /// Các message.
     pub messages: Vec<MessageDto>,
+    /// Các confirm đã giải quyết của phiên (S4) — UI dùng để hiện lại thẻ duyệt
+    /// đã chốt trong lịch sử, vì confirm chỉ sống ở WS khi còn pending.
+    #[serde(default)]
+    pub confirms: Vec<ConfirmLogDto>,
+}
+
+/// Một dòng `confirm_log`: hành động đã xin duyệt và kết quả cuối (S4).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConfirmLogDto {
+    /// Session chứa run xin duyệt.
+    pub session_id: i64,
+    /// Run xin duyệt.
+    pub run_id: String,
+    /// ID confirm.
+    pub confirm_id: String,
+    /// Tool bị chặn xác nhận.
+    pub tool: String,
+    /// Mức rủi ro lúc yêu cầu.
+    pub risk: RiskDto,
+    /// Nội dung hành động hiển thị (nguyên văn đã xin duyệt).
+    pub prompt: String,
+    /// `allowed` | `denied` | `expired`.
+    pub outcome: String,
+    /// Ai quyết định (user id); rỗng khi hệ thống tự hết hạn/huỷ.
+    pub decided_by: String,
+    /// Role của agent đang chờ duyệt; rỗng khi RBAC tắt.
+    pub role: String,
+    /// RFC3339 UTC lúc confirm được yêu cầu.
+    pub created_at: String,
+    /// RFC3339 UTC lúc confirm được giải quyết.
+    pub resolved_at: String,
 }
 
 /// Mức dùng context của một phiên cho chỉ báo UI (`GET /api/sessions/{id}/context`).

@@ -190,14 +190,17 @@ impl Router {
                 return RouterSnapshot {
                     running: Vec::new(),
                     pending_confirms: Vec::new(),
+                    subagent_active: HashMap::new(),
                 };
             }
         };
         let running = state.queue.running();
         let pending_confirms = ConfirmRegistry::pending(&state);
+        let subagent_active = state.subagent_active.clone();
         RouterSnapshot {
             running,
             pending_confirms,
+            subagent_active,
         }
     }
 
@@ -240,7 +243,10 @@ impl Router {
                     .running
                     .iter()
                     .filter(|run| run.role.as_deref() == Some(name.as_str()))
-                    .count();
+                    .count()
+                    // Agent con (S5) chạy đồng bộ trong tool call của Manager nên
+                    // không có run riêng trong `running` — đếm từ tín hiệu guard.
+                    + snapshot.subagent_active.get(&name).copied().unwrap_or(0);
                 // `AwaitingYou` thắng `Working`: việc cần người dùng làm ngay phải
                 // hiện trước việc đang tự chạy.
                 let (status, summary) = if waiting > 0 {

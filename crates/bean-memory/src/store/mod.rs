@@ -62,7 +62,9 @@
 mod budget;
 mod compaction;
 mod memory;
+mod memory_confirm;
 mod memory_push;
+mod memory_tool_override;
 mod memory_work;
 mod shared;
 mod sqlite;
@@ -109,14 +111,14 @@ pub use sqlite::q_bw::{
 pub use sqlite::repair_interrupted_runs;
 pub use trait_def::Store;
 pub use types::{
-    McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord, NewPushSubscription,
-    NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription,
-    ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage, WebSessionInfo,
-    WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
+    NewPushSubscription, NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
+    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage,
+    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 
 pub use crate::traits::traits::{
-    McpClientStore, MemoryStore as MemoryOpsStore, MessageStore, OutboxStore, PushStore,
-    SessionStore, TaskStore, ToolOverride, ToolOverrideStore, UsageStore, WebSessionStore,
-    WorkStore,
+    ConfirmLogStore, McpClientStore, MemoryStore as MemoryOpsStore, MessageStore, OutboxStore,
+    PushStore, SessionStore, TaskStore, ToolOverride, ToolOverrideStore, UsageStore,
+    WebSessionStore, WorkStore,
 };

@@ -317,14 +317,20 @@ impl<'a> Agent<'a> {
                 let replied = if io.is_background() && untrusted {
                     Some(Decision::Deny)
                 } else {
-                    io.confirm(
-                        &call.id,
-                        &call.name,
+                    // (S5) Role của run xin duyệt: vòng lặp biết chính xác qua
+                    // `permissions.role` — nguồn đúng hơn tra lại từ hàng đợi (khiến
+                    // confirm của agent con bị gắn nhầm về role của Manager). RBAC tắt
+                    // ⇒ `None`, giữ nguyên hành vi cũ (role chỉ là nhãn HUB).
+                    let role = config.rbac_enabled().then_some(permissions.role.as_str());
+                    io.confirm(ConfirmAsk {
+                        id: &call.id,
+                        tool: &call.name,
                         risk,
-                        &prompt,
+                        prompt: &prompt,
                         allow_in_session,
-                        CONFIRM_TIMEOUT,
-                    )
+                        timeout: CONFIRM_TIMEOUT,
+                        role,
+                    })
                     .await
                 };
                 let actor = io.decision_actor();

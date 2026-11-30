@@ -9,15 +9,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use bean_core::Incoming;
 use bean_core::router::{Router, RouterDeps, RouterOptions};
+use bean_core::run_io::Decision;
 use bean_core::store::MemoryStore;
 use bean_llm::{FakeProvider, LlmProvider};
 use bean_memory::traits::*;
 use bean_security::CapWorkspace;
-use bean_tools::ToolRegistry;
+use bean_tools::builtin::files::tool::write_file;
+use bean_tools::{Tool, ToolCtx, ToolError, ToolRegistry, ToolSpec};
 use bean_types::config::RoleConfig;
-use bean_types::{Config, LlmResponse, Role, RunEvent, RunId, ToolCall};
+use bean_types::{AgentStatus, Config, LlmResponse, Risk, Role, RunEvent, RunId, ToolCall};
 use tokio::sync::broadcast;
 
 fn config_with_role(name: &str) -> Config {
@@ -51,13 +54,25 @@ async fn router_with(
     provider: Arc<dyn LlmProvider>,
     config: Config,
 ) -> (tempfile::TempDir, Arc<Router>) {
+    router_with_tools(store, provider, config, |_| {}).await
+}
+
+/// Dựng Router với spawn_agent + tool bổ sung do test cung cấp (S5: cần tool Confirm
+/// và tool chặn để quan sát attribution/trạng thái của agent con trên HUB).
+async fn router_with_tools(
+    store: Arc<MemoryStore>,
+    provider: Arc<dyn LlmProvider>,
+    config: Config,
+    extra_tools: impl FnOnce(&mut ToolRegistry),
+) -> (tempfile::TempDir, Arc<Router>) {
     let temp = tempfile::tempdir().unwrap();
     let workspace = Arc::new(CapWorkspace::open(temp.path().to_path_buf()).unwrap());
     let mut registry = ToolRegistry::with_workspace(workspace);
-    // Tool duy nhất: spawn_agent (Safe) — đủ cho mọi kịch bản S3.
+    // Tool mặc định: spawn_agent (Safe) — đủ cho mọi kịch bản S3.
     registry
         .register(bean_tools::subagent::spawn_agent())
         .unwrap();
+    extra_tools(&mut registry);
     let router = Arc::new(Router::with_options(
         RouterDeps {
             config_path: None,
@@ -262,4 +277,225 @@ async fn child_cannot_spawn_nested_subagent() {
         child_history_contains(&store, "developer", "không khả dụng").await,
         "lịch sử agent con phải chứa thông báo spawn_agent bị chặn"
     );
+}
+
+/// Tool test: chờ tới khi test nhả qua [`tokio::sync::Notify`] — tạo cửa sổ quan
+/// sát "agent con đang chạy" dài đủ để test poll trạng thái HUB.
+struct BlockingTool {
+    release: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait]
+impl Tool for BlockingTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec::new(
+            "block",
+            "tool test chờ được nhả",
+            serde_json::json!({"type": "object"}),
+        )
+    }
+    fn risk(&self, _args: &serde_json::Value) -> Risk {
+        Risk::Safe
+    }
+    async fn call(&self, _ctx: &ToolCtx, _args: serde_json::Value) -> Result<String, ToolError> {
+        self.release.notified().await;
+        Ok("đã nhả".to_string())
+    }
+}
+
+/// 4. (S5) Confirm của agent con phải được gắn đúng role `developer` — không phải
+/// role của Manager. Trước S5, sổ confirm tra role theo `run_id` của run Manager
+/// (agent con không có run riêng) nên HUB hiện "· admin" và `confirm_log` ghi sai.
+/// Kể cả RBAC tắt, role vẫn đúng vì Io của agent con ghi đè bằng role khai báo.
+#[tokio::test]
+async fn subagent_confirm_is_attributed_to_child_role() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        // (1) Manager spawn agent con.
+        LlmResponse::with_tool_calls(vec![spawn_call("s1", "developer", "ghi file cần duyệt")]),
+        // (2) Agent con gọi write_file (Confirm) — confirm được forward về Router
+        // của Manager kèm role khai báo của agent con.
+        LlmResponse::with_tool_calls(vec![ToolCall::new(
+            "c1",
+            "write_file",
+            serde_json::json!({ "path": "con.txt", "content": "nội dung" }),
+        )]),
+        // (3) Agent con đọc kết quả duyệt và kết thúc.
+        LlmResponse::text_only("con: đã ghi xong"),
+        // (4) Manager kết thúc.
+        LlmResponse::text_only("Manager: xong"),
+    ]));
+    let (_temp, router) = router_with_tools(
+        store.clone(),
+        provider,
+        config_with_role("developer"),
+        |registry| {
+            registry.register(write_file()).unwrap();
+        },
+    )
+    .await;
+
+    let mut events = router.events();
+    let run = router
+        .submit(Incoming::new(
+            "cli",
+            "local",
+            "cli:local",
+            "giao việc ghi file",
+        ))
+        .await
+        .unwrap();
+
+    // Chờ confirm của agent con xuất hiện trong sổ (Sync) — và role phải đúng ngay
+    // tại thời điểm đăng ký, trước cả khi HUB kịp render.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let confirm_id = loop {
+        let pending = router.snapshot().pending_confirms;
+        if let Some(pending) = pending.first() {
+            assert_eq!(
+                pending.role.as_deref(),
+                Some("developer"),
+                "confirm của agent con phải gắn role developer, không phải role Manager"
+            );
+            break pending.confirm_id.clone();
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "phải có confirm trong 5s"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+
+    // HUB: node developer ở `AwaitingYou` với prompt có tiền tố subagent; agent con
+    // vẫn được đếm "đang chạy" dù run của nó không nằm trong hàng đợi.
+    let reports = router.agent_reports();
+    let developer = reports
+        .iter()
+        .find(|report| report.role == "developer")
+        .expect("role developer phải có node trên HUB");
+    assert_eq!(developer.status, AgentStatus::AwaitingYou);
+    assert!(
+        !developer.risks.is_empty(),
+        "rủi ro chờ duyệt phải được liệt kê"
+    );
+    assert!(
+        developer.risks[0].contains("[subagent developer]"),
+        "prompt phải giữ tiền tố subagent: {:#?}",
+        developer.risks
+    );
+    assert!(router.snapshot().subagent_active.contains_key("developer"));
+
+    router
+        .resolve_confirm(confirm_id.as_str(), Decision::Allow, "cli:local")
+        .await
+        .unwrap();
+    let final_text = wait_final(&mut events, &run).await;
+    assert_eq!(final_text, "Manager: xong");
+
+    // Xong việc: bảng đếm về rỗng, node về Idle.
+    assert!(
+        router.snapshot().subagent_active.is_empty(),
+        "guard Drop phải gỡ đếm khi agent con kết thúc"
+    );
+    let reports = router.agent_reports();
+    let developer = reports
+        .iter()
+        .find(|report| report.role == "developer")
+        .unwrap();
+    assert_eq!(developer.status, AgentStatus::Idle);
+
+    // confirm_log (S4) ghi đúng role agent con, duyệt bởi actor, session là của cha.
+    let parent_session = store
+        .find_active_session("cli", "local")
+        .await
+        .unwrap()
+        .expect("phải có session của Manager");
+    let log = store.list_session_confirms(parent_session).await.unwrap();
+    assert_eq!(log.len(), 1, "{log:?}");
+    assert_eq!(log[0].role, "developer");
+    assert_eq!(log[0].outcome, "allowed");
+    assert_eq!(log[0].decided_by, "cli:local");
+    assert_eq!(log[0].tool, "write_file");
+}
+
+/// 5. (S5) Trong lúc agent con đang chạy (chưa đến bước cần duyệt), node `developer`
+/// trên HUB phải hiện `Working` — suy ra từ bảng đếm agent con chứ không phải danh
+/// sách run thật (run agent con chạy đồng bộ trong tool call của Manager).
+#[tokio::test]
+async fn subagent_running_shows_working_on_hub() {
+    let release = Arc::new(tokio::sync::Notify::new());
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        // (1) Manager spawn agent con.
+        LlmResponse::with_tool_calls(vec![spawn_call("s1", "developer", "việc cần thời gian")]),
+        // (2) Agent con gọi tool chặn — giữ trạng thái chạy để test quan sát.
+        LlmResponse::with_tool_calls(vec![ToolCall::new("c1", "block", serde_json::json!({}))]),
+        // (3) Agent con kết thúc sau khi được nhả.
+        LlmResponse::text_only("con: xong"),
+        // (4) Manager kết thúc.
+        LlmResponse::text_only("Manager: xong"),
+    ]));
+    let release_for_tool = release.clone();
+    let (_temp, router) = router_with_tools(
+        store.clone(),
+        provider,
+        config_with_role("developer"),
+        move |registry| {
+            registry
+                .register(Arc::new(BlockingTool {
+                    release: release_for_tool,
+                }))
+                .unwrap();
+        },
+    )
+    .await;
+
+    let mut events = router.events();
+    let run = router
+        .submit(Incoming::new("cli", "local", "cli:local", "giao việc"))
+        .await
+        .unwrap();
+
+    // Chờ node developer sang Working.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let reports = router.agent_reports();
+        let developer = reports
+            .iter()
+            .find(|report| report.role == "developer")
+            .expect("role developer phải có node trên HUB");
+        if developer.status == AgentStatus::Working {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "agent con phải hiện Working trong 5s"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // `Working` đến từ bảng đếm agent con — danh sách run thật không chứa role này
+    // (khác với run giả lọt vào `Sync`).
+    let snapshot = router.snapshot();
+    assert!(
+        snapshot
+            .running
+            .iter()
+            .all(|running| running.role.as_deref() != Some("developer")),
+        "agent con không được tạo run giả trong hàng đợi"
+    );
+    assert!(snapshot.subagent_active.contains_key("developer"));
+
+    release.notify_one();
+    let final_text = wait_final(&mut events, &run).await;
+    assert_eq!(final_text, "Manager: xong");
+    assert!(
+        router.snapshot().subagent_active.is_empty(),
+        "bảng đếm phải về rỗng khi agent con xong"
+    );
+    let reports = router.agent_reports();
+    let developer = reports
+        .iter()
+        .find(|report| report.role == "developer")
+        .unwrap();
+    assert_eq!(developer.status, AgentStatus::Idle);
 }

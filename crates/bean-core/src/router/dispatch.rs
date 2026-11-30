@@ -93,4 +93,27 @@ impl Router {
             message: message.into(),
         });
     }
+
+    /// Ghi nhận agent con theo `role` bắt đầu chạy (S5). Đếm **số lượng** (một Manager
+    /// có thể spawn nhiều agent con cùng role); HUB chỉ cần “> 0” để hiện `Working`.
+    /// Lock lỗi (poisoned) chỉ làm mất một tín hiệu hiển thị, không ảnh hưởng run.
+    pub(super) fn subagent_begin(&self, role: &str) {
+        if let Ok(mut state) = lock(&self.inner.state) {
+            *state.subagent_active.entry(role.to_string()).or_insert(0) += 1;
+        }
+    }
+
+    /// Ghi nhận agent con theo `role` kết thúc. Được gọi qua guard `Drop` nên phải
+    /// không `panic`: `saturating_sub` + xoá khoá khi về 0 giữ bảng luôn cân bằng dù
+    /// `subagent_begin` bị mất (lock lỗi) hay gọi nhiều lần.
+    pub(super) fn subagent_end(&self, role: &str) {
+        if let Ok(mut state) = lock(&self.inner.state)
+            && let Some(count) = state.subagent_active.get_mut(role)
+        {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                state.subagent_active.remove(role);
+            }
+        }
+    }
 }

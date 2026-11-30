@@ -12,11 +12,10 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use async_trait::async_trait;
 use bean_core::agent::AgentError;
-use bean_core::run_io::{Decision, RunIo};
+use bean_core::run_io::{ConfirmAsk, Decision, RunIo};
 use bean_core::store::MemoryStore;
 use bean_core::{RunTurnArgs, run_turn_outcome};
 use bean_llm::{ChatRequest, LlmError, LlmProvider};
@@ -89,15 +88,7 @@ impl RunIo for AutoIo {
     fn on_text(&self, _text: &str) {}
     fn on_tool_start(&self, _id: &str, _tool: &str, _risk: Risk, _summary: &str, _args: &str) {}
     fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
-    async fn confirm(
-        &self,
-        _id: &str,
-        _tool: &str,
-        _risk: Risk,
-        _prompt: &str,
-        _allow_in_session: bool,
-        _timeout: Duration,
-    ) -> Option<Decision> {
+    async fn confirm(&self, _ask: ConfirmAsk<'_>) -> Option<Decision> {
         self.decision
     }
     fn cancel_token(&self) -> &CancellationToken {

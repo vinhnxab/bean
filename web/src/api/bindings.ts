@@ -10,6 +10,7 @@ export type { AuthMeResponse } from "./generated/AuthMeResponse";
 export type { ChangePasswordRequest } from "./generated/ChangePasswordRequest";
 export type { ChangePasswordResponse } from "./generated/ChangePasswordResponse";
 export type { ClientMsg } from "./generated/ClientMsg";
+export type { ConfirmLogDto } from "./generated/ConfirmLogDto";
 export type { ContextUsageDto } from "./generated/ContextUsageDto";
 export type { CreateSessionRequest } from "./generated/CreateSessionRequest";
 export type { DecisionDto } from "./generated/DecisionDto";

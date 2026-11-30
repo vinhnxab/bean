@@ -3,10 +3,9 @@
 
 use std::fs;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use async_trait::async_trait;
-use bean_core::run_io::{Decision, RunIo};
+use bean_core::run_io::{ConfirmAsk, Decision, RunIo};
 use bean_core::store::MemoryStore;
 use bean_core::{RunTurnArgs, run_turn};
 use bean_llm::{ChatRequest, FakeProvider, LlmError, LlmProvider};
@@ -67,15 +66,7 @@ impl RunIo for NoopIo {
     }
     fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
 
-    async fn confirm(
-        &self,
-        _id: &str,
-        _tool: &str,
-        _risk: bean_types::Risk,
-        _prompt: &str,
-        _allow_in_session: bool,
-        _timeout: Duration,
-    ) -> Option<Decision> {
+    async fn confirm(&self, _ask: ConfirmAsk<'_>) -> Option<Decision> {
         None
     }
 

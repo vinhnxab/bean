@@ -454,15 +454,7 @@ mod tests {
         fn on_text(&self, _text: &str) {}
         fn on_tool_start(&self, _id: &str, _tool: &str, _risk: Risk, _summary: &str, _args: &str) {}
         fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
-        async fn confirm(
-            &self,
-            _id: &str,
-            _tool: &str,
-            _risk: Risk,
-            _prompt: &str,
-            _allow_in_session: bool,
-            _timeout: Duration,
-        ) -> Option<Decision> {
+        async fn confirm(&self, _ask: ConfirmAsk<'_>) -> Option<Decision> {
             None
         }
         fn cancel_token(&self) -> &tokio_util::sync::CancellationToken {

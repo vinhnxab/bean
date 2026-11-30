@@ -2,6 +2,7 @@
 //! duyệt/từ chối skill nháp (agents.md mục 9 + 10).
 
 use super::*;
+use crate::store::ConfirmLogEntry;
 
 impl Router {
     /// Duyệt skill nháp sau khi actor đã xác thực ở lớp channel.
@@ -109,6 +110,29 @@ impl Router {
                 actor: actor.to_string(),
             })
             .map_err(|_| RouterError::ConfirmNotFound)?;
+        // S4: quyết định confirm phải còn dấu vết bền để thẻ duyệt hiện lại trong
+        // lịch sử phiên (nguồn sự thật là DB, không phải WS). Lỗi ghi chỉ cảnh báo —
+        // quyết định đã trả cho run rồi, không thể thu hồi.
+        let entry = ConfirmLogEntry {
+            session_id: resolved.closed.session_id,
+            run_id: resolved.closed.run_id.as_str().to_string(),
+            confirm_id: resolved.closed.confirm_id.as_str().to_string(),
+            tool: resolved.closed.tool,
+            risk: risk_str(resolved.closed.risk).to_string(),
+            prompt: resolved.closed.prompt,
+            outcome: match decision {
+                Decision::Allow | Decision::AllowInSession => "allowed",
+                Decision::Deny => "denied",
+            }
+            .to_string(),
+            decided_by: actor.to_string(),
+            role: resolved.closed.role.unwrap_or_default(),
+            created_at: resolved.closed.requested_at,
+            resolved_at: chrono::Utc::now().to_rfc3339(),
+        };
+        if let Err(error) = self.inner.store.record_confirm(&entry).await {
+            tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log");
+        }
         self.emit(RunEvent::ConfirmResolved {
             session_id: resolved.session_id,
             run_id: resolved.run_id,
@@ -152,19 +176,53 @@ impl Router {
         Ok((announce.confirm_id, receiver))
     }
 
-    pub(super) fn expire_confirm(&self, confirm_id: &ConfirmId, outcome: ConfirmOutcome) -> bool {
+    pub(super) async fn expire_confirm(
+        &self,
+        confirm_id: &ConfirmId,
+        outcome: ConfirmOutcome,
+    ) -> bool {
         let removed = lock(&self.inner.state)
             .ok()
             .and_then(|mut state| ConfirmRegistry::expire(&mut state, confirm_id));
-        let Some((session_id, run_id)) = removed else {
+        let Some(closed) = removed else {
             return false;
         };
+        let entry = ConfirmLogEntry {
+            session_id: closed.session_id,
+            run_id: closed.run_id.as_str().to_string(),
+            confirm_id: closed.confirm_id.as_str().to_string(),
+            tool: closed.tool,
+            risk: risk_str(closed.risk).to_string(),
+            prompt: closed.prompt,
+            outcome: match outcome {
+                ConfirmOutcome::Expired => "expired",
+                ConfirmOutcome::Allowed | ConfirmOutcome::Denied => "denied",
+            }
+            .to_string(),
+            // Không có ai quyết định — hệ thống tự hết hạn/huỷ.
+            decided_by: String::new(),
+            role: closed.role.unwrap_or_default(),
+            created_at: closed.requested_at,
+            resolved_at: chrono::Utc::now().to_rfc3339(),
+        };
+        if let Err(error) = self.inner.store.record_confirm(&entry).await {
+            tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log (hết hạn)");
+        }
         self.emit(RunEvent::ConfirmResolved {
-            session_id,
-            run_id,
+            session_id: closed.session_id,
+            run_id: closed.run_id,
             confirm_id: confirm_id.clone(),
             outcome,
         });
         true
+    }
+}
+
+/// Mức rủi ro → chuỗi lưu trong `confirm_log` (serde snake_case của `Risk`).
+pub(super) fn risk_str(risk: Risk) -> &'static str {
+    match risk {
+        Risk::Safe => "safe",
+        Risk::Confirm => "confirm",
+        Risk::Dangerous => "dangerous",
     }
 }

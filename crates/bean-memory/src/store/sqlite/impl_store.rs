@@ -17,10 +17,10 @@ use super::inner::SqliteStore;
 use crate::store::Store;
 use crate::store::compaction::compact_via;
 use crate::store::types::{
-    McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord, NewPushSubscription,
-    NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription,
-    ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage, WebSessionInfo,
-    WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord,
+    NewPushSubscription, NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
+    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage,
+    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 use crate::traits::traits::*;
 #[async_trait::async_trait]
@@ -612,6 +612,26 @@ impl ToolOverrideStore for SqliteStore {
     async fn tool_overrides(&self) -> Result<Vec<ToolOverride>, StoreError> {
         self.request(move |reply| DbCommand::ToolOverrides { reply })
             .await
+    }
+}
+
+#[async_trait::async_trait]
+impl ConfirmLogStore for SqliteStore {
+    async fn record_confirm(&self, entry: &ConfirmLogEntry) -> Result<(), StoreError> {
+        let entry = entry.clone();
+        self.request(move |reply| DbCommand::RecordConfirm { entry, reply })
+            .await
+    }
+
+    async fn list_session_confirms(
+        &self,
+        session_id: SessionId,
+    ) -> Result<Vec<ConfirmLogEntry>, StoreError> {
+        self.request(move |reply| DbCommand::ListSessionConfirms {
+            session: session_id,
+            reply,
+        })
+        .await
     }
 }
 

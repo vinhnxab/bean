@@ -87,12 +87,16 @@ struct PendingConfirm {
     run_id: RunId,
     session_id: SessionId,
     actor: String,
+    /// Tool bị chặn xác nhận — vào `confirm_log` cùng quyết định (S4).
+    tool: String,
     prompt: String,
     risk: Risk,
     allow_session_option: bool,
     timeout_seconds: u32,
     /// Role sở hữu run đang chờ duyệt; dùng để HUB gắn hàng đời duyệt về đúng agent.
     role: Option<String>,
+    /// RFC3339 UTC lúc confirm được yêu cầu — cột `created_at` của `confirm_log`.
+    requested_at: String,
     sender: oneshot::Sender<Confirmation>,
 }
 
@@ -111,6 +115,10 @@ struct RouterState {
     /// "Cho phép tool này trong phiên" theo session — chỉ trong RAM, không ghi DB
     /// (mục 10, `D1.7`).
     policies: HashMap<SessionId, Arc<SessionPolicy>>,
+    /// Agent con đang chạy theo role (S5): role → số agent con đang chạy. Run của
+    /// agent con không đi qua hàng đợi (chạy đồng bộ trong tool call của Manager) nên
+    /// không thể suy ra từ `queue` — phải đếm riêng để HUB hiện `Working` đúng node.
+    subagent_active: HashMap<String, usize>,
 }
 
 /// Kết quả [`Router::admit`]: `run_id` + `session` đã hợp lệ, kèm khoá submit.

@@ -18,7 +18,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use bean_core::run_io::{Decision, RunIo};
+use bean_core::run_io::{ConfirmAsk, Decision, RunIo};
 use bean_core::{RunTurnArgs, run_turn};
 use bean_llm::{ChatRequest, LlmError, LlmProvider, LlmStream};
 use bean_memory::MemoryStore;
@@ -186,15 +186,7 @@ impl RunIo for SilentIo {
     fn on_text(&self, _text: &str) {}
     fn on_tool_start(&self, _id: &str, _tool: &str, _risk: Risk, _summary: &str, _args: &str) {}
     fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
-    async fn confirm(
-        &self,
-        _id: &str,
-        _tool: &str,
-        _risk: Risk,
-        _prompt: &str,
-        _allow_in_session: bool,
-        _timeout: std::time::Duration,
-    ) -> Option<Decision> {
+    async fn confirm(&self, _ask: ConfirmAsk<'_>) -> Option<Decision> {
         Some(Decision::Allow)
     }
     fn cancel_token(&self) -> &CancellationToken {

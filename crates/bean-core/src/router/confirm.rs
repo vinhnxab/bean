@@ -38,6 +38,8 @@ pub(super) struct ConfirmRequest {
     pub session_id: SessionId,
     /// Run đang chờ duyệt.
     pub run_id: RunId,
+    /// Tên tool bị chặn xác nhận (vào `confirm_log` cùng quyết định — S4).
+    pub tool: String,
     /// Mức rủi ro của hành động.
     pub risk: Risk,
     /// Nội dung hành động hiển thị cho người duyệt.
@@ -48,6 +50,26 @@ pub(super) struct ConfirmRequest {
     pub actor: String,
     /// Thời gian chờ do adapter xin; còn bị chặn trần bởi `max_timeout`.
     pub requested_timeout: Duration,
+    /// Role của run xin duyệt (S5): wrapper Io (agent con) truyền role khai báo của
+    /// chính nó; `None` ⇒ tra role từ hàng đợi theo `run_id` như trước. Bắt buộc có
+    /// trường này vì run agent con không nằm trong hàng đợi — tra theo `run_id` của
+    /// Manager sẽ trả sai role của cha (admin) thay vì role của agent con.
+    pub role: Option<String>,
+}
+
+/// Bản chốt của một confirm đã rời sổ (duyệt / từ chối / hết hạn / run kết thúc).
+/// Mang đủ dữ liệu để Router ghi `confirm_log` — dữ liệu này chỉ còn ở sổ, nên
+/// registry phải trả lại cùng lúc với lúc gỡ.
+pub(super) struct ClosedConfirm {
+    pub confirm_id: ConfirmId,
+    pub session_id: SessionId,
+    pub run_id: RunId,
+    pub tool: String,
+    pub risk: Risk,
+    pub prompt: String,
+    pub role: Option<String>,
+    /// RFC3339 UTC lúc confirm được yêu cầu.
+    pub requested_at: String,
 }
 
 /// Kết quả phân giải một confirm hợp lệ (đã gỡ khỏi sổ).
@@ -56,6 +78,8 @@ pub(super) struct Resolved {
     pub session_id: SessionId,
     /// Run đang chờ duyệt.
     pub run_id: RunId,
+    /// Bản chốt để ghi `confirm_log` (S4).
+    pub closed: ClosedConfirm,
     /// Kênh trả quyết định về `RunIo` đang chờ.
     pub sender: oneshot::Sender<Confirmation>,
 }
@@ -99,32 +123,38 @@ impl ConfirmRegistry {
         let ConfirmRequest {
             session_id,
             run_id,
+            tool,
             risk,
             prompt,
             allow_session_option,
             actor,
             requested_timeout,
+            role,
         } = request;
         let confirm_id = new_confirm_id()?;
         let (sender, receiver) = oneshot::channel();
         let timeout = requested_timeout.min(max_timeout);
         let timeout_seconds = u32::try_from(timeout.as_secs()).unwrap_or(u32::MAX);
+        let requested_at = chrono::Utc::now().to_rfc3339();
         // Tra role của chính run đang chờ duyệt (không phải role resolve lại từ
         // `actor`): `actor` là người sẽ *trả lời*, còn HUB cần biết *agent nào* đang
-        // chờ. Khi run đã kết thúc, `active` không còn ⇒ `None`, đúng như lúc đó
+        // chờ. Ưu tiên role do Io khai báo (agent con — S5); rơi về hàng đợi cho run
+        // thường. Khi run đã kết thúc, `active` không còn ⇒ `None`, đúng như lúc đó
         // confirm sẽ bị dọn theo `finish`.
-        let role = state.queue.role_of(&run_id);
+        let role = role.or_else(|| state.queue.role_of(&run_id));
         state.confirms.insert(
             confirm_id.clone(),
             PendingConfirm {
                 run_id: run_id.clone(),
                 session_id,
                 actor,
+                tool,
                 prompt: prompt.clone(),
                 risk,
                 allow_session_option,
                 timeout_seconds,
                 role: role.clone(),
+                requested_at,
                 sender,
             },
         );
@@ -169,7 +199,17 @@ impl ConfirmRegistry {
         }
         Ok(Resolved {
             session_id: pending.session_id,
-            run_id: pending.run_id,
+            run_id: pending.run_id.clone(),
+            closed: ClosedConfirm {
+                confirm_id: id.clone(),
+                session_id: pending.session_id,
+                run_id: pending.run_id,
+                tool: pending.tool,
+                risk: pending.risk,
+                prompt: pending.prompt,
+                role: pending.role,
+                requested_at: pending.requested_at,
+            },
             sender: pending.sender,
         })
     }
@@ -177,30 +217,42 @@ impl ConfirmRegistry {
     /// Gỡ confirm do kết thúc run hoặc hết hạn.
     ///
     /// `None` ⇒ đã bị ai đó xử lý trước đó (đúng nghĩa "ai thắng trước thì thắng").
-    pub(super) fn expire(state: &mut RouterState, id: &ConfirmId) -> Option<(SessionId, RunId)> {
-        state
-            .confirms
-            .remove(id)
-            .map(|pending| (pending.session_id, pending.run_id))
+    pub(super) fn expire(state: &mut RouterState, id: &ConfirmId) -> Option<ClosedConfirm> {
+        state.confirms.remove(id).map(|pending| ClosedConfirm {
+            confirm_id: id.clone(),
+            session_id: pending.session_id,
+            run_id: pending.run_id,
+            tool: pending.tool,
+            risk: pending.risk,
+            prompt: pending.prompt,
+            role: pending.role,
+            requested_at: pending.requested_at,
+        })
     }
 
     /// Gỡ mọi confirm thuộc một run vừa kết thúc.
     ///
-    /// Trả về `(confirm_id, session_id, run_id)` để `Router` phát `ConfirmResolved`
-    /// với outcome `Denied` — nếu thiếu bước này, UI sẽ đếm ngược tới hết hạn một thẻ
-    /// duyệt đã vô nghĩa.
-    pub(super) fn drop_for_run(
-        state: &mut RouterState,
-        run_id: &RunId,
-    ) -> Vec<(ConfirmId, SessionId, RunId)> {
-        let stale: Vec<_> = state
+    /// Trả về bản chốt của từng confirm để `Router` phát `ConfirmResolved` với
+    /// outcome `Denied` — nếu thiếu bước này, UI sẽ đếm ngược tới hết hạn một thẻ
+    /// duyệt đã vô nghĩa — và ghi `confirm_log` (S4).
+    pub(super) fn drop_for_run(state: &mut RouterState, run_id: &RunId) -> Vec<ClosedConfirm> {
+        let stale: Vec<ClosedConfirm> = state
             .confirms
             .iter()
             .filter(|(_, pending)| pending.run_id == *run_id)
-            .map(|(id, pending)| (id.clone(), pending.session_id, pending.run_id.clone()))
+            .map(|(id, pending)| ClosedConfirm {
+                confirm_id: id.clone(),
+                session_id: pending.session_id,
+                run_id: pending.run_id.clone(),
+                tool: pending.tool.clone(),
+                risk: pending.risk,
+                prompt: pending.prompt.clone(),
+                role: pending.role.clone(),
+                requested_at: pending.requested_at.clone(),
+            })
             .collect();
-        for (id, _, _) in &stale {
-            state.confirms.remove(id);
+        for closed in &stale {
+            state.confirms.remove(&closed.confirm_id);
         }
         stale
     }

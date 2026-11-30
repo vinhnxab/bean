@@ -13,8 +13,9 @@ use bean_core::context::{BuildContextOptions, estimate_usage};
 use bean_types::SessionId;
 
 use crate::api_types::{
-    ContextUsageDto, CreateSessionRequest, DeleteResponse, MessageDto, MessageListResponse,
-    MessageQuery, OkResponse, SessionDto, SessionListResponse, SessionQuery, UpdateSessionRequest,
+    ConfirmLogDto, ContextUsageDto, CreateSessionRequest, DeleteResponse, MessageDto,
+    MessageListResponse, MessageQuery, OkResponse, RiskDto, SessionDto, SessionListResponse,
+    SessionQuery, UpdateSessionRequest,
 };
 
 use super::{ApiFailure, ApiResult, WebState, message_dto, require_user, session_dto};
@@ -126,7 +127,31 @@ pub(super) async fn list_messages(
         .into_iter()
         .map(message_dto)
         .collect::<ApiResult<Vec<_>>>()?;
-    Ok(Json(MessageListResponse { messages }))
+    let confirms = state
+        .store
+        .list_session_confirms(SessionId::new(id))
+        .await
+        .map_err(|_| ApiFailure::internal())?
+        .into_iter()
+        .map(|entry| ConfirmLogDto {
+            session_id: entry.session_id.get(),
+            run_id: entry.run_id,
+            confirm_id: entry.confirm_id,
+            tool: entry.tool,
+            risk: match entry.risk.as_str() {
+                "safe" => RiskDto::Safe,
+                "dangerous" => RiskDto::Dangerous,
+                _ => RiskDto::Confirm,
+            },
+            prompt: entry.prompt,
+            outcome: entry.outcome,
+            decided_by: entry.decided_by,
+            role: entry.role,
+            created_at: entry.created_at,
+            resolved_at: entry.resolved_at,
+        })
+        .collect();
+    Ok(Json(MessageListResponse { messages, confirms }))
 }
 
 /// Mức dùng context của phiên cho chỉ báo UI (estimation `chars/4`, cùng công thức

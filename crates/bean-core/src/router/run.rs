@@ -3,7 +3,9 @@
 
 use base64::Engine;
 
+use super::decision::risk_str;
 use super::*;
+use crate::store::ConfirmLogEntry;
 
 impl Router {
     pub(super) fn enqueue(&self, queued: QueuedRun) -> Result<(), RouterError> {
@@ -38,7 +40,7 @@ impl Router {
         let router = self.clone();
         tokio::spawn(async move {
             router.execute(queued.clone()).await;
-            router.finish(&queued.run_id, queued.session_id);
+            router.finish(&queued.run_id, queued.session_id).await;
         });
     }
 
@@ -466,7 +468,7 @@ impl Router {
         });
     }
 
-    pub(super) fn finish(&self, run_id: &RunId, session_id: SessionId) {
+    pub(super) async fn finish(&self, run_id: &RunId, session_id: SessionId) {
         let (next, positions, stale) = {
             let mut state = match lock(&self.inner.state) {
                 Ok(state) => state,
@@ -483,11 +485,29 @@ impl Router {
             };
             (advanced.next, advanced.positions, stale)
         };
-        for (confirm_id, confirm_session, confirm_run) in stale {
+        for closed in stale {
+            // S4: confirm bị gỡ khi run kết thúc coi như bị từ chối (không ai duyệt)
+            // — vẫn ghi `confirm_log` để thẻ hiện "Từ chối" trong lịch sử phiên.
+            let entry = ConfirmLogEntry {
+                session_id: closed.session_id,
+                run_id: closed.run_id.as_str().to_string(),
+                confirm_id: closed.confirm_id.as_str().to_string(),
+                tool: closed.tool,
+                risk: risk_str(closed.risk).to_string(),
+                prompt: closed.prompt,
+                outcome: "denied".to_string(),
+                decided_by: String::new(),
+                role: closed.role.unwrap_or_default(),
+                created_at: closed.requested_at,
+                resolved_at: chrono::Utc::now().to_rfc3339(),
+            };
+            if let Err(error) = self.inner.store.record_confirm(&entry).await {
+                tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log (run kết thúc)");
+            }
             self.emit(RunEvent::ConfirmResolved {
-                session_id: confirm_session,
-                run_id: confirm_run,
-                confirm_id,
+                session_id: closed.session_id,
+                run_id: closed.run_id,
+                confirm_id: closed.confirm_id,
                 outcome: ConfirmOutcome::Denied,
             });
         }

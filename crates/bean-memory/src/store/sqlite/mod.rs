@@ -36,6 +36,7 @@ pub(crate) mod q_bw;
 mod q_bw_note;
 mod q_bw_project;
 mod q_bw_task;
+mod q_confirm;
 mod q_fts_sanitize;
 mod q_history_search;
 mod q_mcp;

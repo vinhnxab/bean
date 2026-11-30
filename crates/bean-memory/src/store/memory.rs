@@ -26,9 +26,9 @@ use tokio::sync::RwLock;
 use super::compaction::compact_via;
 use super::shared::{now_rfc3339, seq_to_index, slice_start, title_from, truncate_chars};
 use super::types::{
-    McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord, NewScheduledTask,
-    OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary, StoreError,
-    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
+    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
+    NewScheduledTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
+    StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
 };
 use super::{MEMORY_HIT_PREVIEW_CHARS, MEMORY_SEARCH_LIMIT, Store};
 use crate::traits::traits::*;
@@ -78,11 +78,17 @@ pub struct MemoryStore {
     /// Override bật/tắt tool (runtime toggle từ UI): tên → `enabled`. Vắng mặt =
     /// theo seed; khớp schema `tool_overrides` của SqliteStore — hai bản cài đặt
     /// không được lệch ngữ nghĩa (test dùng chung trong `tests.rs`).
-    tool_overrides: RwLock<BTreeMap<String, bool>>,
+    /// `pub(super)` vì impl trait nằm ở `memory_tool_override.rs` (tách ranh giới
+    /// nghiệp vụ, giữ `memory.rs` trong trần 1000 dòng).
+    pub(super) tool_overrides: RwLock<BTreeMap<String, bool>>,
     /// Subscription Web Push (khớp schema `push_subscriptions` của SqliteStore).
     /// `pub(super)` vì impl `PushStore` nằm ở `memory_push.rs` (tách ranh giới
     /// nghiệp vụ, giữ trần số dòng của test kiến trúc).
     pub(super) push_subscriptions: RwLock<Vec<PushSubscription>>,
+    /// Lịch sử quyết định xác nhận (khớp schema `confirm_log` của SqliteStore).
+    /// `pub(super)` vì impl `ConfirmLogStore` nằm ở `memory_confirm.rs` — cùng lý
+    /// do tách file với `memory_push.rs`.
+    pub(super) confirm_log: RwLock<Vec<ConfirmLogEntry>>,
     // (Bean World) Bảng điều khiển công việc — ngữ nghĩa nằm ở `memory_work.rs`;
     // `pub(super)` vì impl `WorkStore` tách sang module anh em (như `memory_push.rs`).
     pub(super) work_projects: RwLock<Vec<WorkProject>>,
@@ -111,6 +117,7 @@ impl Default for MemoryStore {
             mcp_clients: RwLock::new(Vec::new()),
             tool_overrides: RwLock::new(BTreeMap::new()),
             push_subscriptions: RwLock::new(Vec::new()),
+            confirm_log: RwLock::new(Vec::new()),
             work_projects: RwLock::new(Vec::new()),
             work_tasks: RwLock::new(Vec::new()),
             work_notes: RwLock::new(Vec::new()),
@@ -953,35 +960,6 @@ impl McpClientStore for MemoryStore {
         let before = clients.len();
         clients.retain(|(_, info)| info.name != name);
         Ok(clients.len() != before)
-    }
-}
-
-#[async_trait::async_trait]
-impl ToolOverrideStore for MemoryStore {
-    async fn set_tool_enabled(
-        &self,
-        name: &str,
-        enabled: bool,
-        _updated_by: &str,
-    ) -> Result<(), StoreError> {
-        self.tool_overrides
-            .write()
-            .await
-            .insert(name.to_string(), enabled);
-        Ok(())
-    }
-
-    async fn tool_overrides(&self) -> Result<Vec<ToolOverride>, StoreError> {
-        Ok(self
-            .tool_overrides
-            .read()
-            .await
-            .iter()
-            .map(|(name, enabled)| ToolOverride {
-                name: name.clone(),
-                enabled: *enabled,
-            })
-            .collect())
     }
 }
 

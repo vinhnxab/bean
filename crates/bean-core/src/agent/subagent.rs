@@ -34,7 +34,7 @@ use bean_types::{Config, PlanStep, Risk, SessionId};
 use tokio_util::sync::CancellationToken;
 
 use super::{AgentError, EndReason, RunTurnArgs, run_turn_outcome};
-use crate::run_io::{Decision, RunIo};
+use crate::run_io::{ConfirmAsk, Decision, RunIo};
 use crate::store::Store;
 
 /// Giá trị `channel` của session agent con — giúp UI/lọc phân biệt với `web`,
@@ -145,6 +145,16 @@ impl SubagentRunner for SubagentDispatcher {
             role: request.role.clone(),
             cancel: child_cancel.clone(),
         });
+        // (S5) Báo Router biết agent con đang chạy để HUB hiện node `Working` đúng
+        // role — run của agent con không qua hàng đợi nên không thể suy ra từ danh
+        // sách run. Guard gọi `on_subagent_end` khi drop, bắt buộc vì nhánh timeout
+        // của `spawn_agent` drop future giữa chừng: một lời gọi "end" đặt sau
+        // `.await` sẽ không bao giờ chạy, node kẹt `Working` vĩnh viễn.
+        io.on_subagent_start(&request.role);
+        let _active_guard = SubagentActiveGuard {
+            io: io.clone(),
+            role: request.role.clone(),
+        };
         // (e) Policy "cho phép trong phiên" của agent con chỉ sống trong run con —
         // không dính policy của session Manager.
         let policy = Arc::new(SessionPolicy::new());
@@ -248,21 +258,16 @@ impl RunIo for SubagentIo {
     fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
     fn on_plan(&self, _steps: &[PlanStep]) {}
 
-    async fn confirm(
-        &self,
-        id: &str,
-        tool: &str,
-        risk: Risk,
-        prompt: &str,
-        allow_in_session: bool,
-        timeout: std::time::Duration,
-    ) -> Option<Decision> {
+    async fn confirm(&self, mut ask: ConfirmAsk<'_>) -> Option<Decision> {
         // Forward lên parent — RouterIo tự sinh confirm_id nên không đụng id; tiền tố
         // giúp người dùng biết agent con nào đang xin duyệt (mục 10: actor ghi audit).
-        let prompt = format!("[subagent {}] {}", self.role, prompt);
-        self.parent
-            .confirm(id, tool, risk, &prompt, allow_in_session, timeout)
-            .await
+        // Role bị ghi đè bằng role khai báo của agent con (luôn là tên `[[roles]]`
+        // hợp lệ — dispatcher đã fail-closed) kể cả khi RBAC tắt: nếu forward theo
+        // `run_id` của Manager, HUB gắn nhầm thẻ duyệt về role của cha (S5).
+        let prefixed = format!("[subagent {}] {}", self.role, ask.prompt);
+        ask.prompt = &prefixed;
+        ask.role = Some(&self.role);
+        self.parent.confirm(ask).await
     }
 
     fn decision_actor(&self) -> Option<String> {
@@ -279,8 +284,29 @@ impl RunIo for SubagentIo {
         self.parent.background_tool_allowed(tool)
     }
 
+    fn on_subagent_start(&self, role: &str) {
+        self.parent.on_subagent_start(role);
+    }
+
+    fn on_subagent_end(&self, role: &str) {
+        self.parent.on_subagent_end(role);
+    }
+
     fn cancel_token(&self) -> &CancellationToken {
         &self.cancel
+    }
+}
+
+/// Gỡ đếm agent con khi ra khỏi phạm vi — kể cả khi future bị drop giữa chừng
+/// (timeout `spawn_agent`, huỷ Manager): `Drop` chạy đồng bộ nên không cần `.await`.
+struct SubagentActiveGuard {
+    io: Arc<dyn RunIo>,
+    role: String,
+}
+
+impl Drop for SubagentActiveGuard {
+    fn drop(&mut self) {
+        self.io.on_subagent_end(&self.role);
     }
 }
 

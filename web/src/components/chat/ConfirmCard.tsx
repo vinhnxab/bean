@@ -184,7 +184,7 @@ export function ConfirmCard({
               type="button"
               onClick={() => decide("allow")}
               disabled={confirm.resolution === "submitting" || remaining === 0}
-              className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-brand-ink hover:bg-brand-strong disabled:opacity-50"
+              className="rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-ink hover:bg-brand-strong disabled:opacity-50"
             >
               {t("confirm.allow")}
             </button>
@@ -193,7 +193,7 @@ export function ConfirmCard({
                 type="button"
                 onClick={() => decide("allow_in_session")}
                 disabled={confirm.resolution === "submitting" || remaining === 0}
-                className="rounded-md border border-brand px-3 py-2 text-sm font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+                className="rounded-full border border-brand px-4 py-2 text-sm font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
               >
                 {t("confirm.allowSession")}
               </button>
@@ -202,7 +202,7 @@ export function ConfirmCard({
               type="button"
               onClick={() => decide("deny")}
               disabled={confirm.resolution === "submitting" || remaining === 0}
-              className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover disabled:opacity-50"
+              className="rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-surface-hover disabled:opacity-50"
             >
               {t("confirm.deny")}
             </button>

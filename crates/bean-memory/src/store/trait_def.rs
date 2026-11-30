@@ -39,6 +39,7 @@ pub trait Store:
     + crate::traits::traits::McpClientStore
     + crate::traits::traits::ToolOverrideStore
     + crate::traits::traits::PushStore
+    + crate::traits::traits::ConfirmLogStore
     + Send
     + Sync
 {

@@ -15,7 +15,7 @@ use async_trait::async_trait;
 use bean_core::store::*;
 use bean_core::{
     RunTurnArgs,
-    run_io::{Decision, RunIo},
+    run_io::{ConfirmAsk, Decision, RunIo},
     run_turn,
     store::MemoryStore,
 };
@@ -98,15 +98,7 @@ impl RunIo for TestIo {
             .push(format!("end:{tool}:{ok}:{output}"));
     }
 
-    async fn confirm(
-        &self,
-        _id: &str,
-        _tool: &str,
-        _risk: Risk,
-        _prompt: &str,
-        _allow_in_session: bool,
-        _timeout: Duration,
-    ) -> Option<Decision> {
+    async fn confirm(&self, _ask: ConfirmAsk<'_>) -> Option<Decision> {
         self.confirmations.fetch_add(1, Ordering::SeqCst);
         self.decision
     }

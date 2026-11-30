@@ -287,6 +287,33 @@ pub(super) fn run_migration(conn: &Connection) -> Result<(), StoreError> {
         conn.pragma_update(None, "user_version", 10)
             .map_err(internal)?;
     }
+    if version < 11 {
+        // S4: lịch sử quyết định xác nhận gắn với phiên. `IF NOT EXISTS` ⇒ chạy lại
+        // vô hại, kể cả DB mới đã có bảng này trong `SCHEMA_SQL` (migration v1).
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS confirm_log (
+               id INTEGER PRIMARY KEY,
+               session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+               run_id TEXT NOT NULL DEFAULT '',
+               confirm_id TEXT NOT NULL UNIQUE,
+               tool TEXT NOT NULL DEFAULT '',
+               risk TEXT NOT NULL DEFAULT 'confirm',
+               prompt TEXT NOT NULL,
+               outcome TEXT NOT NULL,
+               decided_by TEXT NOT NULL DEFAULT '',
+               role TEXT NOT NULL DEFAULT '',
+               created_at TEXT NOT NULL,
+               resolved_at TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS confirm_log_session
+               ON confirm_log(session_id, resolved_at);",
+        )
+        .map_err(|err| {
+            StoreError::Internal(format!("migration v11 confirm_log thất bại: {err}"))
+        })?;
+        conn.pragma_update(None, "user_version", 11)
+            .map_err(internal)?;
+    }
     Ok(())
 }
 

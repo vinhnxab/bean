@@ -27,10 +27,10 @@
 //! khi tab đã đóng (Android/PWA): endpoint là khoá chính, gửi 410 Gone thì xoá.
 
 use crate::store::{
-    McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord, NewPushSubscription,
-    NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription,
-    ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage, WebSessionInfo,
-    WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord,
+    NewPushSubscription, NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
+    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage,
+    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 use bean_types::{Message, Outbound, SessionId, Usage};
 
@@ -462,4 +462,23 @@ pub trait McpClientStore: Send + Sync {
 
     /// Thu hồi token của một client theo tên; `false` khi không có client đó.
     async fn delete_mcp_client(&self, name: &str) -> Result<bool, StoreError>;
+}
+
+// ============================================================================ //
+// CONFIRM LOG STORE - Single Responsibility: lịch sử quyết định xác nhận (S4)
+// ============================================================================ //
+
+/// Lịch sử quyết định xác nhận gắn với phiên — nguồn cho UI render lại thẻ
+/// confirm đã chốt từ REST (pitfall 16: nguồn sự thật là DB, không phải WS).
+#[async_trait::async_trait]
+pub trait ConfirmLogStore: Send + Sync {
+    /// Ghi một quyết định confirm. `confirm_id` trùng thì **bỏ qua** (lần ghi đầu
+    /// thắng — khớp quy tắc "ai phản hồi đầu tiên thắng" của registry).
+    async fn record_confirm(&self, entry: &ConfirmLogEntry) -> Result<(), StoreError>;
+
+    /// Mọi confirm đã giải quyết của một phiên, theo thời điểm resolve tăng dần.
+    async fn list_session_confirms(
+        &self,
+        session_id: SessionId,
+    ) -> Result<Vec<ConfirmLogEntry>, StoreError>;
 }

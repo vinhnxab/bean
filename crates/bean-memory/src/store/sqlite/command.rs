@@ -18,10 +18,10 @@ use tokio::sync::oneshot;
 use bean_types::{Message, Outbound, SessionId, Usage};
 
 use crate::store::types::{
-    McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord, NewPushSubscription,
-    NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription,
-    ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage, WebSessionInfo,
-    WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord,
+    NewPushSubscription, NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
+    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage,
+    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 
 /// Kênh trả lời của một lệnh gửi cho worker.
@@ -65,6 +65,7 @@ impl DbCommand {
             | DbCommand::ListMcpClients { .. }
             | DbCommand::ToolOverrides { .. }
             | DbCommand::ListPushSubscriptions { .. }
+            | DbCommand::ListSessionConfirms { .. }
             | DbCommand::MemorySearch { .. }
             | DbCommand::DueOutbox { .. }
             | DbCommand::ListMessages { .. }
@@ -98,6 +99,7 @@ impl DbCommand {
             | DbCommand::UpsertPushSubscription { .. }
             | DbCommand::DeletePushSubscription { .. }
             | DbCommand::RecordPushOutcome { .. }
+            | DbCommand::RecordConfirm { .. }
             | DbCommand::SetToolEnabled { .. }
             | DbCommand::MemorySave { .. }
             | DbCommand::Outbound { .. }
@@ -326,6 +328,15 @@ pub(super) enum DbCommand {
     DeleteMcpClient {
         name: String,
         reply: Reply<bool>,
+    },
+    // (S4) Lịch sử quyết định xác nhận: mỗi quyết định ghi đúng một hàng.
+    RecordConfirm {
+        entry: ConfirmLogEntry,
+        reply: Reply<()>,
+    },
+    ListSessionConfirms {
+        session: SessionId,
+        reply: Reply<Vec<ConfirmLogEntry>>,
     },
     // (Web Push) Subscription trình duyệt: endpoint là khoá chính, gửi 410 Gone thì xoá.
     UpsertPushSubscription {
