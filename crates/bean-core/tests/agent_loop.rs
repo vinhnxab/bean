@@ -398,6 +398,7 @@ async fn turn(
     let perms = RolePermissions::unrestricted("test");
 
     run_turn(RunTurnArgs {
+        subagents: None,
         store,
         registry,
         llm: &provider,
@@ -610,6 +611,7 @@ async fn streaming_deltas_are_emitted_and_assembled_into_tool_call() {
     let perms = RolePermissions::unrestricted("test");
 
     let out = run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: &reg,
         llm: &provider,
@@ -1012,6 +1014,7 @@ async fn system_prompt_is_sent_once_via_system_field() {
     let perms = RolePermissions::unrestricted("test");
 
     let out = run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: &reg,
         llm: &provider,
@@ -1365,6 +1368,7 @@ async fn turn_audited(
     let perms = RolePermissions::unrestricted("test");
 
     run_turn(RunTurnArgs {
+        subagents: None,
         store,
         registry,
         llm: &provider,

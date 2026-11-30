@@ -154,6 +154,7 @@ async fn agent_discovers_calls_and_wraps_real_stdio_mcp_tool() {
     let config = Config::default();
     let perms = bean_types::RolePermissions::unrestricted("test");
     let final_text = run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: &registry,
         llm: &provider,
@@ -617,6 +618,7 @@ async fn monitor_tool_result_is_wrapped_and_cannot_escape_the_block() {
     let store = MemoryStore::new();
     let io = Arc::new(TestIo::allow());
     let final_text = run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: &registry,
         llm: &FakeProvider::new(vec![

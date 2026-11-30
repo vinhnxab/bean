@@ -1,0 +1,305 @@
+//! Điều phối sub-agent (S3) — cài đặt duy nhất của
+//! [`SubagentRunner`](bean_tools::SubagentRunner).
+//!
+//! # Mô hình "một Manager, nhiều worker phẳng"
+//!
+//! Router dựng [`SubagentDispatcher`] **cho mỗi run** (snapshot config + io + cancel
+//! của run đó) rồi truyền qua [`RunTurnArgs::subagents`]. Tool `spawn_agent` đọc nó
+//! từ [`ToolCtx`] và gọi [`SubagentDispatcher::run`], chạy agent con **đồng bộ với
+//! Manager** (tool call của Manager hoàn tất khi agent con xong).
+//!
+//! # Ràng buộc đã chốt (Plan.md mục 2b/3/4)
+//!
+//! * **Fail-closed theo role:** role không tồn tại trong `[[roles]]` ⇒ báo cáo
+//!   `status = "error"`, không bao giờ rơi về unrestricted.
+//! * **Không lồng nhau (v1):** run của agent con nhận `subagents: None` —
+//!   `spawn_agent` trong agent con trả lỗi rõ ràng cho model tự điều chỉnh.
+//! * **Ngân sách theo role (M21.7):** vòng lặp ghi usage với `RolePermissions.role`
+//!   của agent con làm khoá — dispatcher không tự đếm token.
+//! * **Confirm của agent con forward lên parent:** kèm tiền tố `[subagent {role}]`
+//!   để người dùng biết ai đang xin duyệt; scheduler background vẫn auto-deny như
+//!   mọi run nền (mục 14).
+//! * Lỗi infra (store/lỗi vòng lặp) **không** làm hỏng run của Manager: chúng trở
+//!   thành báo cáo `status = "error"`; chỉ lỗi không dựng nổi báo cáo mới là `Err`.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use bean_llm::LlmProvider;
+use bean_security::audit::AuditLog;
+use bean_security::checkpoint::CheckpointStore;
+use bean_security::policy::SessionPolicy;
+use bean_tools::{AlertSink, SubagentReport, SubagentRequest, SubagentRunner, ToolRegistry};
+use bean_types::{Config, PlanStep, Risk, SessionId};
+use tokio_util::sync::CancellationToken;
+
+use super::{AgentError, EndReason, RunTurnArgs, run_turn_outcome};
+use crate::run_io::{Decision, RunIo};
+use crate::store::Store;
+
+/// Giá trị `channel` của session agent con — giúp UI/lọc phân biệt với `web`,
+/// `telegram`, `cli` mà không cần cột riêng.
+pub const SUBAGENT_CHANNEL: &str = "subagent";
+
+/// Trần ký tự của đoạn task lấy làm tiêu đề session agent con.
+const TITLE_TASK_CHARS: usize = 60;
+
+/// Dispatcher sub-agent — phụ thuộc dài hạn của Manager + ngữ cảnh riêng của run.
+pub(crate) struct SubagentDispatcher {
+    /// Store dùng chung với Manager: agent con có session riêng trong cùng DB.
+    store: Arc<dyn Store>,
+    /// Provider LLM hiện tại của run (đã hot-swap — clone ngay trước khi chạy).
+    llm: Arc<dyn LlmProvider>,
+    /// Registry tool dùng chung; tool nào agent con **thấy** do quyền role quyết
+    /// định ở tầng lọc payload, không phải registry riêng.
+    registry: Arc<ToolRegistry>,
+    /// Snapshot config của run — role và quyền đọc từ đây, không đọc `RwLock` nữa.
+    config: Config,
+    audit: Option<Arc<AuditLog>>,
+    /// Index skill progressive-disclosure của run.
+    skills_index: String,
+    alerts: Option<Arc<dyn AlertSink>>,
+    checkpoints: Option<Arc<CheckpointStore>>,
+    /// Io của run Manager — agent con forward confirm và hành vi background từ đây.
+    parent_io: Arc<dyn RunIo>,
+    /// Chat gốc của Manager: session agent con gắn vào cùng chat để UI nhóm lại.
+    parent_chat_id: String,
+}
+
+impl SubagentDispatcher {
+    /// Dựng dispatcher cho **một run** — chỉ Router gọi (đóng gói như `RouterIo`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        store: Arc<dyn Store>,
+        llm: Arc<dyn LlmProvider>,
+        registry: Arc<ToolRegistry>,
+        config: Config,
+        audit: Option<Arc<AuditLog>>,
+        skills_index: String,
+        alerts: Option<Arc<dyn AlertSink>>,
+        checkpoints: Option<Arc<CheckpointStore>>,
+        parent_io: Arc<dyn RunIo>,
+        parent_chat_id: String,
+    ) -> Self {
+        Self {
+            store,
+            llm,
+            registry,
+            config,
+            audit,
+            skills_index,
+            alerts,
+            checkpoints,
+            parent_io,
+            parent_chat_id,
+        }
+    }
+}
+
+#[async_trait]
+impl SubagentRunner for SubagentDispatcher {
+    async fn run(
+        &self,
+        request: SubagentRequest,
+        cancel: CancellationToken,
+    ) -> Result<SubagentReport, String> {
+        // (a) Role phải tồn tại trong [[roles]] — fail-closed kể cả khi RBAC tắt
+        // (tắt RBAC không có nghĩa cho phép bịa role tuỳ ý).
+        let Some(_) = self.config.role(&request.role) else {
+            return Ok(report_error(
+                format!(
+                    "role `{}` không tồn tại trong `[[roles]]` — hãy dùng một role đã khai báo",
+                    request.role
+                ),
+                None,
+            ));
+        };
+        // (b) Quyền của agent con resolve ở **một điểm** trong bean-types.
+        let Some(permissions) = self.config.permissions_for_role(&request.role) else {
+            return Ok(report_error(
+                format!(
+                    "role `{}` không map được sang quyền — từ chối (fail-closed)",
+                    request.role
+                ),
+                None,
+            ));
+        };
+
+        // (c) Session riêng cho agent con, gắn vào cùng chat với Manager.
+        let title = format!("subagent {}: {}", request.role, summarize(&request.task));
+        let child_session = self
+            .store
+            .create_session(
+                SUBAGENT_CHANNEL,
+                &self.parent_chat_id,
+                &format!("subagent:{}", request.role),
+                &title,
+            )
+            .await
+            .map_err(|error| format!("tạo session cho agent con thất bại: {error}"))?;
+
+        // (d) Huỷ Manager ⇒ huỷ agent con; agent con không huỷ ngược Manager.
+        let child_cancel = cancel.child_token();
+        let io: Arc<dyn RunIo> = Arc::new(SubagentIo {
+            parent: self.parent_io.clone(),
+            role: request.role.clone(),
+            cancel: child_cancel.clone(),
+        });
+        // (e) Policy "cho phép trong phiên" của agent con chỉ sống trong run con —
+        // không dính policy của session Manager.
+        let policy = Arc::new(SessionPolicy::new());
+
+        // (f) Chạy vòng lặp của agent con; `subagents: None` = cấm spawn lồng v1.
+        let result = run_turn_outcome(RunTurnArgs {
+            store: self.store.as_ref(),
+            registry: self.registry.as_ref(),
+            llm: self.llm.as_ref(),
+            config: &self.config,
+            session: child_session,
+            user_text: request.task,
+            user_image: None,
+            io,
+            cancel: child_cancel,
+            session_policy: Some(policy),
+            audit: self.audit.clone(),
+            channel: SUBAGENT_CHANNEL,
+            skills_index: &self.skills_index,
+            permissions: &permissions,
+            project: &request.project,
+            alerts: self.alerts.clone(),
+            checkpoints: self.checkpoints.clone(),
+            subagents: None,
+        })
+        .await;
+
+        // (g) Map kết quả thành báo cáo chuẩn hoá — Err chỉ khi không dựng nổi báo cáo.
+        match result {
+            Ok(outcome) => {
+                let status = match outcome.ended {
+                    EndReason::Final | EndReason::EmptyResponse => "done",
+                    EndReason::MaxSteps => "max_steps",
+                    EndReason::BudgetExceeded => "budget_exceeded",
+                };
+                Ok(SubagentReport {
+                    status: status.to_string(),
+                    summary: outcome.text,
+                    risks: Vec::new(),
+                    session_id: Some(child_session.get()),
+                })
+            }
+            Err(AgentError::Cancelled) => Ok(SubagentReport {
+                status: "cancelled".to_string(),
+                summary: "[agent con bị huỷ]".to_string(),
+                risks: Vec::new(),
+                session_id: Some(child_session.get()),
+            }),
+            Err(error) => {
+                tracing::warn!(
+                    role = %request.role,
+                    session_id = child_session.get(),
+                    error = %error,
+                    "run agent con thất bại"
+                );
+                Ok(report_error(error.to_string(), Some(child_session)))
+            }
+        }
+    }
+}
+
+/// Báo cáo lỗi chuẩn hoá — Manager đọc được, vòng lặp không vỡ.
+fn report_error(message: String, session_id: Option<SessionId>) -> SubagentReport {
+    SubagentReport {
+        status: "error".to_string(),
+        summary: message,
+        risks: Vec::new(),
+        session_id: session_id.map(SessionId::get),
+    }
+}
+
+/// Tiêu đề session: đoạn đầu của task, cắt ở ranh giới ký tự (mục 22.9).
+fn summarize(task: &str) -> String {
+    let trimmed = task.trim();
+    let mut end = TITLE_TASK_CHARS;
+    while !trimmed.is_char_boundary(end.min(trimmed.len())) {
+        end -= 1;
+    }
+    let head = &trimmed[..end.min(trimmed.len())];
+    let mut title = head.replace(['\n', '\r'], " ");
+    if trimmed.chars().count() > TITLE_TASK_CHARS {
+        title.push('…');
+    }
+    title
+}
+
+/// Io của agent con: **im lặng** với mọi sự kiện hiển thị (Manager đã trình bày
+/// tiến trình của mình), chỉ forward confirm và hành vi background lên parent.
+struct SubagentIo {
+    parent: Arc<dyn RunIo>,
+    role: String,
+    cancel: CancellationToken,
+}
+
+#[async_trait]
+impl RunIo for SubagentIo {
+    fn on_text(&self, _text: &str) {}
+    fn on_text_delta(&self, _delta: &str, _index: u32, _reset: bool) {}
+    fn on_reasoning_delta(&self, _delta: &str, _index: u32, _reset: bool) {}
+    fn on_tool_start(&self, _id: &str, _tool: &str, _risk: Risk, _summary: &str, _args: &str) {}
+    fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
+    fn on_plan(&self, _steps: &[PlanStep]) {}
+
+    async fn confirm(
+        &self,
+        id: &str,
+        tool: &str,
+        risk: Risk,
+        prompt: &str,
+        allow_in_session: bool,
+        timeout: std::time::Duration,
+    ) -> Option<Decision> {
+        // Forward lên parent — RouterIo tự sinh confirm_id nên không đụng id; tiền tố
+        // giúp người dùng biết agent con nào đang xin duyệt (mục 10: actor ghi audit).
+        let prompt = format!("[subagent {}] {}", self.role, prompt);
+        self.parent
+            .confirm(id, tool, risk, &prompt, allow_in_session, timeout)
+            .await
+    }
+
+    fn decision_actor(&self) -> Option<String> {
+        self.parent.decision_actor()
+    }
+
+    // Scheduler background: giữ nguyên hành vi auto-deny của run nền (mục 14) —
+    // forward, không hardcode `false`.
+    fn is_background(&self) -> bool {
+        self.parent.is_background()
+    }
+
+    fn background_tool_allowed(&self, tool: &str) -> bool {
+        self.parent.background_tool_allowed(tool)
+    }
+
+    fn cancel_token(&self) -> &CancellationToken {
+        &self.cancel
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summarize_cắt_và_làm_phẳng_xuống_dòng() {
+        let task = "việc cần làm\nnhiều dòng\n";
+        assert_eq!(summarize(task), "việc cần làm nhiều dòng");
+    }
+
+    #[test]
+    fn summarize_cắt_đúng_ranh_giới_ký_tự_unicode() {
+        // Tiếng Việt có ký tự nhiều byte — cắt phải không panic.
+        let task = "é".repeat(100);
+        let title = summarize(&task);
+        assert!(title.chars().count() <= TITLE_TASK_CHARS + 1);
+        assert!(title.ends_with('…'));
+    }
+}

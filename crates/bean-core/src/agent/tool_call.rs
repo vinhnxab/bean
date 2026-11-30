@@ -172,6 +172,7 @@ impl<'a> Agent<'a> {
                 let handle: Arc<dyn bean_tools::WorkspaceCheckpoint> = handle;
                 handle
             }),
+            subagents: self.subagents.clone(),
         };
 
         let args_hash = hash_args(&call.args);
@@ -424,8 +425,20 @@ impl<'a> Agent<'a> {
             Timeout,
             Cancelled,
         }
+        // (S3) Agent con là một vòng LLM nhiều bước — không thể gói trong trần 60s
+        // của một tool thường. Trần riêng cho `spawn_agent`: 20× tool timeout
+        // (mặc định 20 phút); vẫn bị đua với huỷ của run Manager bên dưới.
+        let timeout_secs = if call.name == bean_tools::SPAWN_AGENT_TOOL {
+            config
+                .security
+                .tool_timeout_seconds
+                .saturating_mul(20)
+                .max(60)
+        } else {
+            config.security.tool_timeout_seconds
+        };
         let exec = timeout(
-            Duration::from_secs(config.security.tool_timeout_seconds),
+            Duration::from_secs(timeout_secs),
             execute_tool(registry, &ctx, call),
         );
         let outcome = tokio::select! {
@@ -452,7 +465,7 @@ impl<'a> Agent<'a> {
                 false,
                 format!(
                     "Tool `{}` hết thời gian cho phép ({} giây).",
-                    call.name, config.security.tool_timeout_seconds
+                    call.name, timeout_secs
                 ),
                 None,
                 false,

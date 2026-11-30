@@ -216,6 +216,7 @@ async fn run_once(
         cancel: CancellationToken::new(),
     });
     let text = run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: reg,
         llm: &provider,
@@ -365,6 +366,7 @@ async fn qa_cannot_see_or_call_dev_write_tool() {
         cancel: CancellationToken::new(),
     });
     run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: &reg,
         llm: &provider,
@@ -448,6 +450,7 @@ async fn two_projects_do_not_mix_memory_md() {
             cancel: CancellationToken::new(),
         });
         run_turn(RunTurnArgs {
+            subagents: None,
             store: &store,
             registry: &reg,
             llm: &SpyProvider::new(vec![LlmResponse::text_only("xong")]),

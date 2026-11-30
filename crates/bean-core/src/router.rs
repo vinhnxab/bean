@@ -22,6 +22,7 @@ use bean_types::{
 use tokio::sync::{Mutex as AsyncMutex, broadcast, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use crate::agent::subagent::SubagentDispatcher;
 use crate::agent::{RunOutcome, RunTurnArgs, run_turn_outcome};
 use crate::learning::{ReflectionArgs, looks_like_complaint, reflect};
 use crate::run_io::Decision;

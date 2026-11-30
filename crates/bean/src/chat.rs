@@ -425,6 +425,14 @@ pub(crate) async fn build_registry(
         .register(bean_tools::builtin::plan::tool())
         .context("đăng ký tool update_plan thất bại")?;
 
+    // (S3) `spawn_agent` — cửa vào duy nhất cho Manager giao việc agent con. Đăng ký
+    // **luôn** như update_plan: dispatch là bộ phận của agent; quyền và ngân sách của
+    // agent con do `[[roles]]` quyết định, tool không tự quyết. Role không tồn tại ⇒
+    // dispatcher trả báo cáo lỗi (fail-closed) nên đăng ký vô hại khi RBAC tắt.
+    registry
+        .register(bean_tools::subagent::spawn_agent())
+        .context("đăng ký tool spawn_agent thất bại")?;
+
     // (D26) Checkpoint workspace: kho snapshot + tool hoàn tác, chỉ khi bật. Tool
     // KHÔNG cầm store — nó đọc checkpoint của lượt qua `ToolCtx`; store đi vào Router
     // để agent loop chụp trước tool có rủi ro đầu tiên của lượt.

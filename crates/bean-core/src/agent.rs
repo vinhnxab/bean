@@ -20,7 +20,7 @@ use bean_security::audit::{AuditLog, entry_now};
 use bean_security::checkpoint::{CheckpointStore, RunCheckpoint};
 use bean_security::policy::{PolicyDecision, SessionPolicy, decide, deny_list_reason};
 use bean_security::untrusted::contains_untrusted_block;
-use bean_tools::{AlertSink, ToolCtx, ToolError, ToolOutput, WorkspaceCheckpoint};
+use bean_tools::{AlertSink, SubagentRunner, ToolCtx, ToolError, ToolOutput, WorkspaceCheckpoint};
 use bean_types::{
     Config, ImageBlock, LlmDelta, LlmResponse, Message, Risk, RolePermissions, StopReason,
     ToolCall, ToolSpec, Usage,
@@ -46,7 +46,10 @@ mod hooks;
 mod output;
 mod parallel;
 mod run;
+pub(crate) mod subagent;
 mod tool_call;
+
+pub use subagent::SUBAGENT_CHANNEL;
 
 pub use error::AgentError;
 
@@ -97,6 +100,9 @@ pub struct RunTurnArgs<'a> {
     /// Kho checkpoint workspace (D26); `None` khi tính năng tắt — tool ghi chạy
     /// không checkpoint và `rollback_workspace` không được đăng ký.
     pub checkpoints: Option<Arc<CheckpointStore>>,
+    /// Điều phối sub-agent (S3); chỉ run của Router có (`Some`) — test/CLI/MCP giữ
+    /// `None` và tool `spawn_agent` trả lỗi rõ ràng. Agent con **luôn** `None`.
+    pub subagents: Option<Arc<dyn SubagentRunner>>,
 }
 
 /// Tập **phụ thuộc bất biến** của vòng lặp agent (agents.md mục 6).
@@ -132,6 +138,8 @@ pub struct Agent<'a> {
     /// Hook pre/post tool use (`[[hooks]]`) — matcher biên dịch sẵn **một lần mỗi run**;
     /// rỗng ⇒ không sinh tiến trình nào. Bất biến, dùng chung giữa các task tool song song.
     hooks: hooks::HookRunner,
+    /// Điều phối sub-agent (S3) — chỉ Router cung cấp; `None` ở test/CLI/MCP.
+    subagents: Option<Arc<dyn SubagentRunner>>,
 }
 
 /// Dữ liệu **riêng của một lượt** — phần thay đổi theo từng lần gọi.
@@ -275,6 +283,7 @@ pub async fn run_turn_outcome(args: RunTurnArgs<'_>) -> Result<RunOutcome, Agent
         project,
         alerts,
         checkpoints,
+        subagents,
     } = args;
     Agent {
         store,
@@ -285,6 +294,7 @@ pub async fn run_turn_outcome(args: RunTurnArgs<'_>) -> Result<RunOutcome, Agent
         skills_index,
         alerts,
         checkpoints,
+        subagents,
         hooks: hooks::HookRunner::from_config(&config.hooks),
     }
     .run(Turn {

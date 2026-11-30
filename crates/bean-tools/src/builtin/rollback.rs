@@ -177,6 +177,7 @@ mod tests {
             project: "default".into(),
             alerts: None,
             checkpoint,
+            subagents: None,
         }
     }
 

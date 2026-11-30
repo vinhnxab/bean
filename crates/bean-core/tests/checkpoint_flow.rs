@@ -172,6 +172,7 @@ async fn run(
     let owned_io = Arc::new(io.clone());
     let perms = RolePermissions::unrestricted("test");
     run_turn_outcome(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: &env.registry,
         llm: &provider,

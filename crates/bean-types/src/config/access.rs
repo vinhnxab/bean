@@ -58,6 +58,22 @@ impl Config {
     pub fn role(&self, name: &str) -> Option<&RoleConfig> {
         self.roles.iter().find(|role| role.name == name)
     }
+
+    /// Resolve quyền cho **agent con** (S3): `role` → [`RolePermissions`], cùng đường
+    /// dẫn xuất với [`Config::permissions_for`] để không có logic RBAC thứ hai.
+    ///
+    /// * RBAC tắt ⇒ unrestricted (giống parent).
+    /// * RBAC bật mà role không tồn tại trong `[[roles]]` ⇒ `None` — caller (dispatcher
+    ///   sub-agent) phải fail-closed, không mặc định unrestricted.
+    #[must_use]
+    pub fn permissions_for_role(&self, role_name: &str) -> Option<RolePermissions> {
+        if !self.rbac_enabled() {
+            return Some(RolePermissions::unrestricted(role_name));
+        }
+        self.role(role_name).map(|role| {
+            RolePermissions::restricted_to(&role.name, role.tag_set(), role.allowed_tag_set())
+        })
+    }
 }
 impl Config {
     /// Tra client MCP theo tên trong `[[mcp_clients]]`.

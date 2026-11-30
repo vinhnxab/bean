@@ -132,6 +132,7 @@ async fn fake_provider_loads_matching_skill_before_answering() {
     let perms = RolePermissions::unrestricted("test");
 
     let output = run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: &registry,
         llm: &provider,

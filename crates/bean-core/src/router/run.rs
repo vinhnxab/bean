@@ -137,6 +137,21 @@ impl Router {
                 return;
             }
         };
+        // (S3) Dispatcher sub-agent cho run này: snapshot config + io + cancel của
+        // Manager. `None` (test/CLI/MCP) ⇒ `spawn_agent` trả lỗi rõ ràng.
+        let subagents: Option<Arc<dyn bean_tools::SubagentRunner>> =
+            Some(Arc::new(SubagentDispatcher::new(
+                self.inner.store.clone(),
+                llm.clone(),
+                self.inner.registry.clone(),
+                config.clone(),
+                self.inner.audit.clone(),
+                skills_index.clone(),
+                self.alert_sink(),
+                self.inner.checkpoints.clone(),
+                io.clone(),
+                queued.incoming.chat_id.clone(),
+            )));
         let result = run_turn_outcome(RunTurnArgs {
             store: self.inner.store.as_ref(),
             registry: self.inner.registry.as_ref(),
@@ -155,6 +170,7 @@ impl Router {
             project: &project,
             alerts: self.alert_sink(),
             checkpoints: self.inner.checkpoints.clone(),
+            subagents,
         })
         .await;
         match result {

@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use bean_types::Alert;
 use tokio_util::sync::CancellationToken;
 
+use crate::subagent::SubagentRunner;
 use crate::workspace::WorkspaceFs;
 use bean_types::SessionId;
 
@@ -58,6 +59,9 @@ pub struct ToolCtx {
     /// `rollback_workspace` đọc trường này để khôi phục; `None` ⇒ tool trả lỗi
     /// rõ ràng (chưa có gì để khôi phục) cho model tự điều chỉnh.
     pub checkpoint: Option<Arc<dyn crate::checkpoint::WorkspaceCheckpoint>>,
+    /// Điều phối agent con (S3); `None` ⇒ `spawn_agent` trả lỗi rõ ràng.
+    /// Run của **agent con** phải truyền `None` — v1 cấm spawn lồng nhau.
+    pub subagents: Option<Arc<dyn SubagentRunner>>,
 }
 
 impl ToolCtx {
@@ -77,6 +81,7 @@ impl ToolCtx {
             project: DEFAULT_PROJECT.to_string(),
             alerts: None,
             checkpoint: None,
+            subagents: None,
         }
     }
 
@@ -99,6 +104,13 @@ impl ToolCtx {
     #[must_use]
     pub fn with_project_name(mut self, project: impl Into<String>) -> Self {
         self.project = project.into();
+        self
+    }
+
+    /// Gắn điều phối agent con (S3) — chỉ run chính có; agent con để `None`.
+    #[must_use]
+    pub fn with_subagents(mut self, subagents: Option<Arc<dyn SubagentRunner>>) -> Self {
+        self.subagents = subagents;
         self
     }
 }

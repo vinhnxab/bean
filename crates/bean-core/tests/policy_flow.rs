@@ -154,6 +154,7 @@ async fn turn_with(
     let perms = RolePermissions::unrestricted("test");
 
     run_turn(RunTurnArgs {
+        subagents: None,
         store: &store,
         registry: reg,
         llm: &provider,

@@ -28,6 +28,7 @@ pub mod diff;
 pub mod error;
 pub mod mcp;
 pub mod registry;
+pub mod subagent;
 pub mod text;
 pub mod tool;
 pub mod typed;
@@ -39,6 +40,7 @@ pub use checkpoint::{ChangeList, ROLLBACK_TOOL, RestoreReport, WorkspaceCheckpoi
 pub use ctx::{AlertSink, ToolCtx};
 pub use error::ToolError;
 pub use registry::ToolRegistry;
+pub use subagent::{SPAWN_AGENT_TOOL, SubagentReport, SubagentRequest, SubagentRunner};
 pub use text::{compile_regex, strip_terminal_escapes, truncate_chars};
 pub use tool::{Tool, ToolAccess, ToolOutput};
 pub use typed::{TypedTool, deserialize_params, typed_spec};

@@ -293,8 +293,9 @@ make check xanh.
   đã đặt cho server/network, thiết kế khi cần.
 - **Kiến trúc B** (nhiều tiến trình): chỉ cân nhắc khi A đã chạy ổn và có nhu cầu cách ly mạnh
   hơn thực sự — 3 ràng buộc ở mục 4 đã giữ đường lui, không cần làm sớm.
-- **Sub-agent song song** (kiểu Hermes) và **remote/serverless terminal backend**: để sau, không
-  cấp thiết cho quy mô hiện tại.
+- ~~**Sub-agent song song** (kiểu Hermes)~~ — **ĐÃ LÀM (S3, 2026-11-30)**: tool `spawn_agent`,
+  dispatcher per-run, báo cáo chuẩn hoá `{status, summary, risks, session_id}`, cấm lồng v1 — chi
+  tiết ở `docs/status-report.md`. Còn lại: **remote/serverless terminal backend** (chưa làm).
 - **LSP-bridge MCP server** (Bean làm MCP *client* nối vào Language Server để hiểu code sâu hơn,
   thu hẹp khoảng cách với OpenCode): rẻ hơn tự viết LSP integration, chỉ cần thêm một entry
   `[[mcp_servers]]` — **ĐÃ LÀM (2026-11-21)**: chọn `pharos-mcp` 0.3.5 (native ELF, Apache-2.0,
