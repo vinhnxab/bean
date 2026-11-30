@@ -146,3 +146,101 @@ describe("ChatPage — gửi ảnh từ chat", () => {
     expect(sentStartFrame()).toBeUndefined();
   });
 });
+
+describe("ChatPage — phản hồi tức thì (optimistic + streaming)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    lastSocket = null;
+    testServer.use(http.get("/api/sessions/7/messages", () => HttpResponse.json({ messages: [] })));
+  });
+
+  async function sendText(user: ReturnType<typeof userEvent.setup>, box: HTMLElement, text: string) {
+    await user.type(box, text);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(sentStartFrame()).toBeDefined());
+  }
+
+  function serverFrame(frame: Record<string, unknown>) {
+    lastSocket?.onmessage?.({ data: JSON.stringify(frame) });
+  }
+
+  it("tin user hiện NGAY khi gửi (optimistic), không đợi server", async () => {
+    const { user, box } = await openChatSession();
+    await sendText(user, box, "kiểm tra optimistic");
+
+    // Không có bất kỳ sự kiện server nào — tin vẫn phải hiện cùng pill thinking.
+    expect(screen.getByText("kiểm tra optimistic")).toBeInTheDocument();
+    expect(screen.getByText("Thinking…")).toBeInTheDocument();
+  });
+
+  it("text_delta: chữ hiện dần trong bubble live", async () => {
+    const { user, box } = await openChatSession();
+    await sendText(user, box, "kể chuyện");
+
+    serverFrame({ type: "text_delta", session_id: 7, run_id: "r1", text: "Bản nháp", index: 0, reset: true });
+    expect(await screen.findByText("Bản nháp")).toBeInTheDocument();
+
+    serverFrame({
+      type: "text_delta",
+      session_id: 7,
+      run_id: "r1",
+      text: " đang chạy",
+      index: 1,
+      reset: false,
+    });
+    expect(await screen.findByText("Bản nháp đang chạy")).toBeInTheDocument();
+  });
+
+  it("final: bubble live nhường chỗ cho lịch sử REST, không nhân đôi tin", async () => {
+    // Trình tự thật: lúc gửi, lịch sử CHƯA có tin của lượt này (afterId = mốc
+    // cũ); chỉ sau `final` server mới lưu và REST trả về bản thật với id mới
+    // lớn hơn mốc. Cờ `saved` mô phỏng đúng thứ tự đó — nếu trả lịch sử có sẵn
+    // ngay từ fetch đầu thì afterId sẽ chốt nhầm và dedupe không bao giờ khớp.
+    let saved = false;
+    testServer.use(
+      http.get("/api/sessions/7/messages", () =>
+        HttpResponse.json({
+          messages: saved
+            ? [
+                {
+                  id: 13,
+                  session_id: 7,
+                  seq: 1,
+                  message: { role: "user", text: "kể chuyện" },
+                  created_at: "2026-11-29T00:00:00Z",
+                },
+                {
+                  id: 14,
+                  session_id: 7,
+                  seq: 2,
+                  message: { role: "assistant", text: "Câu trả lời cuối cùng" },
+                  created_at: "2026-11-29T00:00:10Z",
+                },
+              ]
+            : [],
+        }),
+      ),
+    );
+    const { user, box } = await openChatSession();
+    await sendText(user, box, "kể chuyện");
+
+    serverFrame({ type: "text_delta", session_id: 7, run_id: "r1", text: "Bản nháp", index: 0, reset: true });
+    expect(await screen.findByText("Bản nháp")).toBeInTheDocument();
+
+    // Wire thật (M27) luôn kèm `text` trong frame `final` — thiếu là frame sai shape.
+    saved = true;
+    serverFrame({
+      type: "final",
+      session_id: 7,
+      run_id: "r1",
+      message_id: 14,
+      text: "Câu trả lời cuối cùng",
+    });
+
+    // Bản nháp biến mất (run xoá), câu trả lời thật từ REST xuất hiện.
+    await waitFor(() => expect(screen.queryByText("Bản nháp")).not.toBeInTheDocument());
+    expect(await screen.findByText("Câu trả lời cuối cùng")).toBeInTheDocument();
+    // Tin user chỉ hiện MỘT lần: optimistic đã nhường cho bản trong lịch sử.
+    expect(screen.getAllByText("kể chuyện")).toHaveLength(1);
+  });
+});

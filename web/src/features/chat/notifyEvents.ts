@@ -55,7 +55,8 @@ export function notifyContentFor(
     case "final":
       return {
         title: t("notify.replyTitle"),
-        body: preview(message.text) || t("notify.replyBody"),
+        // `?? ""` chỉ là phòng hờ khi UI mới ghép binary cũ chưa có `text` (lệch phiên bản) — wire chuẩn luôn có.
+        body: preview(message.text ?? "") || t("notify.replyBody"),
         tag: `bean:final:${message.run_id}`,
         sessionId: message.session_id,
       };

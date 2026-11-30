@@ -2,7 +2,7 @@ import gsap from "gsap";
 import { ChevronDownIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
-import type { DecisionDto, MessageDto } from "@/api/bindings";
+import type { DecisionDto, ImageDto, MessageDto } from "@/api/bindings";
 import { Composer } from "@/components/chat/Composer";
 import { ConfirmCard } from "@/components/chat/ConfirmCard";
 import { MessageRow } from "@/components/chat/MessageRow";
@@ -31,6 +31,15 @@ function seedTracker(sessionId: number): SeedState {
   return { sessionId, done: false, ids: new Set<number>() };
 }
 
+/**
+ * Tin user vừa gửi, hiện NGAY khi bấm gửi thay vì đợi `final` nạp lại lịch sử.
+ * Suốt một run lịch sử REST không đổi — không có gì để đợi — nên không hiện
+ * bubble này là nguyên nhân chính của cảm giác "tin không hiện, chỉ thấy
+ * thinking". `afterId` chốt mốc id lịch sử lúc gửi để dedupe không nhầm hai tin
+ * giống nhau liên tiếp.
+ */
+type OptimisticSend = { text: string; image: ImageDto | null; afterId: number };
+
 export function ChatPage() {
   const { sessionId: rawSessionId } = useParams();
   const sessionId = Number(rawSessionId);
@@ -54,6 +63,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   const [image, setImage] = useState<PreparedImage | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [optimistic, setOptimistic] = useState<OptimisticSend | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previousHeight = useRef<number | null>(null);
   // `atBottom` theo dõi vị trí cuộn để (1) không tự cuộn khi người dùng đang đọc
@@ -63,12 +73,22 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     () => deduplicateMessages(history.data?.pages.flatMap((page) => page.messages) ?? []),
     [history.data?.pages],
   );
+  // Mốc id lớn nhất của lịch sử hiện có — cập nhật mỗi lần render để callback
+  // gửi tin (useCallback không phụ thuộc `messages`) đọc giá trị mới nhất.
+  const lastIdRef = useRef(0);
+  lastIdRef.current = messages.reduce((max, item) => Math.max(max, item.id), 0);
   const confirms = useMemo(
     () => Object.values(allConfirms).filter((item) => item.session_id === sessionId),
     [allConfirms, sessionId],
   );
 
   const confirmCount = confirms.length;
+
+  // Run đang sống — bubble text streaming chỉ render trong lúc này. Khi `final`
+  // tới, run bị xoá VÀ lịch sử được refetch thay thế: hai thứ không bao giờ
+  // cùng hiển thị (chống nhân đôi, pitfall 19).
+  const runActive = run?.status === "submitting" || run?.status === "running" || run?.status === "stopping";
+  const liveText = runActive ? (run?.streamText ?? "") : "";
 
   // Thẻ xác nhận nằm đúng dòng thời gian thay vì luôn ghim ở cuối: khi `final`
   // nạp lại lịch sử, câu trả lời cuối không còn chen lên trước thẻ đã duyệt.
@@ -103,6 +123,28 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     for (const message of messages) state.ids.add(message.id);
   }, [history.isPending, history.isFetching, messages]);
 
+  // Lịch sử đã mang tin user tương ứng lượt gửi → bỏ bubble optimistic (REST là
+  // nguồn sự thật — mục 12.2). Khớp theo nội dung VÀ id mới hơn mốc gửi: hai
+  // tin giống nhau liên tiếp thì tin cũ đã có trong mốc `afterId`, không xoá
+  // nhầm bubble của lượt sau.
+  useEffect(() => {
+    if (!optimistic) return;
+    const arrived = messages.some((item) => {
+      if (item.id <= optimistic.afterId) return false;
+      const parsed = parseStoredMessage(item);
+      if (parsed?.role !== "user") return false;
+      if (optimistic.text) return parsed.text === optimistic.text;
+      return parsed.image != null; // lượt chỉ có ảnh
+    });
+    if (arrived) setOptimistic(null);
+  }, [messages, optimistic]);
+
+  // Đổi phiên: mọi trạng thái tạm của lượt gửi thuộc phiên cũ — bỏ hết.
+  useEffect(() => {
+    void sessionId; // dependency kích hoạt có chủ đích — thân effect không đọc giá trị này
+    setOptimistic(null);
+  }, [sessionId]);
+
   // Đổi hội thoại: về đáy và dọn tween còn treo — phiên mới mở đúng chỗ bắt đầu,
   // không vướng vị trí cuộn của phiên trước.
   useEffect(() => {
@@ -119,9 +161,9 @@ function ChatSession({ sessionId }: { sessionId: number }) {
 
   // Trạng thái run cũng nằm trong khóa: gửi tin nhắn là chủ đích "xem câu trả
   // lời mới nhất", nên thẻ suy nghĩ/xếp hàng phải nằm trong khung nhìn ngay sau
-  // commit render. Text của run không render nữa (chỉ hiện kết quả cuối cùng
-  // lấy từ DB khi `final`), nên không cần đưa vào khóa.
-  const scrollKey = `${messages.length}:${confirmCount}:${run?.status ?? "idle"}:${run?.queuePosition ?? ""}`;
+  // commit render. Độ dài text streaming cũng vậy: mỗi delta làm bubble live
+  // cao thêm, đưa vào khóa để effect bám đáy tức thì trong lúc chữ chạy.
+  const scrollKey = `${messages.length}:${confirmCount}:${run?.status ?? "idle"}:${run?.queuePosition ?? ""}:${liveText.length}`;
 
   useEffect(() => {
     void scrollKey;
@@ -230,6 +272,9 @@ function ChatSession({ sessionId }: { sessionId: number }) {
       setSendError(true);
       return;
     }
+    // Đón ảnh trước khi composer xoá state: optimistic bubble cần đúng nội dung
+    // lượt vừa gửi (mục 12.2 — lịch sử REST chỉ tới khi `final`).
+    setOptimistic({ text: value, image: image ?? null, afterId: lastIdRef.current });
     setText("");
     setImage(null);
     setSendError(false);
@@ -258,6 +303,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
         setSendError(true);
         return;
       }
+      setOptimistic({ text: value, image: null, afterId: lastIdRef.current });
       setSendError(false);
       setAtBottom(true);
     },
@@ -328,15 +374,45 @@ function ChatSession({ sessionId }: { sessionId: number }) {
                 );
               })}
             </div>
+            {/* Bubble optimistic của tin user: hiện ngay khi gửi, biến mất khi
+                lịch sử REST mang bản thật (dedupe trong effect phía trên) —
+                không bọc `Enter` vì nội dung không đổi trong lượt chạy. */}
+            {optimistic ? (
+              <div className="mt-6">
+                <MessageRow author="user" headingId={`msg-optimistic-${optimistic.afterId}`}>
+                  <div className="space-y-2">
+                    {optimistic.image ? (
+                      <img
+                        src={`data:${optimistic.image.media_type};base64,${optimistic.image.data}`}
+                        alt=""
+                        className="max-h-72 w-auto max-w-full rounded-lg border border-border object-contain"
+                      />
+                    ) : null}
+                    {optimistic.text ? <SafeMarkdown>{optimistic.text}</SafeMarkdown> : null}
+                  </div>
+                </MessageRow>
+              </div>
+            ) : null}
+            {/* Text đang stream (M17): chữ hiện dần theo delta thay vì đợi toàn
+                bộ câu trả lời. Khi `final` tới run bị xoá và lịch sử REST đã
+                refetch thay thế — hai nguồn không bao giờ cùng hiển thị. */}
+            {liveText ? (
+              <div className="mt-6">
+                <MessageRow author="assistant" headingId="msg-live-stream">
+                  <SafeMarkdown>{liveText}</SafeMarkdown>
+                </MessageRow>
+              </div>
+            ) : null}
             {run?.status === "queued" ? (
               <Enter kind="pop" className="mt-4 flex justify-center">
                 <QueuePill position={run.queuePosition} />
               </Enter>
             ) : null}
-            {/* Quá trình trung gian (text suy nghĩ, tool đang chạy) không hiển thị —
-                chỉ pill "Đang suy nghĩ" với đồng hồ trôi. Hiện ngay từ lúc gửi
-                (`submitting`) để có phản hồi tức thì; khi `stopping` đổi nhãn thành
-                "Đang dừng…". Kết quả cuối cùng xuất hiện khi `final` nạp lại lịch sử. */}
+            {/* Pill "Đang suy nghĩ" với đồng hồ trôi — hiện ngay từ lúc gửi
+                (`submitting`); khi `stopping` đổi nhãn thành "Đang dừng…". Text
+                stream hiển thị ở bubble live phía trên; tool đang chạy vẫn tóm
+                gọn trong pill (thẻ tool chi tiết xuất hiện qua lịch sử khi
+                `final`). */}
             {run && (run.status === "submitting" || run.status === "running" || run.status === "stopping") ? (
               <div className="mt-4 space-y-3">
                 {/* Kế hoạch bước (D25) hiện ngay trên pill "Đang suy nghĩ" — giúp
@@ -555,10 +631,10 @@ function HistoryMessage({ dto }: { dto: MessageDto }) {
       </MessageRow>
     );
   }
-  // Tin user kèm ảnh (gửi ảnh từ chat): ảnh hiện trên văn bản trong cùng hàng,
-  // lấy từ lịch sử REST — đường optimistic không giữ tin user nên đây là nơi
-  // duy nhất hiển thị ảnh đã gửi. Assistant không bao giờ có khối ảnh không kèm
-  // tool_calls (đã bị `isWorkMessage` lọc), nên nhánh này thực tế chỉ là user.
+  // Tin user kèm ảnh (gửi ảnh từ chat): ảnh hiện trên văn bản trong cùng hàng.
+  // Sau khi `final` nạp lịch sử, đây là bản hiển thị CHÍNH (bubble optimistic
+  // đã nhường chỗ); assistant không bao giờ có khối ảnh không kèm tool_calls
+  // (đã bị `isWorkMessage` lọc), nên nhánh này thực tế chỉ là user.
   const image = parsed.image;
   if (!image) return <MessageBubble messageRole={parsed.role}>{parsed.text}</MessageBubble>;
   return (
