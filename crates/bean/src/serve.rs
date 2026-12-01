@@ -113,7 +113,8 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     };
     // Snapshot `[llm]` gốc TRƯỚC khi build_provider áp trạng thái persist (profile "default").
     let default_profile = config.llm.as_profile();
-    let (provider, web_search_api_key) = chat::build_provider(&chat_args, &mut config)?;
+    let (provider, web_search_api_key) =
+        chat::build_provider(chat_args.fake_llm.as_deref(), &mut config)?;
     let telegram_token = config
         .resolve_telegram_token_with(&get_secret)
         .context("đọc TELEGRAM_BOT_TOKEN thất bại")?;

@@ -108,6 +108,7 @@ describe("ChatPage — gửi ảnh từ chat", () => {
       session_id: 7,
       text: "ảnh này là gì",
       voice: false,
+      plan_mode: false,
       image: { media_type: "image/png", data: PNG_BASE64 },
     });
     // Sau gửi, chip ảnh phải biến mất (state được clear cùng text).

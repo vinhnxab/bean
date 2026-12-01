@@ -45,6 +45,7 @@ mod exec;
 mod hooks;
 mod output;
 mod parallel;
+mod plan_gate;
 mod run;
 pub(crate) mod subagent;
 mod tool_call;
@@ -207,6 +208,14 @@ struct TurnState {
     /// rủi ro đầu tiên. Chỉ các tool `Confirm`/`Dangerous` chạy tuần tự nên không
     /// có đua giữa nhóm song song (chỉ ghép call `Safe`).
     checkpoint: Arc<tokio::sync::Mutex<Option<Arc<bean_security::checkpoint::RunCheckpoint>>>>,
+    /// (D30) Plan mode đã được người dùng duyệt chưa — `false` ban đầu; tool
+    /// `request_plan_approval` được duyệt mới flip. `Arc<AtomicBool>` vì task tool
+    /// song song cùng đọc; chỉ task duyệt kế hoạch (tuần tự) ghi.
+    plan_approved: Arc<AtomicBool>,
+    /// (D30) Kế hoạch gần nhất model đã gửi qua `update_plan` — nguồn prompt khi
+    /// model xin duyệt kế hoạch, để model không tự bịa lại danh sách bước trong
+    /// tham số `request_plan_approval`.
+    last_plan: Arc<tokio::sync::Mutex<Vec<bean_types::PlanStep>>>,
 }
 
 impl TurnState {

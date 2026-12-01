@@ -472,6 +472,7 @@ async fn two_projects_do_not_mix_memory_md() {
             &config,
             session,
             bean_core::context::BuildContextOptions {
+                plan_mode: false,
                 workspace: ws.as_deref(),
                 skills_index: "",
                 context_budget: config.agent.context_budget_tokens,

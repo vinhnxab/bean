@@ -24,6 +24,12 @@ pub enum Command {
     /// REPL trên terminal (không cần web, không cần Node).
     Chat(ChatArgs),
 
+    /// Chạy MỘT prompt không tương tác rồi thoát — tương đương `claude -p`, dùng
+    /// cho script/CI. Stdout chỉ chứa câu trả lời cuối (hoặc JSON với `--json`);
+    /// tiến trình tool in ra stderr. Không có terminal tương tác thì mọi xác nhận
+    /// hành động nguy hiểm bị TỰ TỪ CHỐI (fail-safe) — script không duyệt được mù.
+    Run(RunArgs),
+
     /// Chạy web + Telegram trong một tiến trình.
     Serve(ServeArgs),
 
@@ -147,6 +153,37 @@ pub enum McpCommand {
         #[arg(long)]
         http: bool,
     },
+}
+
+/// Tham số của `run` (one-shot).
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    /// Prompt gửi cho agent.
+    #[arg(short = 'p', long, value_name = "TEXT")]
+    pub prompt: String,
+
+    /// Tạo session CLI mới thay vì nối tiếp session mặc định
+    /// (mặc định `channel = "cli"`, `chat_id = "local"` — các lần chạy liên tiếp
+    /// cùng một hội thoại, giống `--continue`).
+    #[arg(long)]
+    pub new: bool,
+
+    /// In kết quả dạng JSON `{ok, session_id, run_id, final, error}` — cho script.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Dùng kịch bản JSON làm provider giả thay vì gọi API thật (như `chat`).
+    #[arg(long, value_name = "FILE")]
+    pub fake_llm: Option<PathBuf>,
+
+    /// Ghi đè thư mục workspace (`[agent] workspace`).
+    #[arg(long, value_name = "DIR")]
+    pub workspace: Option<PathBuf>,
+
+    /// (D30) Chạy lượt này ở plan mode: chặn tool ghi đến khi kế hoạch được
+    /// duyệt qua `request_plan_approval`.
+    #[arg(long)]
+    pub plan: bool,
 }
 
 /// Tham số của `chat`.

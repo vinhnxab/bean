@@ -116,6 +116,7 @@ pub async fn build_with_skills(
             context_budget,
             role: "",
             voice: false,
+            plan_mode: false,
         },
     )
     .await
@@ -140,6 +141,8 @@ pub struct BuildContextOptions<'a> {
     pub role: &'a str,
     /// Lượt là push-to-talk (M27) ⇒ chèn [`crate::prompt::VOICE_GUIDANCE`].
     pub voice: bool,
+    /// (D30) Lượt chạy plan mode ⇒ chèn [`crate::prompt::PLAN_MODE_GUIDANCE`].
+    pub plan_mode: bool,
 }
 
 /// Dựng context cho project profile cụ thể (M21.1).
@@ -218,6 +221,7 @@ async fn build_full(
         &user_md,
         options.role,
         options.voice,
+        options.plan_mode,
     );
     // (K1, `D9.7`) Summary **phải** nằm trong `<untrusted_content>`. Nó do LLM sinh từ
     // lịch sử đã chạy qua — trong đó có thể có nội dung web/MCP/file mà kẻ tấn công
@@ -538,6 +542,7 @@ mod tests {
                 context_budget: 50_000,
                 role: "",
                 voice: false,
+                plan_mode: false,
             },
         )
         .await

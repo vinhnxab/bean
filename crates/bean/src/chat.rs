@@ -80,19 +80,36 @@ pub(crate) fn store_path(config: &Config) -> PathBuf {
     expand_tilde(&config.data.dir).join("bean.db")
 }
 
-/// Chạy REPL.
+/// Mọi thứ CLI dựng một lần cho `chat` (REPL) lẫn `run` (one-shot): config →
+/// provider → store → registry → Router. Router **chưa** đăng ký channel — caller
+/// tự đăng ký adapter phù hợp và chịu trách nhiệm shutdown (`router.shutdown()`,
+/// `mcp.close()`, `browser.shutdown()`).
+pub(crate) struct CliCore {
+    pub(crate) router: Arc<Router>,
+    pub(crate) mcp: McpRuntime,
+    pub(crate) browser: Option<Arc<bean_browser::SessionManager>>,
+    pub(crate) untrusted_tools: BTreeSet<String>,
+    pub(crate) provider_name: String,
+    pub(crate) workspace: String,
+}
+
+/// Dựng toàn bộ hệ thống CLI dùng chung cho `chat` và `run`.
 ///
 /// # Errors
-/// Lỗi khi nạp cấu hình/kịch bản/secret, hoặc khi không mở được terminal.
-pub async fn run(args: &ChatArgs, config_path: Option<&Path>) -> Result<()> {
+/// Lỗi nạp cấu hình, kịch bản `--fake-llm`, secret, store, registry hoặc outbox.
+pub(crate) async fn build_core(
+    fake_llm: Option<&Path>,
+    workspace_override: Option<&Path>,
+    config_path: Option<&Path>,
+) -> Result<CliCore> {
     let mut config = Config::load_or_default(config_path).context("nạp cấu hình thất bại")?;
-    if let Some(workspace) = &args.workspace {
-        config.agent.workspace = workspace.clone();
+    if let Some(workspace) = workspace_override {
+        config.agent.workspace = workspace.to_path_buf();
     }
     // Snapshot `[llm]` gốc TRƯỚC khi build_provider áp trạng thái persist — đây là
     // profile "default" của Router (switch về "default" = quay về bean.toml).
     let default_profile = config.llm.as_profile();
-    let (provider, web_search_api_key) = build_provider(args, &mut config)?;
+    let (provider, web_search_api_key) = build_provider(fake_llm, &mut config)?;
     let store = Arc::new(
         SqliteStore::open(&store_path(&config))
             .map_err(|error| anyhow::anyhow!("không mở được store: {error}"))?,
@@ -144,7 +161,7 @@ pub async fn run(args: &ChatArgs, config_path: Option<&Path>) -> Result<()> {
         skills: Some(skills),
         llm_state_path,
         default_profile,
-        // CLI chat không biết đường config gốc — CRUD provider profile tắt (RAM only).
+        // CLI không biết đường config gốc — CRUD provider profile tắt (RAM only).
         config_path: None,
         speech: None, // CLI không cần voice
         checkpoints: built.checkpoints,
@@ -153,28 +170,51 @@ pub async fn run(args: &ChatArgs, config_path: Option<&Path>) -> Result<()> {
         .start_outbox_worker()
         .context("không khởi động được worker outbox")?;
 
+    Ok(CliCore {
+        router,
+        mcp,
+        browser: built_browser,
+        untrusted_tools,
+        provider_name: provider.name().to_string(),
+        workspace,
+    })
+}
+
+/// Chạy REPL.
+///
+/// # Errors
+/// Lỗi khi nạp cấu hình/kịch bản/secret, hoặc khi không mở được terminal.
+pub async fn run(args: &ChatArgs, config_path: Option<&Path>) -> Result<()> {
+    let core = build_core(
+        args.fake_llm.as_deref(),
+        args.workspace.as_deref(),
+        config_path,
+    )
+    .await?;
     let piped = if std::io::stdin().is_terminal() {
         None
     } else {
         Some(read_piped_lines().await?)
     };
-    let channel = Arc::new(CliChannel::new(piped, untrusted_tools));
-    if let Err(error) = router.register_channel(channel.clone()) {
-        mcp.close().await;
+    let channel = Arc::new(CliChannel::new(piped, core.untrusted_tools.clone()));
+    if let Err(error) = core.router.register_channel(channel.clone()) {
+        core.mcp.close().await;
         return Err(error).context("đăng ký CLI channel thất bại");
     }
 
     println!(
         "bean chat — provider: {}. Gõ /exit hoặc Ctrl-D để thoát.",
-        provider.name()
+        core.provider_name
     );
-    println!("workspace: {workspace}");
-    let run_result = channel.run(router.clone(), CancellationToken::new()).await;
-    router.shutdown();
-    mcp.close().await;
+    println!("workspace: {}", core.workspace);
+    let run_result = channel
+        .run(core.router.clone(), CancellationToken::new())
+        .await;
+    core.router.shutdown();
+    core.mcp.close().await;
     // (M26) Tắt Chrome con TRƯỚC khi trả về: đây là lớp dọn số 1/4. Thiếu bước này
     // thì `Ctrl-C` sẽ để lại tiến trình Chrome mồ côi chạy nền.
-    if let Some(session) = &built_browser {
+    if let Some(session) = &core.browser {
         session.shutdown().await;
     }
     run_result.context("CLI channel dừng lỗi")
@@ -214,13 +254,13 @@ pub(crate) fn secret_snapshot(
 }
 
 pub(crate) fn build_provider(
-    args: &ChatArgs,
+    fake_llm: Option<&Path>,
     config: &mut Config,
 ) -> Result<(Arc<dyn LlmProvider>, Option<SecretString>)> {
     let store = secret_store(config);
     let snapshot = secret_snapshot(&store);
     let get_secret = bean_settings::env_first_lookup(snapshot.as_ref());
-    if let Some(path) = args.fake_llm.as_deref() {
+    if let Some(path) = fake_llm {
         let provider =
             FakeProvider::from_json_path(path).context("nạp kịch bản --fake-llm thất bại")?;
         return Ok((
@@ -424,6 +464,13 @@ pub(crate) async fn build_registry(
     registry
         .register(bean_tools::builtin::plan::tool())
         .context("đăng ký tool update_plan thất bại")?;
+
+    // (D30) `request_plan_approval` — nút duyệt kế hoạch của plan mode, đăng ký
+    // **luôn** như update_plan: Safe (vòng lặp chặn trước và tự hỏi người dùng qua
+    // cơ chế confirm), ngoài plan mode thì trả lỗi rõ ràng cho model.
+    registry
+        .register(bean_tools::builtin::plan::approval_tool())
+        .context("đăng ký tool request_plan_approval thất bại")?;
 
     // (S3) `spawn_agent` — cửa vào duy nhất cho Manager giao việc agent con. Đăng ký
     // **luôn** như update_plan: dispatch là bộ phận của agent; quyền và ngân sách của
@@ -704,7 +751,7 @@ enum CliEventAction {
     Ignore,
 }
 
-fn event_run_id(event: &RunEvent) -> &RunId {
+pub(crate) fn event_run_id(event: &RunEvent) -> &RunId {
     match event {
         RunEvent::Queued { run_id, .. }
         | RunEvent::Text { run_id, .. }
@@ -819,7 +866,7 @@ fn render_event(
     }
 }
 
-fn parse_decision(answer: &str, allow_session: bool) -> Decision {
+pub(crate) fn parse_decision(answer: &str, allow_session: bool) -> Decision {
     match answer.trim().to_lowercase().as_str() {
         "y" | "yes" => Decision::Allow,
         "s" | "session" | "allow-in-session" if allow_session => Decision::AllowInSession,

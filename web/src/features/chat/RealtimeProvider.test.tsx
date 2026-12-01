@@ -194,6 +194,7 @@ describe("RealtimeProvider — gửi Start (gửi ảnh từ chat)", () => {
       session_id: 7,
       text: "nội dung",
       voice: false,
+      plan_mode: false,
       image: { media_type: "image/png", data: "QUJD" },
     });
   });

@@ -37,6 +37,11 @@ pub struct Incoming {
     /// [`bean_types::RolePermissions::restrict_to_safe_only`]) và chèn hướng dẫn trả lời
     /// ngắn vào system prompt. Adapter web đặt cờ này khi tin nhắn đến từ nút mic.
     pub voice: bool,
+    /// (D30) Chạy lượt này ở **plan mode**: chặn tool ghi đến khi người dùng duyệt
+    /// kế hoạch qua `request_plan_approval` (xem
+    /// [`bean_types::RolePermissions::require_plan_approval`]). Đặt qua toggle UI,
+    /// slash `/plan <nội dung>` hoặc `bean run --plan`.
+    pub plan_mode: bool,
     /// Ảnh đính kèm tin nhắn (gửi ảnh từ chat); `None` khi là tin thuần chữ.
     pub image: Option<ImageBlock>,
 }
@@ -58,6 +63,7 @@ impl Incoming {
             session_id: None,
             project: None,
             voice: false,
+            plan_mode: false,
             image: None,
         }
     }
@@ -80,6 +86,20 @@ impl Incoming {
     #[must_use]
     pub fn with_voice(mut self, voice: bool) -> Self {
         self.voice = voice;
+        self
+    }
+
+    /// (D30) Bật plan mode cho lượt: chặn tool ghi đến khi kế hoạch được duyệt.
+    #[must_use]
+    pub fn with_plan_mode(mut self, plan_mode: bool) -> Self {
+        self.plan_mode = plan_mode;
+        self
+    }
+
+    /// Thay nội dung tin (dùng khi tiền tố `/plan` bị cắt ở [`Router::submit_plan`]).
+    #[must_use]
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        self.text = text.into();
         self
     }
 
@@ -106,6 +126,14 @@ pub enum RouterError {
     /// Project profile không tồn tại trong cấu hình (M21.1).
     #[error("project `{0}` không tồn tại trong cấu hình")]
     InvalidProject(String),
+    /// Tham số của lệnh/prefix thiếu hoặc sai (D30: `/plan` không có nội dung).
+    #[error("`{command}`: {message}")]
+    InvalidArguments {
+        /// Tên lệnh/prefix vi phạm.
+        command: String,
+        /// Mô tả cách dùng đúng.
+        message: String,
+    },
     /// Lỗi store.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -192,6 +220,7 @@ impl RouterError {
         match self {
             Self::Forbidden(_) | Self::InvalidIdentity { .. } => "forbidden",
             Self::InvalidProject(_) => "invalid_project",
+            Self::InvalidArguments { .. } => "invalid_arguments",
             Self::Store(_) => "store",
             Self::Skill(_) => "skill_draft",
             Self::Internal(_) => "internal",

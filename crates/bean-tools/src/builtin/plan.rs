@@ -107,6 +107,60 @@ pub fn tool() -> Arc<dyn Tool> {
     ))
 }
 
+/// Tên tool xin duyệt kế hoạch (D30, plan mode).
+///
+/// Agent loop **chặn trước** khi tool chạy để hỏi người dùng qua cơ chế confirm
+/// sẵn có; kết quả duyệt mở khoá tool ghi trong lượt. Body của tool gần như không
+/// bao giờ chạy (mọi đường qua vòng lặp đều bị chặn trước) nhưng vẫn phải hợp lệ
+/// cho các đường gọi trực tiếp (test, MCP).
+pub const APPROVAL_TOOL: &str = "request_plan_approval";
+
+/// Tham số `request_plan_approval` — không có gì: kế hoạch nằm trong trạng thái
+/// `update_plan` gần nhất của lượt, model không được phép gửi lại bản khác.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RequestPlanApprovalParams {}
+
+/// Xin người dùng duyệt kế hoạch đã lập — chỉ có tác dụng trong plan mode (D30).
+#[must_use]
+pub fn approval_tool() -> Arc<dyn Tool> {
+    Arc::new(TypedTool::new(
+        APPROVAL_TOOL,
+        Risk::Safe,
+        |_: &ToolCtx, _: RequestPlanApprovalParams| async {
+            Ok("Yêu cầu duyệt kế hoạch đã được gửi cho người dùng.".to_string())
+        },
+    ))
+}
+
+/// Dựng prompt xác nhận duyệt kế hoạch từ danh sách bước **mới nhất** của lượt.
+/// Dùng bởi agent loop khi chặn tool [`APPROVAL_TOOL`] — `None` khi model xin duyệt
+/// mà chưa hề gọi `update_plan`: vẫn hỏi người dùng nhưng prompt nói rõ điều đó.
+#[must_use]
+pub fn build_approval_prompt(steps: Option<&[PlanStep]>) -> String {
+    let Some(steps) = steps.filter(|steps| !steps.is_empty()) else {
+        return "Duyệt kế hoạch? (model chưa gọi update_plan nên chưa có bước nào — \
+             duyệt vẫn mở khóa thực hiện)"
+            .to_string();
+    };
+    let mut prompt = format!(
+        "Duyệt kế hoạch ({} bước) để bắt đầu thực hiện?\n",
+        steps.len()
+    );
+    for (index, step) in steps.iter().enumerate() {
+        let status = match step.status {
+            PlanStepStatus::Pending => " ",
+            PlanStepStatus::InProgress => ">",
+            PlanStepStatus::Done => "x",
+        };
+        prompt.push_str(&format!("  [{status}] {}. {}\n", index + 1, step.title));
+    }
+    prompt.push_str(
+        "Cho phép ⇒ mở khóa tool ghi cho lượt này (mỗi lần ghi vẫn hỏi xác nhận như bình thường).",
+    );
+    prompt
+}
+
 fn validate_and_summarize(steps: &[PlanStep]) -> Result<String, ToolError> {
     validate_steps(steps)?;
     let mut done = 0usize;

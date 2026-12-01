@@ -183,6 +183,7 @@ pub(super) async fn session_context(
             context_budget: state.config.context_budget_for(&permissions),
             role: &permissions.role,
             voice: false,
+            plan_mode: false,
         },
     )
     .await

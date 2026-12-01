@@ -116,6 +116,14 @@ impl Router {
         } else {
             permissions
         };
+        // (D30) Plan mode: chặn tool ghi đến khi người dùng duyệt kế hoạch. Ràng buộc
+        // bổ sung áp ở đúng điểm resolve quyền duy nhất (M21.3) — lọc payload và tầng
+        // thực thi dùng chung struct này, agent con kế thừa qua dispatcher.
+        let permissions = if queued.incoming.plan_mode {
+            permissions.require_plan_approval()
+        } else {
+            permissions
+        };
         // (M21.1) Project của lượt; `execute` chỉ chạy sau khi `submit` đã validate qua
         // `resolve_project`, nên ở đây dùng `unwrap_or(default)` là lưới an toàn.
         let project = queued
@@ -153,6 +161,7 @@ impl Router {
                 self.inner.checkpoints.clone(),
                 io.clone(),
                 queued.incoming.chat_id.clone(),
+                permissions.plan_mode,
             )));
         let result = run_turn_outcome(RunTurnArgs {
             store: self.inner.store.as_ref(),

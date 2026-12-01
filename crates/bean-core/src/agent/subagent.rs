@@ -64,6 +64,9 @@ pub(crate) struct SubagentDispatcher {
     parent_io: Arc<dyn RunIo>,
     /// Chat gốc của Manager: session agent con gắn vào cùng chat để UI nhóm lại.
     parent_chat_id: String,
+    /// (D30) Plan mode kế thừa từ lượt Manager: agent con bị chặn ghi như cha —
+    /// nếu không, `spawn_agent` (Safe) sẽ trở thành đường vòng qua gate của Manager.
+    plan_mode: bool,
 }
 
 impl SubagentDispatcher {
@@ -80,6 +83,7 @@ impl SubagentDispatcher {
         checkpoints: Option<Arc<CheckpointStore>>,
         parent_io: Arc<dyn RunIo>,
         parent_chat_id: String,
+        plan_mode: bool,
     ) -> Self {
         Self {
             store,
@@ -92,6 +96,7 @@ impl SubagentDispatcher {
             checkpoints,
             parent_io,
             parent_chat_id,
+            plan_mode,
         }
     }
 }
@@ -115,7 +120,7 @@ impl SubagentRunner for SubagentDispatcher {
             ));
         };
         // (b) Quyền của agent con resolve ở **một điểm** trong bean-types.
-        let Some(permissions) = self.config.permissions_for_role(&request.role) else {
+        let Some(mut permissions) = self.config.permissions_for_role(&request.role) else {
             return Ok(report_error(
                 format!(
                     "role `{}` không map được sang quyền — từ chối (fail-closed)",
@@ -124,6 +129,10 @@ impl SubagentRunner for SubagentDispatcher {
                 None,
             ));
         };
+        // (D30) Kế thừa plan mode của Manager: `spawn_agent` là `Safe` nên đi qua
+        // gate của Manager — nếu agent con không bị khóa cùng cha, Manager ở plan
+        // mode có thể thuê agent con ghi file thay mình, gate thành hình thức.
+        permissions.plan_mode = self.plan_mode;
 
         // (c) Session riêng cho agent con, gắn vào cùng chat với Manager.
         let title = format!("subagent {}: {}", request.role, summarize(&request.task));

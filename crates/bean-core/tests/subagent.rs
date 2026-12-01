@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -14,7 +15,7 @@ use bean_core::Incoming;
 use bean_core::router::{Router, RouterDeps, RouterOptions};
 use bean_core::run_io::Decision;
 use bean_core::store::MemoryStore;
-use bean_llm::{FakeProvider, LlmProvider};
+use bean_llm::{ChatRequest, FakeProvider, LlmError, LlmProvider};
 use bean_memory::traits::*;
 use bean_security::CapWorkspace;
 use bean_tools::builtin::files::tool::write_file;
@@ -109,6 +110,112 @@ async fn wait_final(receiver: &mut broadcast::Receiver<RunEvent>, run_id: &RunId
             return text;
         }
     }
+}
+
+/// (Lộ trình mục 5b — D24) Provider bọc [`FakeProvider`] đo **số lượt gọi LLM
+/// chạy chồng nhau**: agent con gọi `chat()` qua cùng `Arc<dyn LlmProvider>` của
+/// Router nên đây là điểm đo chính xác nhất sự đồng thời của hai agent con.
+struct MeteredProvider {
+    inner: FakeProvider,
+    active: AtomicUsize,
+    max_active: AtomicUsize,
+}
+
+impl MeteredProvider {
+    fn max_active(&self) -> usize {
+        self.max_active.load(Ordering::SeqCst)
+    }
+}
+
+impl std::fmt::Debug for MeteredProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MeteredProvider")
+    }
+}
+
+#[async_trait]
+impl LlmProvider for MeteredProvider {
+    fn name(&self) -> &'static str {
+        "metered-fake"
+    }
+
+    async fn chat(&self, req: ChatRequest<'_>) -> Result<LlmResponse, LlmError> {
+        let now = self.active.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_active.fetch_max(now, Ordering::SeqCst);
+        // Cửa sổ chồng lấn 150ms: nếu hai agent con chạy tuần tự thì max_active
+        // dừng ở 1, nếu song song thì đạt 2 trước khi lượt nào trả response.
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let result = self.inner.chat(req).await;
+        self.active.fetch_sub(1, Ordering::SeqCst);
+        result
+    }
+}
+
+/// Hai `spawn_agent` trong CÙNG lượt model của Manager phải chạy **đồng thời**
+/// (spawn_agent là `Safe` nên đi qua đường nhóm song song — trần semaphore 4).
+/// Hai agent con tiêu thụ response text **giống nhau về hình thức** nên thứ tự
+/// tiêu thụ hàng đợi FakeProvider dùng chung không ảnh hưởng kết quả.
+#[tokio::test]
+async fn two_spawn_agents_in_same_turn_run_concurrently() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(MeteredProvider {
+        inner: FakeProvider::new(vec![
+            // (1) Manager spawn HAI agent con trong cùng một lượt.
+            LlmResponse::with_tool_calls(vec![
+                spawn_call("s1", "developer", "việc A"),
+                spawn_call("s2", "developer", "việc B"),
+            ]),
+            // (2)(3) Mỗi agent con đúng MỘT lượt chat rồi xong (status = done).
+            LlmResponse::text_only("con xong việc A"),
+            LlmResponse::text_only("con xong việc B"),
+            // (4) Manager gộp hai báo cáo và trả lời người dùng.
+            LlmResponse::text_only("Manager: hai báo cáo đã nhận"),
+        ]),
+        active: AtomicUsize::new(0),
+        max_active: AtomicUsize::new(0),
+    });
+    let (_temp, router) = router_with(
+        store.clone(),
+        provider.clone(),
+        config_with_role("developer"),
+    )
+    .await;
+
+    let mut events = router.events();
+    let run = router
+        .submit(Incoming::new(
+            "cli",
+            "local",
+            "cli:local",
+            "spawn hai agent con song song",
+        ))
+        .await
+        .unwrap();
+    let final_text = wait_final(&mut events, &run).await;
+    assert_eq!(final_text, "Manager: hai báo cáo đã nhận");
+
+    assert_eq!(
+        provider.max_active(),
+        2,
+        "hai spawn_agent trong cùng lượt phải gọi LLM đồng thời (≤ trần 4 của D24)"
+    );
+
+    // Cả hai báo cáo đều về tay Manager qua đúng hai tool result.
+    let parent_session = store
+        .find_active_session("cli", "local")
+        .await
+        .unwrap()
+        .expect("phải có session của Manager");
+    let history = store.history(parent_session, None, 0).await.unwrap();
+    let tool_results: Vec<String> = history
+        .iter()
+        .filter(|message| message.role == Role::Tool)
+        .filter_map(|message| message.text.clone())
+        .collect();
+    assert_eq!(tool_results.len(), 2, "mỗi spawn_agent một tool result");
+    let joined = tool_results.join("\n");
+    assert!(joined.contains("con xong việc A"), "{joined}");
+    assert!(joined.contains("con xong việc B"), "{joined}");
 }
 
 /// Lịch sử session của agent con chứa đoạn text cho trước.

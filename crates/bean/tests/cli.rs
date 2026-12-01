@@ -78,7 +78,7 @@ fn help_lists_subcommands() {
         .expect("chạy --help thất bại");
     assert!(output.status.success(), "--help phải thoát 0");
     let stdout = String::from_utf8_lossy(&output.stdout);
-    for needle in ["chat", "serve", "auth"] {
+    for needle in ["chat", "run", "serve", "auth"] {
         assert!(
             stdout.contains(needle),
             "`--help` phải nhắc `{needle}`:\n{stdout}"
@@ -394,4 +394,105 @@ async fn chat_pipe_confirm_for_write_file_does_not_deadlock() {
 /// Chuỗi TOML an toàn cho đường dẫn (escape `\\` trước khi bọc `""`).
 fn toml_str(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\"))
+}
+
+/// M1a one-shot: `bean run -p` in ĐÚNG câu trả lời cuối ra stdout (không lẫn tiến
+/// trình tool) và thoát 0. Kịch bản chỉ có text nên stdout phải sạch hoàn toàn.
+#[test]
+fn run_one_shot_prints_final_text_and_exits_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("kichban.json");
+    std::fs::write(&script, r#"{"responses":[{"text":"Câu trả lời cuối"}]}"#).unwrap();
+
+    let (code, stdout, stderr) = run_with_stdin(
+        &["run", "-p", "chào", "--fake-llm", script.to_str().unwrap()],
+        "",
+    );
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    assert_eq!(
+        stdout.trim(),
+        "Câu trả lời cuối",
+        "stdout chỉ chứa câu trả lời cuối:\n{stdout}"
+    );
+    assert!(
+        !stderr.contains("Câu trả lời cuối"),
+        "text cuối không được lặp ở stderr:\n{stderr}"
+    );
+}
+
+/// M1a one-shot: `--json` in một dòng JSON đúng schema `{ok, session_id, run_id,
+/// final, error}` cho script parse (session_id là số, run_id khác rỗng).
+#[test]
+fn run_one_shot_json_output_is_parseable() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("kichban.json");
+    std::fs::write(&script, r#"{"responses":[{"text":"kết quả"}]}"#).unwrap();
+
+    let (code, stdout, stderr) = run_with_stdin(
+        &[
+            "run",
+            "-p",
+            "việc",
+            "--fake-llm",
+            script.to_str().unwrap(),
+            "--json",
+        ],
+        "",
+    );
+    assert_eq!(code, 0, "stderr:\n{stderr}");
+    let parsed: serde_json::Value =
+        serde_json::from_str(stdout.trim()).expect("stdout phải là JSON hợp lệ");
+    assert_eq!(parsed["ok"], serde_json::Value::Bool(true), "{parsed}");
+    assert!(parsed["session_id"].is_i64(), "{parsed}");
+    assert!(
+        parsed["run_id"].as_str().is_some_and(|id| !id.is_empty()),
+        "{parsed}"
+    );
+    assert_eq!(parsed["final"], "kết quả");
+    assert!(parsed["error"].is_null(), "{parsed}");
+}
+
+/// M1a one-shot fail-safe: chạy không TTY (stdin là pipe) mà model đòi tool
+/// `Confirm` (write_file) → **tự TỪ CHỐI**: file không được tạo, lỗi từ chối trở
+/// thành tool result nên run vẫn kết thúc 0 với câu trả lời cuối của model.
+#[test]
+fn run_one_shot_denies_confirm_without_tty() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("kichban.json");
+    std::fs::write(
+        &script,
+        concat!(
+            r#"{"responses":[{"tool_calls":[{"id":"c1","name":"write_file","#,
+            r#""args":{"path":"khong-duoc.txt","content":"x"}}],"stop":"tool_use"},"#,
+            r#"{"text":"Đã bị từ chối"}]}"#
+        ),
+    )
+    .unwrap();
+
+    let ws = dir.path().join("ws");
+    let (code, stdout, stderr) = run_with_stdin(
+        &[
+            "run",
+            "-p",
+            "ghi file",
+            "--fake-llm",
+            script.to_str().unwrap(),
+            "--workspace",
+            ws.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert_eq!(
+        code, 0,
+        "từ chối confirm là tool result, không phải lỗi run:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("tự TỪ CHỐI"),
+        "stderr phải nói rõ auto-deny:\n{stderr}"
+    );
+    assert!(stdout.contains("Đã bị từ chối"), "stdout:\n{stdout}");
+    assert!(
+        !ws.join("khong-duoc.txt").exists(),
+        "file KHÔNG được ghi khi bị tự từ chối"
+    );
 }

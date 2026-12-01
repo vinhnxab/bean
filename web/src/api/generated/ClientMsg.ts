@@ -13,4 +13,9 @@ voice: boolean,
 /**
  * Ảnh đính kèm tin nhắn (gửi ảnh từ chat); bỏ qua khi gửi thuần chữ.
  */
-image?: ImageDto, } | { "type": "cancel", session_id: number, } | { "type": "confirm", confirm_id: string, decision: DecisionDto, } | { "type": "ping" };
+image?: ImageDto, 
+/**
+ * (D30) Chạy lượt này ở plan mode: chặn tool ghi đến khi kế hoạch được
+ * duyệt qua `request_plan_approval`.
+ */
+plan_mode: boolean, } | { "type": "cancel", session_id: number, } | { "type": "confirm", confirm_id: string, decision: DecisionDto, } | { "type": "ping" };

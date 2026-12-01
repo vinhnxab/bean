@@ -147,7 +147,7 @@ async fn run_socket(
                             Ok(ClientMsg::Ping) => {
                                 if send_msg(&mut socket, &ServerMsg::Pong).await.is_err() { break; }
                             }
-                            Ok(ClientMsg::Start { session_id, text, voice, image }) => {
+                            Ok(ClientMsg::Start { session_id, text, voice, image, plan_mode }) => {
                                 if text.len() > MAX_WS_TEXT_BYTES {
                                     let _ = send_msg(&mut socket, &ServerMsg::Error {
                                         session_id: Some(session_id),
@@ -168,7 +168,7 @@ async fn run_socket(
                                             }).await;
                                         }
                                         Ok(image) => {
-                                            if handle_start(&state, &user_id, session_id, text, voice, image).await.is_err() {
+                                            if handle_start(&state, &user_id, session_id, text, voice, image, plan_mode).await.is_err() {
                                                 let _ = send_msg(&mut socket, &ServerMsg::Error {
                                                     session_id: Some(session_id),
                                                     run_id: None,
@@ -245,6 +245,7 @@ async fn handle_start(
     text: String,
     voice: bool,
     image: Option<ImageBlock>,
+    plan_mode: bool,
 ) -> Result<(), ()> {
     let info = state
         .store
@@ -261,6 +262,7 @@ async fn handle_start(
             Incoming::new("web", user_id, user_id, text)
                 .with_session(SessionId::new(session_id))
                 .with_voice(voice)
+                .with_plan_mode(plan_mode)
                 .with_image(image),
         )
         .await

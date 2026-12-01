@@ -70,6 +70,9 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   const hydrateConfirms = useChatStore((state) => state.hydrateConfirms);
   const [text, setText] = useState("");
   const [sendError, setSendError] = useState(false);
+  // (D30) Plan mode: lượt kế tiếp chạy ở chế độ "lập kế hoạch trước" — chặn tool
+  // ghi đến khi người dùng duyệt kế hoạch qua thẻ xác nhận. Tắt khi đổi phiên.
+  const [planMode, setPlanMode] = useState(false);
   // Ảnh đính kèm (gửi ảnh từ chat): tối đa một ảnh mỗi tin — chọn/paste ảnh mới
   // là thay ảnh cũ. `imageBusy` giữa lúc đọc/resize: nút gửi khoá đến khi xong.
   const [image, setImage] = useState<PreparedImage | null>(null);
@@ -163,6 +166,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   useEffect(() => {
     void sessionId; // dependency kích hoạt có chủ đích — thân effect không đọc giá trị này
     setOptimistic(null);
+    setPlanMode(false);
   }, [sessionId]);
 
   // Đổi hội thoại: về đáy và dọn tween còn treo — phiên mới mở đúng chỗ bắt đầu,
@@ -288,7 +292,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
       if (value) setSendError(true);
       return;
     }
-    if (!sendStart(sessionId, value, false, image ?? undefined)) {
+    if (!sendStart(sessionId, value, false, image ?? undefined, planMode)) {
       setSendError(true);
       return;
     }
@@ -298,6 +302,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     setText("");
     setImage(null);
     setSendError(false);
+    setPlanMode(false);
     // Gửi tin nghĩa là muốn xem **câu trả lời mới nhất**: đưa khung về đáy ngay,
     // bất kể đang đọc lại chỗ nào (khác với tin nhắm mới — tin nhắm không được
     // giật người dùng ra khỏi chỗ đang đọc). Bước nhảy thật do effect chạy sau
@@ -503,6 +508,8 @@ function ChatSession({ sessionId }: { sessionId: number }) {
         onPickImage={pickImage}
         onRemoveImage={() => setImage(null)}
         contextUsage={contextUsage.data ?? null}
+        planMode={planMode}
+        onTogglePlanMode={() => setPlanMode((current) => !current)}
       />
     </div>
   );
@@ -522,6 +529,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
  * năng (ticker chỉ hiện lệnh, mô tả không kèm để giữ nhịp chạy).
  */
 const COMMANDS: { cmd: string; descKey: MessageKey }[] = [
+  { cmd: "/plan ", descKey: "chat.cmd.plan" },
   { cmd: "/new", descKey: "chat.cmd.new" },
   { cmd: "/memory", descKey: "chat.cmd.memory" },
   { cmd: "/skills", descKey: "chat.cmd.skills" },

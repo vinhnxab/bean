@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { ArrowUpIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, ListTodoIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import type { ContextUsageDto } from "@/api/bindings";
 import { ContextIndicator } from "@/components/chat/ContextIndicator";
@@ -53,6 +53,10 @@ export type ComposerProps = {
   onRemoveImage?: () => void;
   /** Mức dùng context cho chỉ báo dưới ô soạn; không truyền thì ẩn chỉ báo. */
   contextUsage?: ContextUsageDto | null;
+  /** (D30) Plan mode đang bật: lượt kế tiếp chỉ thực thi sau khi người dùng duyệt kế hoạch. */
+  planMode?: boolean;
+  /** Bật/tắt plan mode; không truyền thì ẩn nút. */
+  onTogglePlanMode?: () => void;
 };
 
 export function Composer({
@@ -72,6 +76,8 @@ export function Composer({
   onPickImage,
   onRemoveImage,
   contextUsage = null,
+  planMode = false,
+  onTogglePlanMode,
 }: ComposerProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -180,6 +186,24 @@ export function Composer({
             </div>
           ) : null}
           <div className="flex items-end gap-1.5">
+            {onTogglePlanMode ? (
+              <button
+                type="button"
+                onClick={onTogglePlanMode}
+                disabled={disabled}
+                aria-label={t("chat.plan.toggle")}
+                title={t("chat.plan.toggle")}
+                aria-pressed={planMode}
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:pointer-events-none disabled:opacity-40",
+                  planMode
+                    ? "bg-brand/15 text-brand"
+                    : "text-muted-foreground hover:bg-surface-hover hover:text-ink",
+                )}
+              >
+                <ListTodoIcon className="size-4" />
+              </button>
+            ) : null}
             {onPickImage ? (
               <>
                 {/* Input file ẩn: nút giấy kẹp chỉ gọi `click()` của nó. `sr-only`

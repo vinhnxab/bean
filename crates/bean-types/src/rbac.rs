@@ -67,6 +67,15 @@ pub struct RolePermissions {
     /// mọi tool `Confirm`/`Dangerous` bị chặn ở tầng thực thi. `false` với mọi role thường.
     #[serde(default)]
     pub safe_only: bool,
+    /// (D30) Plan mode: chặn tool ghi đến khi người dùng duyệt kế hoạch.
+    ///
+    /// Cùng bản chất ràng buộc bổ sung với [`Self::safe_only`]: Router áp khi
+    /// `Incoming.plan_mode` (toggle UI, `/plan`, `bean run --plan`). Khác voice ở chỗ
+    /// khóa **mở được giữa lượt** — agent loop chuyển trạng thái khi người dùng duyệt
+    /// kế hoạch qua tool `request_plan_approval`; agent con kế thừa cờ này để không
+    /// bị dùng làm đường vòng ghi file. `false` với mọi lượt thường.
+    #[serde(default)]
+    pub plan_mode: bool,
 }
 
 /// Tag RBAC của domain marketing (M24) — đọc web (dùng chung `web_fetch`/`web_search`).
@@ -88,6 +97,7 @@ impl RolePermissions {
             deny_all: true,
             allowed_tool_tags: BTreeSet::new(),
             safe_only: false,
+            plan_mode: false,
         }
     }
 
@@ -102,6 +112,7 @@ impl RolePermissions {
             deny_all: false,
             allowed_tool_tags: BTreeSet::new(),
             safe_only: false,
+            plan_mode: false,
         }
     }
 
@@ -118,6 +129,7 @@ impl RolePermissions {
             deny_all: false,
             allowed_tool_tags: BTreeSet::new(),
             safe_only: false,
+            plan_mode: false,
         }
     }
 
@@ -137,6 +149,7 @@ impl RolePermissions {
             deny_all: false,
             allowed_tool_tags,
             safe_only: false,
+            plan_mode: false,
         }
     }
 
@@ -148,6 +161,15 @@ impl RolePermissions {
     #[must_use]
     pub fn restrict_to_safe_only(mut self) -> Self {
         self.safe_only = true;
+        self
+    }
+
+    /// (D30) Bật plan mode cho lượt này: mọi tool `Risk != Safe` bị chặn ở tầng
+    /// thực thi cho đến khi người dùng duyệt kế hoạch qua `request_plan_approval`.
+    /// Router gọi khi `Incoming.plan_mode = true`.
+    #[must_use]
+    pub fn require_plan_approval(mut self) -> Self {
+        self.plan_mode = true;
         self
     }
 

@@ -180,6 +180,7 @@ impl<'a> Agent<'a> {
                     context_budget: config.context_budget_for(permissions),
                     role: &permissions.role,
                     voice: permissions.safe_only,
+                    plan_mode: permissions.plan_mode,
                 },
             )
             .await?;

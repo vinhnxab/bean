@@ -40,6 +40,8 @@ fn absolute_workspace(workspace: &Path) -> PathBuf {
 ///   domain; rỗng/không khớp thì không chèn gì.
 /// * `voice` — lượt này bắt nguồn từ giọng nói push-to-talk (M27). `true` ⇒ chèn
 ///   [`VOICE_GUIDANCE`] yêu cầu model trả lời bằng một câu ngắn để TTS đọc được.
+/// * `plan_mode` — lượt chạy trong plan mode (D30). `true` ⇒ chèn
+///   [`PLAN_MODE_GUIDANCE`] chặn model tự ghi trước khi kế hoạch được duyệt.
 pub fn system_prompt(
     config: &AgentConfig,
     skills_index: &str,
@@ -47,6 +49,7 @@ pub fn system_prompt(
     user_md: &str,
     role: &str,
     voice: bool,
+    plan_mode: bool,
 ) -> String {
     let mut prompt = format!(
         r#"You are {name}, a personal AI assistant running on the user's own machine.
@@ -122,8 +125,23 @@ Current time: {now} ({timezone})."#,
         prompt.push_str("\n\n");
         prompt.push_str(VOICE_GUIDANCE);
     }
+    if plan_mode {
+        prompt.push_str("\n\n");
+        prompt.push_str(PLAN_MODE_GUIDANCE);
+    }
     prompt
 }
+
+/// Hướng dẫn riêng cho lượt plan mode (D30) — nêu bằng tiếng Anh như phần còn lại
+/// của system prompt. Cơ chế chặn cứng nằm ở tầng thực thi (`run_tool_call`); đoạn
+/// này chỉ giúp model hiểu luật chơi để không dẫm vào chốt chặn.
+const PLAN_MODE_GUIDANCE: &str = r#"# Plan mode (READ-ONLY until approved)
+This turn runs in PLAN MODE. Write actions are blocked until the user approves your plan.
+- Research first with read-only tools (read_file, glob, grep, list_dir, web_search, ...) so the plan is grounded in facts, not guesses.
+- Keep the plan current with update_plan as you learn more.
+- When the plan is complete, call request_plan_approval (no arguments) to ask the user.
+- If the user approves, execute step by step and keep update_plan up to date. If they deny, revise the plan and ask again.
+- Do not try to bypass approval: every non-read-only tool call before approval is rejected."#;
 
 /// Hướng dẫn riêng cho lượt voice push-to-talk (M27 mục 9.5).
 ///
@@ -169,7 +187,7 @@ mod tests {
     use std::path::Path;
 
     fn prompt_for(role: &str) -> String {
-        system_prompt(&AgentConfig::default(), "", "", "", role, false)
+        system_prompt(&AgentConfig::default(), "", "", "", role, false, false)
     }
 
     /// M24 mục 5: vai trò marketing phải được nhắc **không bịa số liệu/testimonial** và
@@ -205,7 +223,7 @@ mod tests {
     /// Lượt voice (push-to-talk, M27) phải nhận hướng dẫn trả lời ngắn để TTS đọc được.
     #[test]
     fn voice_turn_gets_short_reply_guidance() {
-        let prompt = system_prompt(&AgentConfig::default(), "", "", "", "", true);
+        let prompt = system_prompt(&AgentConfig::default(), "", "", "", "", true, false);
         assert!(prompt.contains("# Voice reply"), "{prompt}");
         assert!(prompt.contains("ONE short spoken sentence"), "{prompt}");
     }
@@ -318,7 +336,7 @@ mod tests {
             workspace: Path::new("./workspace").to_path_buf(),
             ..AgentConfig::default()
         };
-        let prompt = system_prompt(&config, "", "", "", "", false);
+        let prompt = system_prompt(&config, "", "", "", "", false, false);
 
         assert!(prompt.contains("absolute path"), "{prompt}");
         // Đường dẫn tuyệt đối phải nằm trong prompt (chứ không chỉ mẹo "absolute path").

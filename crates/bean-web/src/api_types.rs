@@ -1012,6 +1012,10 @@ pub enum ClientMsg {
         #[serde(default)]
         #[ts(optional)]
         image: Option<ImageDto>,
+        /// (D30) Chạy lượt này ở plan mode: chặn tool ghi đến khi kế hoạch được
+        /// duyệt qua `request_plan_approval`.
+        #[serde(default)]
+        plan_mode: bool,
     },
     Cancel {
         session_id: i64,

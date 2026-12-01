@@ -118,18 +118,26 @@ impl<'a> Agent<'a> {
             return Ok(());
         }
 
+        // (D30) Plan mode — chốt chặn kế hoạch: interception lời xin duyệt + gate
+        // tool ghi khi kế hoạch chưa được duyệt (chi tiết `agent/plan_gate`).
+        if self
+            .intercept_plan_approval(turn, state, call, risk)
+            .await?
+        {
+            return Ok(());
+        }
+        if self.enforce_plan_gate(turn, state, call, risk).await? {
+            return Ok(());
+        }
+
         let args_preview = args_preview(&call.args);
         io.on_tool_start(&call.id, &call.name, risk, &call.name, &args_preview);
 
-        // (D25) Kế hoạch bước: phát sự kiện **trước khi** tool chạy để UI cập nhật
-        // tức thì. Parse lại args ở đây (tool sẽ validate lần nữa khi chạy) — args
-        // là JSON không tin cậy nên chỉ phát khi khớp schema và ràng buộc; sai thì
-        // tool trả lỗi rõ ràng cho model tự sửa, không phát kế hoạch sai ra UI.
-        if call.name == bean_tools::builtin::plan::PLAN_TOOL
-            && let Some(steps) = bean_tools::builtin::plan::parse_plan_steps(&call.args)
-        {
-            io.on_plan(&steps);
-        }
+        // (D25/D30) Kế hoạch bước: phát sự kiện **trước khi** tool chạy để UI cập
+        // nhật tức thì; đồng thời ghi lại kế hoạch gần nhất — `request_plan_approval`
+        // dựng prompt từ đây, không tin tham số model gửi kèm lời xin duyệt
+        // (chi tiết `agent/plan_gate::record_plan`).
+        super::plan_gate::record_plan(io.as_ref(), state, call).await;
 
         if cancel.is_cancelled() {
             append_run_message(

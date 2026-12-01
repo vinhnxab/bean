@@ -1,9 +1,9 @@
 //! Bean — binary duy nhất (agents.md mục 4).
 //!
-//! Các lệnh: `chat` (REPL trên terminal), `serve` (web + Telegram), `auth` (tiện ích
-//! xác thực), `mcp` (MCP server read-only cho agent khác), `secret` + `config`
-//! (M29: kho secret thống nhất và migrate key), `doctor` (M29: kiểm tra sức khoẻ
-//! cấu hình).
+//! Các lệnh: `chat` (REPL trên terminal), `run` (one-shot kiểu `claude -p` cho
+//! script/CI), `serve` (web + Telegram), `auth` (tiện ích xác thực), `mcp` (MCP
+//! server read-only cho agent khác), `secret` + `config` (M29: kho secret thống
+//! nhất và migrate key), `doctor` (M29: kiểm tra sức khoẻ cấu hình).
 #![forbid(unsafe_code)]
 
 mod auth;
@@ -14,6 +14,7 @@ mod config_cmd;
 mod doctor;
 mod eval_cmd;
 mod mcp;
+mod oneshot;
 mod secret;
 mod serve;
 mod setup;
@@ -32,6 +33,7 @@ async fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Command::Chat(args) => chat::run(&args, config_path.as_deref()).await,
+        Command::Run(args) => oneshot::run(&args, config_path.as_deref()).await,
         Command::Serve(args) => serve::run(&args, config_path.as_deref()).await,
         Command::Auth(args) => auth::run(&args, config_path.as_deref()).await,
         Command::Mcp(args) => mcp::run(args.command, config_path.as_deref()).await,

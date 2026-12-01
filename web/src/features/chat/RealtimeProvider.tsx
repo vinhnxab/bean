@@ -28,8 +28,17 @@ type RealtimeValue = {
    *
    * `image` đính kèm ảnh tin nhắn (gửi ảnh từ chat): lượt voice luôn không ảnh.
    * Bỏ qua khi undefined — wire JSON không chứa khoá `image`.
+   *
+   * `planMode = true` (D30) chạy lượt ở plan mode: chặn tool ghi đến khi người
+   * dùng duyệt kế hoạch qua `request_plan_approval`.
    */
-  sendStart: (sessionId: number, text: string, voice?: boolean, image?: ImageDto) => boolean;
+  sendStart: (
+    sessionId: number,
+    text: string,
+    voice?: boolean,
+    image?: ImageDto,
+    planMode?: boolean,
+  ) => boolean;
   sendCancel: (sessionId: number) => boolean;
   sendConfirm: (confirmId: string, decision: DecisionDto) => boolean;
 };
@@ -133,8 +142,18 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   }, [applyServerMessage, applySync, queryClient, speakReply]);
 
   const sendStart = useCallback(
-    (sessionId: number, text: string, voice = false, image?: ImageDto) => {
-      if (!socket?.send({ type: "start", session_id: sessionId, text, voice, image })) return false;
+    (sessionId: number, text: string, voice = false, image?: ImageDto, planMode = false) => {
+      if (
+        !socket?.send({
+          type: "start",
+          session_id: sessionId,
+          text,
+          voice,
+          image,
+          plan_mode: planMode,
+        })
+      )
+        return false;
       // Nhớ session này để đọc câu trả lời khi `final` tới (xem `onMessage`).
       if (voice) voiceTurns.current.add(sessionId);
       markSubmitting(sessionId);

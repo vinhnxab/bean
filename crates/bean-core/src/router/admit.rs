@@ -143,13 +143,61 @@ impl Router {
         let server_speech = self.get_server_speech(&incoming);
         let admission = self.admit(&incoming).await?;
         let run_id = admission.run_id;
-        let text = incoming.text.trim();
+        // (D30) Chuỗi sở hữu riêng để không borrow `incoming` khi move vào
+        // `submit_plan` (E0505).
+        let text = incoming.text.trim().to_string();
+        // (D30) `/plan <nội dung>` phải chặn TRƯỚC nhánh slash command: phần sau
+        // tiền tố là toàn bộ nhiệm vụ nhiều từ, không khớp parser command.
+        if text == "/plan" {
+            return self.submit_plan(incoming, "").await;
+        }
+        if let Some(prompt) = text.strip_prefix("/plan ") {
+            return self.submit_plan(incoming, prompt).await;
+        }
         if text.starts_with('/') {
-            self.handle_command(&incoming, admission.session, run_id.clone(), text)
+            self.handle_command(&incoming, admission.session, run_id.clone(), &text)
                 .await?;
             return Ok(run_id);
         }
 
+        self.enqueue(QueuedRun {
+            run_id: run_id.clone(),
+            session_id: admission.session,
+            role: self.current_role(&incoming),
+            incoming,
+            cancel: CancellationToken::new(),
+            background_allowed_tools: None,
+            server_speech,
+        })?;
+        Ok(run_id)
+    }
+
+    /// (D30) Nhận `/plan <nội dung>`: lượt chạy ở **plan mode** với phần còn lại
+    /// làm prompt. Khác các slash command khác ở chỗ phần sau tiền tố là toàn bộ
+    /// nhiệm vụ (nhiều từ) nên không đi qua `parse` command — chặn ở đây, trước
+    /// nhánh `starts_with('/')`, để không rơi vào `Unknown`.
+    ///
+    /// # Errors
+    /// [`RouterError`] khi thiếu nội dung sau tiền tố hoặc queue đầy.
+    pub async fn submit_plan(
+        &self,
+        mut incoming: Incoming,
+        prompt: &str,
+    ) -> Result<RunId, RouterError> {
+        let prompt = prompt.trim();
+        if prompt.is_empty() {
+            return Err(RouterError::InvalidArguments {
+                command: "/plan".into(),
+                message:
+                    "dùng `/plan <nội dung nhiệm vụ>` — ví dụ: /plan dọn dẹp thư mục workspace"
+                        .into(),
+            });
+        }
+        incoming.text = prompt.to_string();
+        incoming.plan_mode = true;
+        let server_speech = self.get_server_speech(&incoming);
+        let admission = self.admit(&incoming).await?;
+        let run_id = admission.run_id;
         self.enqueue(QueuedRun {
             run_id: run_id.clone(),
             session_id: admission.session,
