@@ -48,6 +48,7 @@ fn example_file_parses_and_validates() {
     assert_eq!(config.security.sandbox.mode, SandboxMode::Docker);
     assert_eq!(config.security.sandbox.memory, "512m");
     assert!(!config.security.sandbox.network);
+    assert_eq!(config.security.confirm_timeout_seconds, 300);
     assert!(config.learning.enabled);
     assert_eq!(config.learning.min_tool_calls, 5);
     assert_eq!(config.learning.proposal_interval_minutes, 60);
@@ -130,6 +131,14 @@ fn invalid_semantic_values_are_rejected() {
         ),
         ("[llm]\nallowed_models = [\"khac\"]\n", "allowed_models"),
         ("[security]\ndaily_token_budget = 0\n", "daily_token_budget"),
+        (
+            "[security]\nconfirm_timeout_seconds = 5\n",
+            "confirm_timeout_seconds",
+        ),
+        (
+            "[security]\nconfirm_timeout_seconds = 4000\n",
+            "confirm_timeout_seconds",
+        ),
         (
             "[security.sandbox]\ntimeout_seconds = 0\n",
             "timeout_seconds",

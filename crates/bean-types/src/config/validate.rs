@@ -260,6 +260,13 @@ impl Config {
         if self.security.daily_token_budget == 0 {
             return Err(invalid("security.daily_token_budget phải > 0"));
         }
+        if !(10..=3600).contains(&self.security.confirm_timeout_seconds) {
+            return Err(invalid(format!(
+                "security.confirm_timeout_seconds phải trong 10..=3600 giây (đang là {}) — \
+                 hết giờ confirm coi như DENY",
+                self.security.confirm_timeout_seconds
+            )));
+        }
         let sandbox = &self.security.sandbox;
         if sandbox.image.trim().is_empty() {
             return Err(invalid("security.sandbox.image rỗng"));

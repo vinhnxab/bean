@@ -192,6 +192,9 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         },
         bean_core::RouterOptions {
             secrets: Some(secret_store),
+            confirm_timeout: std::time::Duration::from_secs(
+                config.security.confirm_timeout_seconds,
+            ),
             ..bean_core::RouterOptions::default()
         },
     ));

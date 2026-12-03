@@ -98,6 +98,10 @@ pub struct SecurityConfig {
     pub daily_token_budget: u64,
     /// Trần thời gian cho mỗi tool call (giây, agents.md mục 6).
     pub tool_timeout_seconds: u64,
+    /// Thời gian chờ người dùng duyệt một confirm (giây) — hết giờ coi như DENY
+    /// (agents.md mục 10, mặc định 300). Tăng lên khi người dùng thường xuyên
+    /// rời máy giữa chừng (web push/notification D32 cần thời gian đến máy).
+    pub confirm_timeout_seconds: u64,
     /// Cấu hình sandbox cho `run_shell`.
     pub sandbox: SandboxConfig,
     /// Checkpoint workspace (D26).
@@ -109,6 +113,7 @@ impl Default for SecurityConfig {
         Self {
             daily_token_budget: 2_000_000,
             tool_timeout_seconds: 60,
+            confirm_timeout_seconds: 300,
             sandbox: SandboxConfig::default(),
             checkpoint: CheckpointConfig::default(),
         }
