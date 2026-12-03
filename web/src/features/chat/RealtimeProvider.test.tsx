@@ -2,12 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ServerMsg } from "@/api/bindings";
 import { api } from "@/api/client";
 import { queryKeys } from "@/features/auth/queries";
 import { RealtimeProvider, useRealtime } from "@/features/chat/RealtimeProvider";
+import { resetAudioContextForTests } from "@/lib/attention";
+import { NOTIFY_STORAGE_KEY } from "@/lib/notify";
+import { useChatStore } from "@/store/chat";
+import { installFakeAttention } from "@/test/attention";
 import { renderManagement } from "@/test/management";
+import { type FakeNotificationInstance, installFakeNotifications } from "@/test/notify";
 import { testServer } from "@/test/server";
 
 /**
@@ -256,6 +261,102 @@ describe("RealtimeProvider — banner restart realtime (M31)", () => {
       await waitFor(() => expect(status.calls()).toBeGreaterThan(before));
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("RealtimeProvider — nhắc confirm đang treo khi rời tab (D32)", () => {
+  let fake: ReturnType<typeof installFakeNotifications>;
+  let attention: ReturnType<typeof installFakeAttention>;
+
+  const confirmRequest: Extract<ServerMsg, { type: "confirm_request" }> = {
+    type: "confirm_request",
+    session_id: 7,
+    run_id: "run-1",
+    confirm_id: "c-1",
+    prompt: "Viết file ghi-chu.md (9 dòng)",
+    risk: "confirm",
+    allow_session_option: true,
+    timeout_seconds: 300,
+    role: null,
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    lastSocket = null;
+    fake = installFakeNotifications();
+    attention = installFakeAttention();
+    fake.setPermission("granted");
+    window.localStorage.setItem(NOTIFY_STORAGE_KEY, "1");
+  });
+  afterEach(() => {
+    fake.restore();
+    attention.restore();
+    resetAudioContextForTests();
+    window.localStorage.clear();
+    useChatStore.getState().reset();
+  });
+
+  it("confirm đến khi đang nhìn tab: không bắn; rời tab thì được nhắc", async () => {
+    // Luồng D32: gửi tin từ web, confirm đến nhanh khi tab còn hiển thị (hợp
+    // lệ không bắn), người dùng chuyển sang Zed — nếu không nhắc lại thì run
+    // treo đến timeout rồi tự DENY mà họ không hay biết.
+    const visibilitySpy = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const focusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      renderManagement(
+        <RealtimeProvider>
+          <Probe />
+        </RealtimeProvider>,
+      );
+      await waitFor(() => expect(lastSocket).not.toBeNull());
+      lastSocket?.onopen?.();
+
+      lastSocket?.receive(confirmRequest);
+      // Đang nhìn tab: thẻ confirm đã hiện trước mắt — không bắn.
+      expect(fake.instances).toHaveLength(0);
+      expect(attention.spoken).toHaveLength(0);
+      // Store phải đang giữ confirm pending để đường nhắc lại nhìn thấy nó.
+      expect(useChatStore.getState().confirmsById["c-1"]?.resolution).toBe("pending");
+
+      // Chuyển sang Zed: cửa sổ thu lại ⇒ visibilitychange + mất focus.
+      visibilitySpy.mockReturnValue("hidden");
+      focusSpy.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      await waitFor(() => expect(fake.instances).toHaveLength(1));
+      const instance = fake.instances[0] as FakeNotificationInstance;
+      // `useI18n` trong harness test mặc định tiếng Anh (DEFAULT_LANG).
+      expect(instance.title).toBe("Confirmation required");
+      expect(instance.tag).toBe("bean:confirm:c-1");
+    } finally {
+      visibilitySpy.mockRestore();
+      focusSpy.mockRestore();
+    }
+  });
+
+  it("đã nhắc khi sự kiện đến (tab ẩn) thì rời tab không bắn kép", async () => {
+    const visibilitySpy = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const focusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      renderManagement(
+        <RealtimeProvider>
+          <Probe />
+        </RealtimeProvider>,
+      );
+      await waitFor(() => expect(lastSocket).not.toBeNull());
+      lastSocket?.onopen?.();
+
+      // Tab ẩn: confirm bắn ngay tại thời điểm sự kiện đến.
+      lastSocket?.receive(confirmRequest);
+      await waitFor(() => expect(fake.instances).toHaveLength(1));
+
+      // Rời tab lần nữa (blur) — confirm đã bắn thành công, không lặp.
+      window.dispatchEvent(new Event("blur"));
+      expect(fake.instances).toHaveLength(1);
+    } finally {
+      visibilitySpy.mockRestore();
+      focusSpy.mockRestore();
     }
   });
 });

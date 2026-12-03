@@ -13,7 +13,11 @@ import type { DecisionDto, ImageDto, ServerMsg } from "@/api/bindings";
 import { api } from "@/api/client";
 import { ChatSocket, type SocketStatus } from "@/api/ws";
 import { queryKeys } from "@/features/auth/queries";
-import { maybeAlertServerMessage } from "@/features/chat/notifyEvents";
+import {
+  maybeAlertServerMessage,
+  notifyPendingConfirms,
+  type PendingConfirmNotice,
+} from "@/features/chat/notifyEvents";
 import { useI18n } from "@/i18n";
 import { playBase64Audio } from "@/lib/audio";
 import { useChatStore } from "@/store/chat";
@@ -69,6 +73,32 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   // Khoá các sự kiện đã bắn thông báo — tái dùng `eventKey` của store, giữ ở ref
   // để callback socket đọc/ghi mà không tạo lại (mảng bị biến đổi tại chỗ).
   const notifiedKeys = useRef<string[]>([]);
+  // Confirm đã bắn thông báo thành công ít nhất một kênh — `alertPendingConfirms`
+  // dùng tập này để không nhắc lại confirm mà người dùng đã được thông báo.
+  const alertedConfirms = useRef<Set<string>>(new Set());
+
+  /**
+   * Nhắc các confirm đang treo khi người dùng vừa rời tab.
+   *
+   * Xử lý đúng lỗ hổng của luồng "gửi tin từ web rồi chuyển sang Zed": confirm
+   * đến khi tab còn hiển thị thì không bắn (đang nhìn thẻ) — nhưng nếu rời đi
+   * mà chưa duyệt thì phải được nhắc ngay lúc chuyển sang ẩn, nếu không run
+   * treo đến hết `timeout_seconds` rồi tự DENY mà người dùng không hay biết.
+   * Chỉ quét confirm chưa ai quyết (`resolution === "pending"`) — confirm đang
+   * gửi quyết định (`submitting`) không cần nhắc.
+   */
+  const alertPendingConfirms = useCallback(() => {
+    if (document.visibilityState === "visible" && document.hasFocus()) return;
+    const pending: PendingConfirmNotice[] = Object.values(useChatStore.getState().confirmsById)
+      .filter((confirm) => confirm.resolution === "pending")
+      .map((confirm) => ({
+        confirmId: confirm.confirm_id,
+        prompt: confirm.prompt,
+        sessionId: confirm.session_id,
+      }));
+    if (pending.length === 0) return;
+    notifyPendingConfirms(pending, tRef.current, langRef.current, alertedConfirms.current);
+  }, []);
 
   // Session đã phát một lượt `voice = true` và đang chờ `final` để đọc thành tiếng.
   // Là `ref` vì không tham gia render — chỉ là bộ nhớ giữa `sendStart` và sự kiện
@@ -96,6 +126,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       onStatus: setStatus,
       onSync: (message, reason) => {
         applySync(message, reason !== "initial");
+        // Confirm pending phục hồi sau khi nối lại: tab đang ẩn thì người dùng
+        // không nhìn thấy thẻ nào cả — nhắc ngay (D32).
+        alertPendingConfirms();
         if (reason === "reconnect" || reason === "resync") {
           void queryClient.invalidateQueries({ queryKey: ["messages"] });
           // M31: WS nối lại thành công nghĩa là tiến trình mới đã nghe port —
@@ -126,10 +159,17 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             voiceTurns.current.delete(message.session_id);
             void speakReply(message.text);
           }
-          // Cảnh báo khi tab đang ẩn: thông báo hệ thống + âm thanh gọi tên.
-          // Tự dedupe theo `eventKey` — bắn trùng không xảy ra khi socket phát
-          // lại sự kiện.
-          maybeAlertServerMessage(message, tRef.current, langRef.current, notifiedKeys.current);
+        }
+        // Cảnh báo khi tab đang ẩn: thông báo hệ thống + âm thanh gọi tên. Phải
+        // chạy cho MỌI sự kiện, không chỉ những sự kiện sinh `RefreshEffect` —
+        // `confirm_request` và `error` không sinh effect nhưng lại là hai sự
+        // kiện quan trọng nhất cần thông báo. Tự dedupe theo `eventKey` — bắn
+        // trùng không xảy ra khi socket phát lại sự kiện.
+        const alerted = maybeAlertServerMessage(message, tRef.current, langRef.current, notifiedKeys.current);
+        // Confirm bắn thành công thì ghi nhớ: đường "rời tab" sẽ không nhắc lại
+        // confirm này (chặn thông báo kép giữa hai kênh cùng một sự kiện).
+        if (alerted && message.type === "confirm_request") {
+          alertedConfirms.current.add(message.confirm_id);
         }
       },
     });
@@ -139,7 +179,19 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       instance.stop();
       setSocket(null);
     };
-  }, [applyServerMessage, applySync, queryClient, speakReply]);
+  }, [alertPendingConfirms, applyServerMessage, applySync, queryClient, speakReply]);
+
+  useEffect(() => {
+    // Rời tab theo hai kiểu: đổi tab/thu nhỏ cửa sổ (`visibilitychange`) hoặc
+    // chuyển sang ứng dụng khác kiểu alt-tab/Zed (`blur` — cửa sổ còn hiển thị
+    // nhưng mất focus). Điều kiện bắn cuối cùng vẫn do `canNotifyNow` quyết.
+    document.addEventListener("visibilitychange", alertPendingConfirms);
+    window.addEventListener("blur", alertPendingConfirms);
+    return () => {
+      document.removeEventListener("visibilitychange", alertPendingConfirms);
+      window.removeEventListener("blur", alertPendingConfirms);
+    };
+  }, [alertPendingConfirms]);
 
   const sendStart = useCallback(
     (sessionId: number, text: string, voice = false, image?: ImageDto, planMode = false) => {

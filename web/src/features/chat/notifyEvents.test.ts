@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { ServerMsg } from "@/api/bindings";
-import { maybeAlertServerMessage, notifyContentFor } from "@/features/chat/notifyEvents";
+import {
+  maybeAlertServerMessage,
+  notifyContentFor,
+  notifyPendingConfirms,
+  type PendingConfirmNotice,
+} from "@/features/chat/notifyEvents";
 import type { Translate } from "@/i18n";
 import { vi as vietnamese } from "@/i18n/vi";
 import { enableSound, resetAudioContextForTests } from "@/lib/attention";
@@ -313,6 +318,99 @@ describe("features/chat/notifyEvents — bắn và chống trùng", () => {
       expect(maybeAlertServerMessage(finalMsg("run-1"), t, "vi", seen)).toBe(true);
       expect(fake.instances).toHaveLength(1);
       expect(attention.spoken).toHaveLength(1);
+    });
+  });
+});
+
+describe("features/chat/notifyEvents — nhắc confirm đang treo khi rời tab", () => {
+  let fake: ReturnType<typeof installFakeNotifications>;
+  let attention: ReturnType<typeof installFakeAttention>;
+
+  function withHiddenTab(run: () => void): void {
+    const restoreContext = stubPageContext({ visibility: "hidden", focused: false });
+    try {
+      run();
+    } finally {
+      restoreContext();
+    }
+  }
+
+  const pendingNotice = (confirmId: string): PendingConfirmNotice => ({
+    confirmId,
+    prompt: `Viết file ghi-chu.md (${confirmId})`,
+    sessionId: 3,
+  });
+
+  beforeEach(() => {
+    fake = installFakeNotifications();
+    attention = installFakeAttention();
+    fake.setPermission("granted");
+    window.localStorage.setItem(NOTIFY_STORAGE_KEY, "1");
+  });
+  afterEach(() => {
+    fake.restore();
+    attention.restore();
+    resetAudioContextForTests();
+    window.localStorage.clear();
+  });
+
+  it("rời tab khi còn confirm chưa bắn: bắn đúng nội dung và ghi nhớ id", () => {
+    withHiddenTab(() => {
+      const alerted = new Set<string>();
+
+      expect(notifyPendingConfirms([pendingNotice("c-1")], t, "vi", alerted)).toBe(true);
+
+      const instance = fake.instances[0] as FakeNotificationInstance;
+      expect(instance.title).toBe("Cần xác nhận hành động");
+      expect(instance.body).toBe("Viết file ghi-chu.md (c-1)");
+      expect(instance.tag).toBe("bean:confirm:c-1");
+      expect(alerted.has("c-1")).toBe(true);
+    });
+  });
+
+  it("confirm đã được bắn khi sự kiện đến (tab ẩn) thì không nhắc lại", () => {
+    withHiddenTab(() => {
+      const alerted = new Set<string>(["c-1"]);
+
+      expect(notifyPendingConfirms([pendingNotice("c-1")], t, "vi", alerted)).toBe(false);
+      expect(fake.instances).toHaveLength(0);
+      expect(attention.spoken).toHaveLength(0);
+    });
+  });
+
+  it("trộn: chỉ confirm chưa bắn được nhắc, đã bắn thì im", () => {
+    withHiddenTab(() => {
+      enableSound();
+      const alerted = new Set<string>(["c-old"]);
+
+      expect(notifyPendingConfirms([pendingNotice("c-old"), pendingNotice("c-new")], t, "vi", alerted)).toBe(
+        true,
+      );
+      expect(fake.instances).toHaveLength(1);
+      expect((fake.instances[0] as FakeNotificationInstance).tag).toBe("bean:confirm:c-new");
+      expect(attention.spoken).toHaveLength(1);
+    });
+  });
+
+  it("quyền bị chặn: không bắn và KHÔNG ghi id — lần rời tab sau vẫn thử lại", () => {
+    fake.setPermission("denied");
+    const alerted = new Set<string>();
+
+    // jsdom mặc định không focus — canNotifyNow vẫn true nhưng permission denied.
+    expect(notifyPendingConfirms([pendingNotice("c-1")], t, "vi", alerted)).toBe(false);
+    expect(fake.instances).toHaveLength(0);
+    expect(alerted.size).toBe(0);
+  });
+
+  it("tập ghi nhớ có trần 200: id cổ nhất bị đẩy ra để phiên lâu không phình", () => {
+    withHiddenTab(() => {
+      const alerted = new Set<string>();
+      for (let index = 0; index < 205; index += 1) {
+        notifyPendingConfirms([pendingNotice(`c-${index}`)], t, "vi", alerted);
+      }
+      expect(alerted.size).toBe(200);
+      expect(alerted.has("c-0")).toBe(false);
+      expect(alerted.has("c-204")).toBe(true);
     });
   });
 });

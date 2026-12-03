@@ -102,6 +102,60 @@ function attentionKindFor(message: Exclude<ServerMsg, { type: "sync" | "pong" }>
   }
 }
 
+/** Thông tin tối thiểu để nhắc một confirm đang treo — trích từ store, không phụ thuộc kiểu của store. */
+export type PendingConfirmNotice = {
+  confirmId: string;
+  prompt: string;
+  sessionId: number;
+};
+
+/** Trần số confirm đã bắn được nhớ — cùng lý do với `seenKeys` 200 khoá. */
+const ALERTED_CONFIRMS_LIMIT = 200;
+
+/**
+ * Nhắc lại các confirm **đang treo** khi người dùng vừa rời tab.
+ *
+ * # Vì sao cần đường này bên cạnh `maybeAlertServerMessage`
+ *
+ * Thông báo chỉ bắn **tại thời điểm sự kiện đến**. Confirm đến khi tab còn hiển
+ * thị thì hợp lệ không bắn (người dùng đang nhìn thẻ) — nhưng khoá đã ghi, nên
+ * nếu họ rời đi mà chưa duyệt thì không bao giờ được nhắc nữa: run treo đến hết
+ * `timeout_seconds` rồi tự DENY. Hàm này quét danh sách confirm pending của
+ * store và bắn cho những confirm **chưa từng bắn thành công**; được gọi khi tab
+ * chuyển sang ẩn/mất focus và sau `sync` khi WS nối lại.
+ *
+ * `alertedConfirms` là tập confirm_id đã bắn thành công ít nhất một kênh — do
+ * caller giữ (ref trong RealtimeProvider). Id chỉ ghi vào tập khi có kênh nào
+ * phát thật: quyền bị chặn thì lần rời tab sau vẫn thử lại.
+ */
+export function notifyPendingConfirms(
+  pending: PendingConfirmNotice[],
+  t: Translate,
+  lang: Lang,
+  alertedConfirms: Set<string>,
+): boolean {
+  let alerted = false;
+  for (const confirm of pending) {
+    if (alertedConfirms.has(confirm.confirmId)) continue;
+    const notified = showDesktopNotification({
+      title: t("notify.confirmTitle"),
+      body: preview(confirm.prompt),
+      tag: `bean:confirm:${confirm.confirmId}`,
+      sessionId: confirm.sessionId,
+    });
+    const sounded = playAttention("confirm", getAttentionName(), t, lang);
+    if (notified || sounded) {
+      alerted = true;
+      alertedConfirms.add(confirm.confirmId);
+      if (alertedConfirms.size > ALERTED_CONFIRMS_LIMIT) {
+        const oldest = alertedConfirms.values().next().value;
+        if (oldest !== undefined) alertedConfirms.delete(oldest);
+      }
+    }
+  }
+  return alerted;
+}
+
 /**
  * Cân nhắc cảnh báo cho một sự kiện qua cả hai kênh; trả `true` nếu **có kênh
  * nào đã phát thật**.
