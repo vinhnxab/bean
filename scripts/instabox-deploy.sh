@@ -4,7 +4,7 @@
 # Kết quả: dòng RESULT=OK / RESULT=FAIL ... ở cuối log + file marker /tmp/bean-instabox-deploy.done khi thành công.
 LOG=/tmp/bean-instabox-deploy.log
 KEY=ibk_2lkq4baz3gyjbyi6ldwm6n5xbe4bxdxj4f3nis7snclpuzdc4vza
-SHA=9bd1c4ab6edd82a438258a667baae56bd9bd58b7ba138d665b58e9050563c32d
+SHA=ecfac258ff4fca1d486f7f2cc62342b901134515e9bfe440e05ca08eedcf6cd0
 WAKE_EPOCH=$(date -u -d 2026-11-30T12:00:00Z +%s)
 
 exec >>"$LOG" 2>&1
