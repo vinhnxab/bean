@@ -22,10 +22,8 @@ use bean_security::policy::{PolicyDecision, SessionPolicy, decide, deny_list_rea
 use bean_security::untrusted::contains_untrusted_block;
 use bean_tools::{AlertSink, SubagentRunner, ToolCtx, WorkspaceCheckpoint};
 use bean_types::{
-    Config, ImageBlock, LlmDelta, LlmResponse, Message, Risk, RolePermissions, StopReason,
-    ToolCall, ToolSpec, Usage,
+    Config, ImageBlock, Message, Risk, RolePermissions, StopReason, ToolCall, ToolSpec,
 };
-use futures_util::StreamExt;
 
 use crate::run_io::{ConfirmAsk, Decision, RunIo};
 
@@ -47,6 +45,7 @@ mod parallel;
 mod plan_gate;
 mod project_allow;
 mod run;
+mod stream;
 pub(crate) mod subagent;
 mod tool_call;
 

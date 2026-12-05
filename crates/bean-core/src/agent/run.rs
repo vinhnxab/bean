@@ -1,101 +1,9 @@
 //! Vòng lặp chính: [`Agent::run`] gom text/tool-call từng bước, chống lặp,
 //! giới hạn ngân sách và kết thúc lượt bằng thông báo (`finish_with_notice`).
-//! Kèm [`StreamResponseBuilder`] lắp ráp deltas khi provider streaming.
 //! Phân loại/nhóm tool song song nằm ở `parallel`.
 
 use super::parallel::{ToolSegment, partition_tool_calls};
 use super::*;
-
-#[derive(Debug, Default)]
-struct StreamResponseBuilder {
-    text: String,
-    text_delta_index: u32,
-    emitted_text: bool,
-    emitted_reasoning: bool,
-    reasoning_delta_index: u32,
-    tool_calls: std::collections::BTreeMap<usize, (Option<String>, Option<String>, String)>,
-    stop: Option<StopReason>,
-    usage: Usage,
-}
-
-impl StreamResponseBuilder {
-    fn push(&mut self, delta: LlmDelta, io: &dyn RunIo) {
-        match delta {
-            LlmDelta::Text { text } => {
-                io.on_text_delta(&text, self.text_delta_index, !self.emitted_text);
-                self.emitted_text = true;
-                self.text_delta_index = self.text_delta_index.saturating_add(1);
-                self.text.push_str(&text);
-            }
-            LlmDelta::Reasoning { text } => {
-                // Chỉ hiển thị live — không ghép vào `text` để câu trả lời cuối
-                // không lẫn suy luận của model.
-                io.on_reasoning_delta(&text, self.reasoning_delta_index, !self.emitted_reasoning);
-                self.emitted_reasoning = true;
-                self.reasoning_delta_index = self.reasoning_delta_index.saturating_add(1);
-            }
-            LlmDelta::ToolCall(call) => {
-                let entry = self.tool_calls.entry(call.index).or_default();
-                if call.id.is_some() {
-                    entry.0 = call.id;
-                }
-                if call.name.is_some() {
-                    entry.1 = call.name;
-                }
-                if let Some(arguments) = call.arguments_delta {
-                    entry.2.push_str(&arguments);
-                }
-            }
-            LlmDelta::Stop { reason } => self.stop = Some(reason),
-            LlmDelta::Usage { usage } => self.usage = usage,
-        }
-    }
-
-    fn finish(self) -> Result<LlmResponse, AgentError> {
-        // Một số endpoint OpenAI-compatible (OpenRouter, vLLM cũ…) kết thúc stream bằng
-        // `[DONE]` mà không bao giờ gửi `finish_reason`. Đã nhận được text/tool call thì
-        // nội dung đó đáng tin hơn việc huỷ cả lượt — chỉ coi là lỗi khi stream trống rỗng.
-        let stop = match self.stop {
-            Some(stop) => stop,
-            None if !self.text.is_empty() || !self.tool_calls.is_empty() => {
-                tracing::warn!(
-                    "provider streaming kết thúc không có finish_reason — coi như kết thúc bình thường"
-                );
-                StopReason::Other
-            }
-            None => {
-                return Err(AgentError::Llm(
-                    "provider streaming kết thúc mà không có stop reason".to_string(),
-                ));
-            }
-        };
-        let mut tool_calls = Vec::with_capacity(self.tool_calls.len());
-        for (index, (id, name, arguments)) in self.tool_calls {
-            let id = id.ok_or_else(|| {
-                AgentError::Llm(format!("tool call stream index {index} thiếu id"))
-            })?;
-            let name = name.ok_or_else(|| {
-                AgentError::Llm(format!("tool call stream index {index} thiếu name"))
-            })?;
-            let args = if arguments.trim().is_empty() {
-                serde_json::json!({})
-            } else {
-                serde_json::from_str(&arguments).map_err(|error| {
-                    AgentError::Llm(format!(
-                        "arguments của tool call stream index {index} không phải JSON hợp lệ: {error}"
-                    ))
-                })?
-            };
-            tool_calls.push(ToolCall::new(id, name, args));
-        }
-        Ok(LlmResponse {
-            text: (!self.text.is_empty()).then_some(self.text),
-            tool_calls,
-            stop,
-            usage: self.usage,
-        })
-    }
-}
 
 impl<'a> Agent<'a> {
     /// Chạy vòng lặp agent cho đúng một lượt người dùng (agents.md mục 6).
@@ -249,60 +157,9 @@ impl<'a> Agent<'a> {
                 tools: &tool_specs,
                 max_tokens: config.llm.max_tokens,
             };
-            let step_started = std::time::Instant::now();
-            let mut first_delta_at: Option<std::time::Duration> = None;
-            let mut stream = tokio::select! {
-                biased;
-                _ = cancel.cancelled() => return Err(AgentError::Cancelled),
-                stream = llm.chat_stream_with_model(req, &config.llm.model) => stream?,
-            };
-            // Reset ngay khi bắt đầu từng lượt LLM, kể cả response chỉ gọi tool và không có text.
-            io.on_text_delta("", 0, true);
-            io.on_reasoning_delta("", 0, true);
-            let mut streamed = StreamResponseBuilder {
-                text_delta_index: 1,
-                emitted_text: true,
-                ..StreamResponseBuilder::default()
-            };
-            loop {
-                let item = tokio::select! {
-                    biased;
-                    _ = cancel.cancelled() => return Err(AgentError::Cancelled),
-                    item = stream.next() => item,
-                };
-                let Some(item) = item else { break };
-                if first_delta_at.is_none() {
-                    first_delta_at = Some(step_started.elapsed());
-                }
-                let delta = match item {
-                    Ok(delta) => delta,
-                    Err(error) => {
-                        // Lỗi giữa dòng (timeout 300s, rớt kết nối…) từng propagate im
-                        // lặng — log kèm ttft/elapsed để phân biệt "provider chậm sinh
-                        // token" với "mạng đứt" khi điều tra (mục 22.21).
-                        tracing::warn!(
-                            step,
-                            elapsed_ms = step_started.elapsed().as_millis() as u64,
-                            ttft_ms = first_delta_at.map_or(0, |d| d.as_millis() as u64),
-                            error = %error,
-                            "lỗi giữa dòng khi nhận stream provider"
-                        );
-                        return Err(error.into());
-                    }
-                };
-                streamed.push(delta, io.as_ref());
-            }
-            let resp = streamed.finish()?;
-            // Quan sát độ trễ LLM từng bước: TTFT (time-to-first-delta) tách bạch
-            // thời gian chờ provider (queue + prefill + thinking) khỏi thời gian sinh.
-            tracing::info!(
-                step,
-                input_tokens = resp.usage.input_tokens,
-                output_tokens = resp.usage.output_tokens,
-                ttft_ms = first_delta_at.map_or(0, |d| d.as_millis() as u64),
-                total_ms = step_started.elapsed().as_millis() as u64,
-                "llm bước xong"
-            );
+            let resp = self
+                .fetch_stream_response(step, req, &config.llm.model, io.as_ref(), cancel)
+                .await?;
 
             // Ghi vào cả sổ tổng lẫn sổ riêng role (M21.7).
             record_usage(store, &usage_day, resp.usage).await?;
@@ -472,6 +329,8 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+    use crate::agent::stream::StreamResponseBuilder;
+    use bean_types::LlmDelta;
 
     struct NoopIo(tokio_util::sync::CancellationToken);
 
