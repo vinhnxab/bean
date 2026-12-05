@@ -11,7 +11,7 @@ File này dành cho việc **nhớ lại quyết định đã chốt** và **ghi
 * Lý do kỹ thuật chi tiết của từng quyết định: `docs/decisions.md` (M5 = mục 8, `D8.1`–`D8.10`).
 * Yêu cầu gốc (đừng sửa file này để đổi phạm vi): `AGENTS.md`, bản prompt theo milestone: `PROMPTS.md`.
 
-Cập nhật lần cuối: 2026-11-15 (K7 đã đóng — bộ test hành vi chung hai store, vá drift `list_sessions` Unicode qua hàm SQL `bean_lower`; K13, K14 đã đóng — cũ so với code; K21 xác nhận đã đóng 2026-10-01). Lần trước: 2026-11-13 (K17 follow-up — reflection retry parse lỗi đúng một lần + log lý do dừng; K16 đã đóng 2026-11-13). Lần trước nữa: 2026-11-11 (D27 — diff trong thẻ xác nhận `write_file`/`edit_file`, giảm chi phí mỗi lần duyệt; K5, K2 đã đóng). Trước nữa: 2026-11-10 (failover provider + model phụ + prompt caching; K17 bổ sung phương án giảm flaky).
+Cập nhật lần cuối: 2026-12-05 (rà soát lộ trình chất lượng — không mở K mới; K12/K17 + failover chạy lại 3/3 pass với model thật, nợ K3/K4/K25/K30/K31 xác minh đã đóng trong code, chi tiết `docs/status-report.md` đợt 2026-12-05). Lần trước: 2026-11-15 (K7 đã đóng — bộ test hành vi chung hai store, vá drift `list_sessions` Unicode qua hàm SQL `bean_lower`; K13, K14 đã đóng — cũ so với code; K21 xác nhận đã đóng 2026-10-01). Lần trước nữa: 2026-11-13 (K17 follow-up — reflection retry parse lỗi đúng một lần + log lý do dừng; K16 đã đóng 2026-11-13). Trước nữa: 2026-11-11 (D27 — diff trong thẻ xác nhận `write_file`/`edit_file`, giảm chi phí mỗi lần duyệt; K5, K2 đã đóng).
 
 ---
 
