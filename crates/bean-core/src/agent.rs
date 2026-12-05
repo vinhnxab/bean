@@ -14,7 +14,8 @@ use std::time::Duration;
 use crate::store::{Store, StoreError};
 use bean_llm::{LlmError, LlmProvider};
 use bean_memory::{
-    ensure_daily_budget, ensure_role_daily_budget, record_usage, record_usage_for_role,
+    ensure_daily_budget, ensure_daily_budget_for_model, ensure_role_daily_budget, record_usage,
+    record_usage_for_model, record_usage_for_role,
 };
 use bean_security::audit::{AuditLog, entry_now};
 use bean_security::checkpoint::{CheckpointStore, RunCheckpoint};

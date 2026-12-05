@@ -318,6 +318,18 @@ pub trait UsageStore: Send + Sync {
 
     /// Đọc usage của một role trong ngày UTC; chưa có ⇒ `Usage` rỗng.
     async fn usage_by_role(&self, day: &str, role: &str) -> Result<Usage, StoreError>;
+
+    /// Cộng usage của một lượt gọi LLM vào ngày UTC **riêng cho một model** (dùng cho
+    /// ngân sách per-model, phân biệt hạn mức của từng model/provider).
+    async fn add_usage_by_model(
+        &self,
+        day: &str,
+        model: &str,
+        usage: Usage,
+    ) -> Result<(), StoreError>;
+
+    /// Đọc usage của một model trong ngày UTC; chưa có ⇒ `Usage` rỗng.
+    async fn usage_by_model(&self, day: &str, model: &str) -> Result<Usage, StoreError>;
 }
 
 // ============================================================================ //

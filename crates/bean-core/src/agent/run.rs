@@ -147,6 +147,30 @@ impl<'a> Agent<'a> {
                     Err(error) => return Err(error.into()),
                 }
             }
+            // (Lộ trình mục 5b) Ngân sách riêng theo model: phân biệt hạn mức của từng
+            // model/provider để một model không ăn hết ngân sách của mọi model khác.
+            // None tắt (backward compatible).
+            if let Some(model_budget) = config.llm.model_daily_token_budget
+                && let Err(StoreError::BudgetExceeded { used, limit }) =
+                    ensure_daily_budget_for_model(
+                        store,
+                        &usage_day,
+                        &config.llm.model,
+                        model_budget,
+                    )
+                    .await
+            {
+                return finish_with_notice(
+                    store,
+                    session,
+                    state.take_transcript().await,
+                    budget_notice(used, limit),
+                    EndReason::BudgetExceeded,
+                    state.tool_call_count,
+                    state.loaded_skills_snapshot().await,
+                )
+                .await;
+            }
             // (M21.5) **Lọc danh sách tool TRƯỚC khi dựng request tới LLM** — không lọc sau khi
             // model đã "chọn" tool. Model không thấy tool ngoài quyền của role nên không thể gọi
             // nhầm, và cũng không bị dắt vào hướng dẫn bằng schema của tool bị cấm.
@@ -161,8 +185,9 @@ impl<'a> Agent<'a> {
                 .fetch_stream_response(step, req, &config.llm.model, io.as_ref(), cancel)
                 .await?;
 
-            // Ghi vào cả sổ tổng lẫn sổ riêng role (M21.7).
+            // Ghi vào cả số tổng, số riêng role và số riêng model (M21.7 + lộ trình 5b).
             record_usage(store, &usage_day, resp.usage).await?;
+            record_usage_for_model(store, &usage_day, &config.llm.model, resp.usage).await?;
             let role_usage =
                 record_usage_for_role(store, &usage_day, permissions.usage_scope(), resp.usage)
                     .await?;

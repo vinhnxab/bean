@@ -117,6 +117,15 @@ CREATE TABLE IF NOT EXISTS usage_by_role (
   output_tokens INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, role)
 );
+-- Giai đoạn đo lường: ngân sách token/ngay theo model (phan biet han muc cua tung
+-- model/provider). Khoa chinh la (day, model).
+CREATE TABLE IF NOT EXISTS usage_by_model (
+  day TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, model)
+);
 CREATE INDEX IF NOT EXISTS web_sessions_expiry ON web_sessions(expires_at);
 -- M25: token client MCP. Chỉ lưu HASH token (không lưu token thô), `expires_at` rỗng
 -- ⇒ không hết hạn. `name` là khoá chính xác để cấp lại/thu hồi theo tên client.

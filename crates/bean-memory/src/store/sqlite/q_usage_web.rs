@@ -52,6 +52,46 @@ pub(super) fn add_usage_by_role(
     Ok(())
 }
 
+/// Cộng dồn usage của **một model** trong ngày (giai đoạn đo lường per-model).
+pub(super) fn add_usage_by_model(
+    conn: &Connection,
+    day: &str,
+    model: &str,
+    usage: Usage,
+) -> Result<(), StoreError> {
+    conn.execute(
+        "INSERT INTO usage_by_model(day, model, input_tokens, output_tokens) \
+         VALUES (?1, ?2, ?3, ?4) \
+         ON CONFLICT(day, model) DO UPDATE SET \
+           input_tokens = input_tokens + excluded.input_tokens, \
+           output_tokens = output_tokens + excluded.output_tokens",
+        params![day, model, usage.input_tokens, usage.output_tokens],
+    )
+    .map_err(internal)?;
+    Ok(())
+}
+
+/// Đọc usage của một model; chưa có bản ghi ⇒ [`Usage::default`].
+pub(super) fn read_usage_by_model(
+    conn: &Connection,
+    day: &str,
+    model: &str,
+) -> Result<Usage, StoreError> {
+    conn.query_row(
+        "SELECT input_tokens, output_tokens FROM usage_by_model WHERE day = ?1 AND model = ?2",
+        params![day, model],
+        |row| {
+            Ok(Usage {
+                input_tokens: row.get(0)?,
+                output_tokens: row.get(1)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(internal)?
+    .map_or(Ok(Usage::default()), Ok)
+}
+
 /// Đọc usage của một role; chưa có bản ghi ⇒ [`Usage::default`].
 pub(super) fn read_usage_by_role(
     conn: &Connection,

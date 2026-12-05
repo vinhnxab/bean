@@ -71,8 +71,15 @@ pub struct MemoryStore {
     memories: RwLock<Vec<MemoryEntry>>,
     tasks: RwLock<Vec<ScheduledTask>>,
     outbox: RwLock<Vec<MemoryOutboxEntry>>,
-    usage: RwLock<BTreeMap<String, Usage>>,
-    usage_by_role: RwLock<BTreeMap<(String, String), Usage>>,
+    /// Ngân sách token/ngày chung (không theo model). `pub(super)` vì impl
+    /// `UsageStore` tách sang `memory_usage.rs` (giữ `memory.rs` dưới trần 1000 dòng).
+    pub(super) usage: RwLock<BTreeMap<String, Usage>>,
+    /// Ngân sách token/ngày theo role. `pub(super)` vì impl `UsageStore` tách sang
+    /// `memory_usage.rs`.
+    pub(super) usage_by_role: RwLock<BTreeMap<(String, String), Usage>>,
+    /// Ngân sách token/ngày theo model (per-model budget). `pub(super)` vì impl
+    /// `UsageStore` tách sang `memory_usage.rs`.
+    pub(super) usage_by_model: RwLock<BTreeMap<(String, String), Usage>>,
     web_sessions: RwLock<Vec<(Vec<u8>, WebSessionInfo)>>,
     mcp_clients: RwLock<Vec<(String, McpClientInfo)>>,
     /// Override bật/tắt tool (runtime toggle từ UI): tên → `enabled`. Vắng mặt =
@@ -117,6 +124,7 @@ impl Default for MemoryStore {
             outbox: RwLock::new(Vec::new()),
             usage: RwLock::new(BTreeMap::new()),
             usage_by_role: RwLock::new(BTreeMap::new()),
+            usage_by_model: RwLock::new(BTreeMap::new()),
             web_sessions: RwLock::new(Vec::new()),
             mcp_clients: RwLock::new(Vec::new()),
             tool_overrides: RwLock::new(BTreeMap::new()),
@@ -736,52 +744,6 @@ impl TaskStore for MemoryStore {
         };
         task.last_status = status.to_string();
         Ok(true)
-    }
-}
-
-#[async_trait::async_trait]
-impl UsageStore for MemoryStore {
-    async fn add_usage(&self, day: &str, usage: Usage) -> Result<(), StoreError> {
-        let mut values = self.usage.write().await;
-        let current = values.entry(day.to_string()).or_default();
-        current.input_tokens = current.input_tokens.saturating_add(usage.input_tokens);
-        current.output_tokens = current.output_tokens.saturating_add(usage.output_tokens);
-        Ok(())
-    }
-
-    async fn usage(&self, day: &str) -> Result<Usage, StoreError> {
-        Ok(self
-            .usage
-            .read()
-            .await
-            .get(day)
-            .copied()
-            .unwrap_or_default())
-    }
-
-    async fn add_usage_by_role(
-        &self,
-        day: &str,
-        role: &str,
-        usage: Usage,
-    ) -> Result<(), StoreError> {
-        let mut values = self.usage_by_role.write().await;
-        let current = values
-            .entry((day.to_string(), role.to_string()))
-            .or_default();
-        current.input_tokens = current.input_tokens.saturating_add(usage.input_tokens);
-        current.output_tokens = current.output_tokens.saturating_add(usage.output_tokens);
-        Ok(())
-    }
-
-    async fn usage_by_role(&self, day: &str, role: &str) -> Result<Usage, StoreError> {
-        Ok(self
-            .usage_by_role
-            .read()
-            .await
-            .get(&(day.to_string(), role.to_string()))
-            .copied()
-            .unwrap_or_default())
     }
 }
 

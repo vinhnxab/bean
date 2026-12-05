@@ -423,6 +423,30 @@ impl UsageStore for SqliteStore {
         self.request(move |reply| DbCommand::UsageByRole { day, role, reply })
             .await
     }
+
+    async fn add_usage_by_model(
+        &self,
+        day: &str,
+        model: &str,
+        usage: Usage,
+    ) -> Result<(), StoreError> {
+        let day = day.to_string();
+        let model = model.to_string();
+        self.request(move |reply| DbCommand::AddUsageByModel {
+            day,
+            model,
+            usage,
+            reply,
+        })
+        .await
+    }
+
+    async fn usage_by_model(&self, day: &str, model: &str) -> Result<Usage, StoreError> {
+        let day = day.to_string();
+        let model = model.to_string();
+        self.request(move |reply| DbCommand::UsageByModel { day, model, reply })
+            .await
+    }
 }
 
 #[async_trait::async_trait]

@@ -60,6 +60,7 @@ impl DbCommand {
             | DbCommand::DueTasks { .. }
             | DbCommand::Usage { .. }
             | DbCommand::UsageByRole { .. }
+            | DbCommand::UsageByModel { .. }
             | DbCommand::GetWebSession { .. }
             | DbCommand::GetMcpClient { .. }
             | DbCommand::ListMcpClients { .. }
@@ -92,6 +93,7 @@ impl DbCommand {
             | DbCommand::SetTaskStatus { .. }
             | DbCommand::AddUsage { .. }
             | DbCommand::AddUsageByRole { .. }
+            | DbCommand::AddUsageByModel { .. }
             | DbCommand::CreateWebSession { .. }
             | DbCommand::TouchWebSession { .. }
             | DbCommand::DeleteWebSession { .. }
@@ -285,6 +287,17 @@ pub(super) enum DbCommand {
     UsageByRole {
         day: String,
         role: String,
+        reply: Reply<Usage>,
+    },
+    AddUsageByModel {
+        day: String,
+        model: String,
+        usage: Usage,
+        reply: Reply<()>,
+    },
+    UsageByModel {
+        day: String,
+        model: String,
         reply: Reply<Usage>,
     },
     CreateWebSession {

@@ -39,6 +39,12 @@ pub struct LlmConfig {
     /// tên phải trùng một `[[llm.providers]]` hoặc `"default"`. Rỗng ⇒ tắt failover.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallback_profiles: Vec<String>,
+    /// Ngân sách token/ngày riêng cho model đang hoạt động (khác `security.daily_token_budget`
+    /// — toàn instance và `role.daily_token_budget` — mỗi role). Mỗi model/provider có hạn mức
+    /// khác nhau (ví dụ model miễn phí hẹp, model trả phí rộng), nên cần theo dõi tách biệt theo
+    /// `(ngày, model)`. `None` ⇒ không áp dụng giới hạn riêng cho model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_daily_token_budget: Option<u64>,
     /// Model nhẹ cho tác vụ phụ (compaction, reflection) — `None` = dùng `model`.
     /// Dùng để đỡ chi phí: model mạnh cho vòng chính, model rẻ cho việc máy móc.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -306,6 +312,7 @@ impl Default for LlmConfig {
             max_tokens: 4096,
             providers: Vec::new(),
             fallback_profiles: Vec::new(),
+            model_daily_token_budget: None,
             small_model: None,
             reasoning_effort: None,
             prompt_cache: false,

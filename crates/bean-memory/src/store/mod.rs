@@ -66,6 +66,7 @@ mod memory_confirm;
 mod memory_project_allow;
 mod memory_push;
 mod memory_tool_override;
+mod memory_usage;
 mod memory_work;
 mod shared;
 mod sqlite;
@@ -97,7 +98,8 @@ const MEMORY_HIT_PREVIEW_CHARS: usize = 500;
 // ---------------------------------------------------------------------------
 
 pub use budget::{
-    ensure_daily_budget, ensure_role_daily_budget, record_usage, record_usage_for_role,
+    ensure_daily_budget, ensure_daily_budget_for_model, ensure_role_daily_budget, record_usage,
+    record_usage_for_model, record_usage_for_role,
 };
 pub use memory::MemoryStore;
 // Luật validate Bean World — REST và tool dùng lại để không lệch với store.

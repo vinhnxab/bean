@@ -333,6 +333,23 @@ pub(super) fn run_migration(conn: &Connection) -> Result<(), StoreError> {
         conn.pragma_update(None, "user_version", 12)
             .map_err(internal)?;
     }
+    if version < 13 {
+        // Giai đoạn đo lường: ngân sách token/ngay theo model.
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS usage_by_model (
+               day TEXT NOT NULL,
+               model TEXT NOT NULL,
+               input_tokens INTEGER NOT NULL DEFAULT 0,
+               output_tokens INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (day, model)
+             );",
+        )
+        .map_err(|err| {
+            StoreError::Internal(format!("migration v13 usage_by_model thất bại: {err}"))
+        })?;
+        conn.pragma_update(None, "user_version", 13)
+            .map_err(internal)?;
+    }
     Ok(())
 }
 

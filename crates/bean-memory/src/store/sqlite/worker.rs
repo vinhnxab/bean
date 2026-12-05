@@ -51,8 +51,9 @@ use super::q_tool::{
     set_tool_enabled, tool_overrides,
 };
 use super::q_usage_web::{
-    add_usage, add_usage_by_role, create_web_session, delete_all_web_sessions, delete_web_session,
-    get_web_session, read_usage, read_usage_by_role, touch_web_session,
+    add_usage, add_usage_by_model, add_usage_by_role, create_web_session, delete_all_web_sessions,
+    delete_web_session, get_web_session, read_usage, read_usage_by_model, read_usage_by_role,
+    touch_web_session,
 };
 
 // ---------------------------------------------------------------------------
@@ -251,6 +252,17 @@ pub(super) fn dispatch(conn: &mut Connection, cmd: DbCommand) {
         }
         DbCommand::UsageByRole { day, role, reply } => {
             let _ = reply.send(read_usage_by_role(conn, &day, &role));
+        }
+        DbCommand::AddUsageByModel {
+            day,
+            model,
+            usage,
+            reply,
+        } => {
+            let _ = reply.send(add_usage_by_model(conn, &day, &model, usage));
+        }
+        DbCommand::UsageByModel { day, model, reply } => {
+            let _ = reply.send(read_usage_by_model(conn, &day, &model));
         }
         DbCommand::CreateWebSession {
             token_hash,

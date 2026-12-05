@@ -69,3 +69,34 @@ pub async fn record_usage_for_role(
     store.add_usage_by_role(day, role, usage).await?;
     store.usage_by_role(day, role).await
 }
+
+/// Kiểm tra ngân sách token **riêng của một model** trước lượt gọi LLM mới.
+///
+/// Gắn vào `config.llm.model_daily_token_budget` — `None` ⇒ tắt (backward compatible).
+/// Việc tách khỏi `ensure_daily_budget` (tổng toàn instance) và
+/// `ensure_role_daily_budget` (theo role) cho phép phân biệt hạn mức của từng
+/// model/provider, tránh một model "ăn" hết ngân sách của mọi model khác.
+pub async fn ensure_daily_budget_for_model(
+    store: &dyn Store,
+    day: &str,
+    model: &str,
+    limit: u64,
+) -> Result<(), StoreError> {
+    let usage = store.usage_by_model(day, model).await?;
+    let used = u64::from(usage.total());
+    if used >= limit {
+        return Err(StoreError::BudgetExceeded { used, limit });
+    }
+    Ok(())
+}
+
+/// Ghi usage vừa lượt gọi vào sổ riêng model, trả tổng mới của (ngày, model).
+pub async fn record_usage_for_model(
+    store: &dyn Store,
+    day: &str,
+    model: &str,
+    usage: Usage,
+) -> Result<Usage, StoreError> {
+    store.add_usage_by_model(day, model, usage).await?;
+    store.usage_by_model(day, model).await
+}

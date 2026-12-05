@@ -296,6 +296,10 @@ api_key_env = "TAVILY_API_KEY"
 
 [security]
 daily_token_budget = 2000000
+# model_daily_token_budget = 500000    # ngân sách token/ngày RIÊNG của model đang dùng;
+#                                       # bỏ trống/0 = tắt (backward compatible).
+#                                       # Phân biệt hạn mức của từng model/provider để một
+#                                       # model miễn phí không ăn hết ngân sách của model trả phí.
 # Thời gian chờ duyệt một confirm (giây) — hết giờ coi như DENY (mục 10). Mặc định 300.
 # Tăng lên khi bạn thường xuyên rời máy: notification/push cần thời gian tới tay,
 # và confirm treo quá lâu khiến run bị từ chối giữa task.

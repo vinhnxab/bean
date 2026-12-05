@@ -303,8 +303,17 @@ pub static SETTINGS: &[SettingEntry] = &[
         tier: SettingTier::B,
         apply: SettingApply::Restart,
         store: SettingStore::BeanToml,
-        desc_vi: "Bật prompt caching của Anthropic cho system prompt (giảm chi phí)",
+        desc_vi: "Bat prompt caching cua Anthropic cho system prompt (giam chi phi)",
         desc_en: "Enable Anthropic prompt caching for the system prompt (cost reduction)",
+    },
+    SettingEntry {
+        path: "llm.model_daily_token_budget",
+        kind: SettingKind::U64,
+        tier: SettingTier::A,
+        apply: SettingApply::Hot,
+        store: SettingStore::BeanToml,
+        desc_vi: "Ngan sach token/ngay rieng cua model dang su dung (0 hoac bo trong = tat)",
+        desc_en: "Daily token budget for the active model (0 or empty = disabled)",
     },
     // ---- [tools] ----
     SettingEntry {
@@ -1494,6 +1503,10 @@ pub fn value_from_config(config: &Config, entry: &SettingEntry) -> String {
         "llm.fallback_profiles" => format!("[{}]", config.llm.fallback_profiles.join(", ")),
         "llm.small_model" => config.llm.small_model.clone().unwrap_or_default(),
         "llm.prompt_cache" => config.llm.prompt_cache.to_string(),
+        "llm.model_daily_token_budget" => config
+            .llm
+            .model_daily_token_budget
+            .map_or_else(|| "0".to_string(), |v| v.to_string()),
         // ---- [tools] ----
         "tools.enabled" => format!("[{}]", config.tools.enabled.join(", ")),
         "tools.web_search.provider" => {
