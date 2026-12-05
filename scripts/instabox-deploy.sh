@@ -1,11 +1,12 @@
 #!/bin/sh
-# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (commit a3d7ff8 — D32 always-allow-project) lên sandbox "bean".
+# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (commit 4a69aca — eval thật 3/3 pass + docs lộ trình 2026-12-05) lên sandbox "bean".
 # Chạy nền bằng nohup; log đầy đủ ở /tmp/bean-instabox-deploy.log.
 # Kết quả: dòng RESULT=OK / RESULT=FAIL ... ở cuối log + file marker /tmp/bean-instabox-deploy.done khi thành công.
 LOG=/tmp/bean-instabox-deploy.log
 KEY=ibk_2lkq4baz3gyjbyi6ldwm6n5xbe4bxdxj4f3nis7snclpuzdc4vza
-SHA=6bd5a58ea1bbf971e2bbc77533f68e36b63c27851d6541b5f34c6d73d4e8a92a
-WAKE_EPOCH=$(date -u -d 2026-11-30T12:00:00Z +%s)
+SHA=ce9f9e996b9167f5ece94d1fb3e066998c2577f3da5817c93c90be3ca41b2700
+# Cooldown cũ (2026-11-30) đã qua — đặt 0 để probe chạy ngay.
+WAKE_EPOCH=0
 
 exec >>"$LOG" 2>&1
 echo "=== [$(date -u)] orchestrator start, wake_epoch=$WAKE_EPOCH ==="
