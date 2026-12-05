@@ -606,3 +606,90 @@ async fn subagent_running_shows_working_on_hub() {
         .unwrap();
     assert_eq!(developer.status, AgentStatus::Idle);
 }
+
+/// 6. (D32) Agent con **kế thừa policy phiên của cha**: người dùng đã "Cho phép
+/// trong phiên" cho `write_file` ở lượt Manager thì agent con gọi `write_file`
+/// KHÔNG bị hỏi lại — một "phiên" theo nghĩa user là hội thoại, worker chỉ là
+/// chi tiết cài đặt. Dangerous/deny-list vẫn hỏi vì rule nằm trong `decide()`.
+#[tokio::test]
+async fn child_inherits_parent_session_policy() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        // (1) Manager tự ghi file — confirm lần đầu.
+        LlmResponse::with_tool_calls(vec![ToolCall::new(
+            "c1",
+            "write_file",
+            serde_json::json!({ "path": "cha.txt", "content": "bố viết" }),
+        )]),
+        // (2) Manager giao việc cho agent con.
+        LlmResponse::with_tool_calls(vec![spawn_call("s1", "developer", "ghi file con.txt")]),
+        // (3) Agent con cũng gọi write_file (Confirm) — PHẢI được kế thừa allow
+        // của cha, không hỏi lại.
+        LlmResponse::with_tool_calls(vec![ToolCall::new(
+            "c2",
+            "write_file",
+            serde_json::json!({ "path": "con.txt", "content": "con viết" }),
+        )]),
+        // (4) Agent con kết thúc.
+        LlmResponse::text_only("con: đã ghi xong"),
+        // (5) Manager kết thúc.
+        LlmResponse::text_only("Manager: xong"),
+    ]));
+    let (_temp, router) = router_with_tools(
+        store.clone(),
+        provider,
+        config_with_role("developer"),
+        |registry| {
+            registry.register(write_file()).unwrap();
+        },
+    )
+    .await;
+
+    let mut events = router.events();
+    let run = router
+        .submit(Incoming::new(
+            "cli",
+            "local",
+            "cli:local",
+            "ghi file rồi giao việc cho agent con",
+        ))
+        .await
+        .unwrap();
+
+    // Chờ confirm đầu tiên (của Manager) rồi chọn "Cho phép trong phiên".
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let confirm_id = loop {
+        let pending = router.snapshot().pending_confirms;
+        if let Some(pending) = pending.first() {
+            break pending.confirm_id.clone();
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "phải có confirm của Manager trong 5s"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    router
+        .resolve_confirm(confirm_id.as_str(), Decision::AllowInSession, "cli:local")
+        .await
+        .unwrap();
+
+    let final_text = wait_final(&mut events, &run).await;
+    assert_eq!(final_text, "Manager: xong");
+
+    // Agent con không được hỏi lại: không còn confirm pending, sổ confirm của
+    // phiên cha chỉ có đúng MỘT dòng (lượt Manager). Nếu Fix A hỏng (agent con
+    // dựng policy mới) sẽ có thêm dòng thứ hai và run sẽ treo chờ duyệt.
+    assert!(
+        router.snapshot().pending_confirms.is_empty(),
+        "agent con không được treo confirm mới"
+    );
+    let parent_session = store
+        .find_active_session("cli", "local")
+        .await
+        .unwrap()
+        .expect("phải có session của Manager");
+    let log = store.list_session_confirms(parent_session).await.unwrap();
+    assert_eq!(log.len(), 1, "chỉ Manager được hỏi một lần: {log:?}");
+    assert_eq!(log[0].outcome, "allowed");
+}

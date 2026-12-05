@@ -478,6 +478,7 @@ async fn two_projects_do_not_mix_memory_md() {
                 context_budget: config.agent.context_budget_tokens,
                 role: &perms.role,
                 voice: perms.safe_only,
+                subagent_roles: &[],
             },
         )
         .await

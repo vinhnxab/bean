@@ -153,6 +153,17 @@ CREATE TABLE IF NOT EXISTS confirm_log (
   resolved_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS confirm_log_session ON confirm_log(session_id, resolved_at);
+-- D32: 'Luôn cho phép (project)' — tool `Confirm` được duyệt bền vững theo project.
+-- Khác session-allow (sống trong bộ nhớ phiên), đây là trạng thái DB: sống qua
+-- restart, chia sẻ cho mọi user/agent con cùng project. Rào chắn vẫn nằm ở tầng
+-- policy (tool_call.rs): deny-list và Dangerous luôn hỏi lại, run nền không hưởng.
+CREATE TABLE IF NOT EXISTS project_tool_allows (
+  project TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (project, tool)
+);
 ";
 
 /// Pragma bắt buộc (agents.md mục 8.1): WAL cho đọc/ghi song song, khoá ngoại bật.

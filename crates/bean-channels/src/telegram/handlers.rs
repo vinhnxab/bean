@@ -119,6 +119,16 @@ impl TelegramChannel {
                     .await;
                     return;
                 }
+                // (D32) Nút "Luôn cho phép (project)" chỉ hợp lệ khi confirm này đã
+                // khai báo tuỳ chọn — chặn callback bịa tay (fail-closed).
+                if matches!(decision, Decision::AllowInProject) && !target.allow_project {
+                    self.answer_callback(
+                        &callback.callback_id,
+                        Some("Tác vụ này không cho phép luôn cho project"),
+                    )
+                    .await;
+                    return;
+                }
                 if let Err(error) = router.resolve_confirm(&parsed.id, decision, &actor).await {
                     tracing::debug!(confirm_id = %parsed.id, error = %error,
                         "callback Telegram không resolve được confirm");

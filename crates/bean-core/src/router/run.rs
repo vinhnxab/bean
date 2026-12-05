@@ -162,6 +162,9 @@ impl Router {
                 io.clone(),
                 queued.incoming.chat_id.clone(),
                 permissions.plan_mode,
+                // (D32) Agent con dùng chung policy phiên với Manager — allow của
+                // người dùng không bị reset mỗi lần spawn.
+                policy.clone(),
             )));
         let result = run_turn_outcome(RunTurnArgs {
             store: self.inner.store.as_ref(),
@@ -241,6 +244,17 @@ impl Router {
             }
             Err(error) => {
                 let code = error.code();
+                // Run fail trước đây chỉ phát sự kiện UI, không có vết trong journal —
+                // lỗi provider giữa chừng (timeout, cắt stream) không tra cứu được. Log
+                // tại phễu duy nhất này để mọi run fail đều thấy được khi điều tra.
+                tracing::warn!(
+                    run_id = %queued.run_id,
+                    session_id = %queued.session_id,
+                    channel = %queued.incoming.channel,
+                    code,
+                    error = %error,
+                    "run thất bại"
+                );
                 self.emit_error(&queued, code, &error.to_string());
             }
         }

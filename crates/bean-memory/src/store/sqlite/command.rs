@@ -64,6 +64,8 @@ impl DbCommand {
             | DbCommand::GetMcpClient { .. }
             | DbCommand::ListMcpClients { .. }
             | DbCommand::ToolOverrides { .. }
+            | DbCommand::ProjectToolAllowed { .. }
+            | DbCommand::ProjectToolAllows { .. }
             | DbCommand::ListPushSubscriptions { .. }
             | DbCommand::ListSessionConfirms { .. }
             | DbCommand::MemorySearch { .. }
@@ -101,6 +103,8 @@ impl DbCommand {
             | DbCommand::RecordPushOutcome { .. }
             | DbCommand::RecordConfirm { .. }
             | DbCommand::SetToolEnabled { .. }
+            | DbCommand::AllowToolForProject { .. }
+            | DbCommand::RevokeProjectToolAllow { .. }
             | DbCommand::MemorySave { .. }
             | DbCommand::Outbound { .. }
             | DbCommand::CompleteOutbox { .. }
@@ -364,6 +368,26 @@ pub(super) enum DbCommand {
     },
     ToolOverrides {
         reply: Reply<Vec<crate::traits::traits::ToolOverride>>,
+    },
+    // (D32) Allowlist tool theo project: allow/revoke là ghi, còn lại là đọc.
+    AllowToolForProject {
+        project: String,
+        tool: String,
+        created_by: String,
+        reply: Reply<()>,
+    },
+    ProjectToolAllowed {
+        project: String,
+        tool: String,
+        reply: Reply<bool>,
+    },
+    ProjectToolAllows {
+        reply: Reply<Vec<crate::traits::traits::ProjectToolAllow>>,
+    },
+    RevokeProjectToolAllow {
+        project: String,
+        tool: String,
+        reply: Reply<bool>,
     },
     MemorySave {
         text: String,

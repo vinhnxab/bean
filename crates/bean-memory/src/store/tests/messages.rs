@@ -87,6 +87,83 @@ async fn compaction_keeps_tool_pairs_and_saves_summary() {
     );
 }
 
+/// `small_model` chết (404 — vd model ID cũ sau khi đổi provider) thì compaction vẫn
+/// phải chạy trên model chính: best-effort không được biến thành mất-vĩnh-viễn.
+#[tokio::test]
+async fn compaction_survives_dead_small_model_via_main_fallback() {
+    use bean_llm::{ChatRequest, LlmError};
+    use std::sync::Mutex;
+
+    /// Chết 404 cho model được chỉ định, ghi lại đường gọi các model.
+    #[derive(Debug)]
+    struct DeadSmallModel {
+        fail_model: String,
+        path: Mutex<Vec<String>>,
+    }
+
+    #[async_trait::async_trait]
+    impl LlmProvider for DeadSmallModel {
+        async fn chat(&self, _req: ChatRequest<'_>) -> Result<LlmResponse, LlmError> {
+            self.path.lock().unwrap().push("chat".into());
+            Ok(LlmResponse::text_only("TÓM TẮT qua chat"))
+        }
+        async fn chat_with_model(
+            &self,
+            _req: ChatRequest<'_>,
+            model: &str,
+        ) -> Result<LlmResponse, LlmError> {
+            self.path
+                .lock()
+                .unwrap()
+                .push(format!("with_model:{model}"));
+            if model == self.fail_model {
+                return Err(LlmError::HttpStatus {
+                    status: 404,
+                    body: "model không tồn tại".into(),
+                });
+            }
+            Ok(LlmResponse::text_only("TÓM TẮT: đang làm việc X"))
+        }
+        fn name(&self) -> &'static str {
+            "dead-small"
+        }
+    }
+
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir);
+    let session = store.ensure_session("cli", "local", "").await.unwrap();
+    let filler = "dữ liệu khá dài để đo ngân sách token ".repeat(5);
+    let filler = filler.as_str();
+    for index in 0..12 {
+        for message in tool_round(index, filler) {
+            store.append(session, message).await.unwrap();
+        }
+    }
+
+    let mut config = Config::default();
+    config.agent.context_budget_tokens = 1_000;
+    config.llm.model = "re-chinh".into();
+    config.llm.small_model = Some("re-che-chet".into());
+    let provider = DeadSmallModel {
+        fail_model: "re-che-chet".into(),
+        path: Mutex::new(Vec::new()),
+    };
+    let llm: &dyn LlmProvider = &provider;
+    store.compact(session, llm, &config).await.unwrap();
+
+    // Compaction vẫn hoàn tất trên model chính.
+    assert_eq!(
+        store.summary(session).await.unwrap().as_deref(),
+        Some("TÓM TẮT: đang làm việc X")
+    );
+    assert_eq!(store.count(session).await.unwrap(), 18);
+    // Đường gọi: small trước (404) rồi model chính — không thử model chết lần hai.
+    assert_eq!(
+        *provider.path.lock().unwrap(),
+        ["with_model:re-che-chet", "with_model:re-chinh"]
+    );
+}
+
 /// Dưới ngưỡng 70% thì **không** gọi LLM và không đụng vào lịch sử.
 #[tokio::test]
 async fn compaction_skipped_when_under_budget() {

@@ -359,6 +359,13 @@ export const en: Record<MessageKey, string> = {
   "tools.helpAria": "More info about tool {name}",
   "tools.adminOnly": "Only an admin can enable or disable tools",
   "tools.toggleFailed": "Could not change the tool state — try again.",
+  "tools.allowlist.title": "Always allow (project)",
+  "tools.allowlist.description":
+    "Confirm tools approved persistently per project — survive restarts, shared by all sub-agents of the same project.",
+  "tools.allowlist.empty": "No tools approved persistently for a project yet.",
+  "tools.allowlist.revoke": "Revoke",
+  "tools.allowlist.revokeAria": "Revoke the {tool} allowlist for project {project}",
+  "tools.allowlist.revokeFailed": "Failed to revoke — try again.",
   "mcp.title": "MCP servers",
   "mcp.description": "External servers Bean loads into the registry at startup.",
   "mcp.hint":
@@ -422,6 +429,7 @@ export const en: Record<MessageKey, string> = {
   "confirm.action": "Action",
   "confirm.allow": "Allow",
   "confirm.allowSession": "Allow for this session",
+  "confirm.allowProject": "Always allow (project)",
   "confirm.deny": "Deny",
   "confirm.expires": "Expires in",
   "confirm.allowed": "Allowed",
@@ -509,6 +517,9 @@ export const en: Record<MessageKey, string> = {
   "settings.nav": "Settings sections",
   "settings.openInSidebar": "Open settings",
   "settings.closeSidebar": "Close settings",
+  "settings.section.general": "General",
+  "settings.section.generalDescription":
+    "Token budget, loop limits, timezone — tier A keys apply right after saving.",
   "settings.section.providers": "Providers",
   "settings.section.voice": "Voice",
   "settings.section.password": "Change password",
@@ -639,6 +650,10 @@ export const en: Record<MessageKey, string> = {
     "No build artifact exists for this server's platform yet — download one manually from the release page.",
   "settings.update.checkFailed": "Could not check for updates.",
   "settings.restartBanner": "Changes pending restart of Bean: {keys}",
+  "general.readonly": "Bean doesn't know the bean.toml path (running via CLI/chat) — view only.",
+  "general.saved": "Saved",
+  "general.pendingRestart": "Requires restarting Bean to take effect",
+  "general.listHint": "Comma-separated",
   "advanced.tierBHint":
     "Tier B keys are editable only via interactive CLI (`bean config set <key> <value>`); some require restarting Bean.",
   "advanced.column.key": "Key",

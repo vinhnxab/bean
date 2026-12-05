@@ -3,7 +3,8 @@
 
 use super::audit::{record_audit, record_hook_audit};
 use super::confirm::build_confirm_prompt;
-use super::exec::{ensure_run_checkpoint, execute_tool};
+use super::exec::ExecResult;
+use super::exec::ensure_run_checkpoint;
 use super::hooks::{HookPayload, truncate_hook_output};
 use super::output::{args_preview, hash_args, truncate_output};
 use super::*;
@@ -289,7 +290,20 @@ impl<'a> Agent<'a> {
         }
 
         let untrusted = state.untrusted_seen.load(Ordering::SeqCst);
-        let decision = decide(&call.name, risk, &call.args, untrusted, session_policy);
+        let base_decision = decide(&call.name, risk, &call.args, untrusted, session_policy);
+        // (D32) "Luôn cho phép (project)": tool `Confirm` đã được duyệt bền vững cho
+        // project thì không hỏi lại — chi tiết `agent/project_allow` (rào chắn deny-list,
+        // Dangerous và run nền giữ nguyên; sinh sóng qua untrusted là trade-off đã duyệt).
+        let (decision, project_allowed) = project_allow::resolve(
+            store,
+            project,
+            &call.name,
+            risk,
+            &call.args,
+            base_decision,
+            io.is_background(),
+        )
+        .await;
 
         // Kết quả ghi audit cho lời gọi này (mục 15.8) — điền dần rồi ghi DUY NHẤT
         // một lần ở cuối khối (trừ nhánh deny `continue` — ghi ngay trong nhánh).
@@ -297,7 +311,12 @@ impl<'a> Agent<'a> {
         match decision {
             PolicyDecision::Allowed => {
                 audit.decision = "allow";
-                audit.decided_by = "policy".into();
+                audit.decided_by = if project_allowed {
+                    "project_allow"
+                } else {
+                    "policy"
+                }
+                .into();
             }
             PolicyDecision::NeedsConfirm { allow_in_session } => {
                 if cancel.is_cancelled() {
@@ -322,6 +341,9 @@ impl<'a> Agent<'a> {
                     state.checkpoint.lock().await.clone(),
                 )
                 .await;
+                // (D32) Hiện tuỳ chọn "Luôn cho phép (project)" — điều kiện chi tiết
+                // `agent/project_allow::eligible`.
+                let allow_in_project = project_allow::eligible(risk, &call.name, &call.args);
                 let replied = if io.is_background() && untrusted {
                     Some(Decision::Deny)
                 } else {
@@ -336,6 +358,7 @@ impl<'a> Agent<'a> {
                         risk,
                         prompt: &prompt,
                         allow_in_session,
+                        allow_in_project,
                         timeout: CONFIRM_TIMEOUT,
                         role,
                     })
@@ -352,7 +375,20 @@ impl<'a> Agent<'a> {
                         audit.decision = "allow_in_session";
                         audit.decided_by = actor.unwrap_or_else(|| "user".into());
                     }
-                    Some(Decision::AllowInSession) | Some(Decision::Deny) => {
+                    Some(Decision::AllowInProject) if allow_in_project => {
+                        let by = actor.unwrap_or_else(|| "user".into());
+                        // (D32) Cho phép luôn cho project: lưu DB (bền vững qua restart,
+                        // chia sẻ mọi user/agent con cùng project) + allow-in-session
+                        // cho phiên hiện tại để không tra DB lại trong lượt đang chạy.
+                        session_policy.allow(&call.name);
+                        let (label, decided_by) =
+                            project_allow::persist(store, project, &call.name, &by).await;
+                        audit.decision = label;
+                        audit.decided_by = decided_by;
+                    }
+                    Some(Decision::AllowInSession)
+                    | Some(Decision::AllowInProject)
+                    | Some(Decision::Deny) => {
                         audit.decision = "deny";
                         audit.decided_by = actor.unwrap_or_else(|| "user".into());
                         record_audit(audit_log.as_ref(), &audit);
@@ -428,64 +464,25 @@ impl<'a> Agent<'a> {
             }
         }
 
-        // Chạy tool, đua với huỷ (mục 6) và timeout. Khi token bị huỷ giữa chừng:
-        // ghi tool result "[bị người dùng huỷ]" để lịch sử giữ cặp tool_use/tool_result
-        // hợp lệ rồi kết thúc run. Ghi DB diễn ra SAU khi select hoàn tất nên không
-        // bị cắt giữa lúc ghi (cancel-safety của `select!`, mục 22.10).
-        // (M26) `call_rich` cho phép tool trả ảnh; `call` cũ vẫn chạy qua default
-        // implementation nên **mọi tool cũ hành xử y hệt**.
-        enum ExecOutcome {
-            Done(Result<ToolOutput, ToolError>),
-            Timeout,
-            Cancelled,
-        }
-        // (S3) Agent con là một vòng LLM nhiều bước — không thể gói trong trần 60s
-        // của một tool thường. Trần riêng cho `spawn_agent`: 20× tool timeout
-        // (mặc định 20 phút); vẫn bị đua với huỷ của run Manager bên dưới.
-        let timeout_secs = if call.name == bean_tools::SPAWN_AGENT_TOOL {
-            config
-                .security
-                .tool_timeout_seconds
-                .saturating_mul(20)
-                .max(60)
-        } else {
-            config.security.tool_timeout_seconds
-        };
-        let exec = timeout(
-            Duration::from_secs(timeout_secs),
-            execute_tool(registry, &ctx, call),
-        );
-        let outcome = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => ExecOutcome::Cancelled,
-            r = exec => match r {
-                Ok(inner) => ExecOutcome::Done(inner),
-                Err(_) => ExecOutcome::Timeout,
-            },
-        };
-
-        let (ok, output, image_block, cancelled) = match outcome {
-            ExecOutcome::Done(Ok(ToolOutput::Image { caption, image })) => {
-                (true, caption, Some(image), false)
-            }
-            ExecOutcome::Done(Ok(ToolOutput::Text(text))) => (true, text, None, false),
-            ExecOutcome::Done(Err(e)) => (
-                false,
-                format!("Lỗi tool `{}`: {}", call.name, e),
-                None,
-                false,
-            ),
-            ExecOutcome::Timeout => (
-                false,
-                format!(
-                    "Tool `{}` hết thời gian cho phép ({} giây).",
-                    call.name, timeout_secs
-                ),
-                None,
-                false,
-            ),
-            ExecOutcome::Cancelled => (false, CANCELLED_MSG.to_string(), None, true),
-        };
+        // Chạy tool, đua với huỷ (mục 6) và timeout — chi tiết `agent/exec`:
+        // trần riêng cho `spawn_agent` (S3), chuẩn hoá kết quả, giữ cặp hợp lệ khi
+        // bị huỷ giữa chừng. Ghi DB diễn ra SAU khi select hoàn tất nên không bị
+        // cắt giữa lúc ghi (cancel-safety của `select!`, mục 22.10).
+        let exec_result = exec::run_with_timeout(
+            registry,
+            &ctx,
+            call,
+            config.security.tool_timeout_seconds,
+            cancel,
+        )
+        .await;
+        let ExecResult {
+            ok,
+            output,
+            image: image_block,
+            cancelled,
+            ..
+        } = exec_result;
 
         // Ảnh KHÔNG đi qua `truncate_output`: cắt theo ký tự một chuỗi base64 sẽ
         // sinh PNG hỏng. Trần byte đã do tool áp (`[browser].max_image_bytes`).

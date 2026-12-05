@@ -63,6 +63,7 @@ mod budget;
 mod compaction;
 mod memory;
 mod memory_confirm;
+mod memory_project_allow;
 mod memory_push;
 mod memory_tool_override;
 mod memory_work;
@@ -119,6 +120,6 @@ pub use types::{
 
 pub use crate::traits::traits::{
     ConfirmLogStore, McpClientStore, MemoryStore as MemoryOpsStore, MessageStore, OutboxStore,
-    PushStore, SessionStore, TaskStore, ToolOverride, ToolOverrideStore, UsageStore,
-    WebSessionStore, WorkStore,
+    ProjectAllowStore, ProjectToolAllow, PushStore, SessionStore, TaskStore, ToolOverride,
+    ToolOverrideStore, UsageStore, WebSessionStore, WorkStore,
 };

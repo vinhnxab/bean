@@ -141,4 +141,53 @@ describe("ToolsPage", () => {
     expect(await screen.findByText("Disabled")).toBeInTheDocument();
     expect(toolLists).toBe(2);
   });
+
+  it("(D32) hiển thị allowlist project và admin thu hồi bằng DELETE đúng tham số", async () => {
+    let revokes = 0;
+    testServer.use(
+      http.get("/api/tools", () =>
+        HttpResponse.json({ ...TOOLS_FIXTURE, viewer_role: "admin", rbac_enabled: false }),
+      ),
+      http.get("/api/project-allows", () =>
+        HttpResponse.json({
+          allows: [
+            {
+              project: "default",
+              tool: "write_file",
+              created_at: "2026-11-20T10:00:00Z",
+              created_by: "web:admin",
+            },
+          ],
+        }),
+      ),
+      http.delete("/api/project-allows/:tool", async ({ request }) => {
+        revokes += 1;
+        const url = new URL(request.url);
+        expect(url.searchParams.get("project")).toBe("default");
+        return HttpResponse.json({ revoked: true });
+      }),
+    );
+    const user = userEvent.setup();
+    renderManagement(<ToolsPage />);
+
+    expect(await screen.findByText("Always allow (project)")).toBeInTheDocument();
+    expect(await screen.findByText("write_file")).toBeInTheDocument();
+    expect(screen.getByText("default")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Revoke the write_file allowlist/ }));
+    expect(revokes).toBe(1);
+    // Idempotent revoke → invalidate → nạp lại allowlist.
+    expect(await screen.findByText("write_file")).toBeInTheDocument();
+  });
+
+  it("(D32) allowlist rỗng thì nói rõ, không hiện ErrorState", async () => {
+    testServer.use(
+      http.get("/api/tools", () => HttpResponse.json(TOOLS_FIXTURE)),
+      http.get("/api/project-allows", () => HttpResponse.json({ allows: [] })),
+    );
+    renderManagement(<ToolsPage />);
+
+    expect(await screen.findByText("Always allow (project)")).toBeInTheDocument();
+    expect(await screen.findByText("No tools approved persistently for a project yet.")).toBeInTheDocument();
+  });
 });

@@ -172,7 +172,14 @@ pub(super) async fn session_context(
     }
     // Dựng đúng option như lượt kế tiếp sẽ chạy (agent/run.rs) để con số khớp reality:
     // ngân sách theo role (M21.7), workspace của default project, index skill hiện có.
+    // Lượt web luôn qua Router nên có dispatcher — liệt kê role như run thật (S3).
     let permissions = state.config.permissions_for(&user_id);
+    let subagent_roles: Vec<String> = state
+        .config
+        .roles
+        .iter()
+        .map(|role| role.name.clone())
+        .collect();
     let usage = estimate_usage(
         state.store.as_ref(),
         &state.config,
@@ -184,6 +191,7 @@ pub(super) async fn session_context(
             role: &permissions.role,
             voice: false,
             plan_mode: false,
+            subagent_roles: &subagent_roles,
         },
     )
     .await

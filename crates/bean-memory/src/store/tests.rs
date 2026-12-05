@@ -60,5 +60,6 @@ mod fts;
 mod messages;
 mod parity;
 mod persist;
+mod project_allow;
 mod session;
 mod work;

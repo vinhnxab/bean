@@ -169,9 +169,15 @@ async fn drive(core: &CliCore, args: &crate::cli::RunArgs) -> Result<Outcome> {
                 confirm_id,
                 prompt,
                 allow_session_option,
+                allow_project_option,
                 ..
             } => {
-                let decision = ask_confirm(interactive, &prompt, allow_session_option);
+                let decision = ask_confirm(
+                    interactive,
+                    &prompt,
+                    allow_session_option,
+                    allow_project_option,
+                );
                 if let Err(error) = router
                     .resolve_confirm(confirm_id.as_str(), decision, "cli:local")
                     .await
@@ -200,13 +206,24 @@ async fn drive(core: &CliCore, args: &crate::cli::RunArgs) -> Result<Outcome> {
 }
 
 /// Quyết định cho một yêu cầu xác nhận ở chế độ one-shot.
-fn ask_confirm(interactive: bool, prompt: &str, allow_session: bool) -> Decision {
+fn ask_confirm(
+    interactive: bool,
+    prompt: &str,
+    allow_session: bool,
+    allow_project: bool,
+) -> Decision {
     if !interactive {
         eprintln!("[xác nhận] tự TỪ CHỐI (không có terminal tương tác): {prompt}");
         return Decision::Deny;
     }
     eprintln!("[xác nhận] {prompt}");
-    let suffix = if allow_session { "y/n/s" } else { "y/n" };
+    let suffix = if allow_session && allow_project {
+        "y/n/s/p"
+    } else if allow_session {
+        "y/n/s"
+    } else {
+        "y/n"
+    };
     let mut editor = match DefaultEditor::new() {
         Ok(editor) => editor,
         Err(error) => {
@@ -215,7 +232,7 @@ fn ask_confirm(interactive: bool, prompt: &str, allow_session: bool) -> Decision
         }
     };
     match editor.readline(&format!("Cho phép? ({suffix}): ")) {
-        Ok(answer) => parse_decision(&answer, allow_session),
+        Ok(answer) => parse_decision(&answer, allow_session, allow_project),
         Err(ReadlineError::Interrupted) => Decision::Deny,
         Err(_) => Decision::Deny,
     }

@@ -125,6 +125,7 @@ function confirmState(overrides: Partial<ConfirmState> = {}): ConfirmState {
     prompt: "run_shell --command ls",
     risk: "confirm",
     allow_session_option: true,
+    allow_project_option: true,
     timeout_seconds: 300,
     role: null,
     receivedAt: Date.parse("2026-11-11T00:00:10Z"),

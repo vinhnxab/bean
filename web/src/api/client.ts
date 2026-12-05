@@ -26,6 +26,8 @@ import type {
   MessageDto,
   MessageListResponse,
   OkResponse,
+  ProjectAllowListResponse,
+  ProjectAllowRevokeResponse,
   PushKeyResponse,
   PushStatusResponse,
   PushSubscribeRequest,
@@ -224,6 +226,20 @@ export const api = {
       method: "PUT",
       body: { enabled },
     }),
+
+  /**
+   * Allowlist "Luôn cho phép (project)" (D32) — các tool `Confirm` đã được duyệt
+   * bền vững theo project, sống qua restart. Xem: mọi phiên đăng nhập; thu hồi:
+   * chỉ admin (403 `admin_required` khi RBAC bật mà role khác).
+   */
+  listProjectAllows: (signal?: AbortSignal) =>
+    requestJson<ProjectAllowListResponse>("/api/project-allows", { signal }),
+
+  revokeProjectAllow: (tool: string, project: string) =>
+    requestJson<ProjectAllowRevokeResponse>(
+      withQuery(`/api/project-allows/${encodeURIComponent(tool)}`, { project }),
+      { method: "DELETE", body: {} },
+    ),
 
   /**
    * MCP server đã khai báo + trạng thái suy ra từ registry.

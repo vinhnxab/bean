@@ -11,8 +11,9 @@ use axum_extra::extract::cookie::CookieJar;
 use bean_types::Risk;
 
 use crate::api_types::{
-    AuditListResponse, AuditQuery, McpServerDto, McpServerListResponse, RiskDto, ToolDto,
-    ToolListResponse, ToolToggleRequest, ToolToggleResponse,
+    AuditListResponse, AuditQuery, McpServerDto, McpServerListResponse, ProjectAllowDto,
+    ProjectAllowListResponse, ProjectAllowRevokeQuery, ProjectAllowRevokeResponse, RiskDto,
+    ToolDto, ToolListResponse, ToolToggleRequest, ToolToggleResponse,
 };
 
 use super::{ApiFailure, ApiResult, WebState, require_user};
@@ -162,6 +163,87 @@ pub(super) async fn set_tool_enabled(
         name,
         enabled: request.enabled,
     }))
+}
+
+/// `GET /api/project-allows` — danh sách allowlist "Luôn cho phép (project)" (D32).
+///
+/// Đọc được cho mọi người dùng đã đăng nhập (cùng xem màn Tools); chỉ **thu hồi**
+/// mới cần admin — cùng quy tắc màn Tools.
+pub(super) async fn list_project_allows(
+    State(state): State<WebState>,
+    jar: CookieJar,
+) -> ApiResult<Json<ProjectAllowListResponse>> {
+    let _ = require_user(&state, &jar).await?;
+    let allows = state
+        .store
+        .project_tool_allows()
+        .await
+        .map_err(|_| ApiFailure::internal())?
+        .into_iter()
+        .map(|row| ProjectAllowDto {
+            project: row.project,
+            tool: row.tool,
+            created_at: row.created_at,
+            created_by: row.created_by,
+        })
+        .collect();
+    Ok(Json(ProjectAllowListResponse { allows }))
+}
+
+/// `DELETE /api/project-allows/{tool}?project=…` — thu hồi allowlist project (D32).
+///
+/// Chỉ admin (mẫu `set_tool_enabled`): thu hồi trả lại hành vi hỏi xác nhận cũ.
+pub(super) async fn revoke_project_allow(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    Path(tool): Path<String>,
+    Query(query): Query<ProjectAllowRevokeQuery>,
+) -> ApiResult<Json<ProjectAllowRevokeResponse>> {
+    let user_id = require_user(&state, &jar).await?;
+    let permissions = state.config.permissions_for(&user_id);
+    if state.config.rbac_enabled() && permissions.role != "admin" {
+        return Err(ApiFailure::new(
+            axum::http::StatusCode::FORBIDDEN,
+            "admin_required",
+            "chỉ admin được thu hồi allowlist project",
+        ));
+    }
+    let project = query.project.unwrap_or_default().trim().to_string();
+    if project.is_empty() {
+        return Err(ApiFailure::new(
+            axum::http::StatusCode::BAD_REQUEST,
+            "project_required",
+            "thiếu tham số project",
+        ));
+    }
+    let revoked = state
+        .store
+        .revoke_project_tool_allow(&project, &tool)
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    if revoked {
+        record_revoke_audit(&state, &user_id, &project, &tool);
+    }
+    Ok(Json(ProjectAllowRevokeResponse { revoked }))
+}
+
+/// Ghi audit cho mỗi lần thu hồi allowlist (mục 15.8).
+fn record_revoke_audit(state: &WebState, user_id: &str, project: &str, tool: &str) {
+    let Some(log) = state.audit.as_ref() else {
+        return;
+    };
+    let mut entry = bean_security::entry_now(
+        0,
+        "web",
+        "project_allows.revoke",
+        &serde_json::json!({ "project": project, "tool": tool }),
+    );
+    entry.ok = Some(true);
+    entry.decision = "allow";
+    entry.decided_by = user_id.to_string();
+    if let Err(error) = log.record(&entry) {
+        tracing::warn!(error = %error, "không ghi được audit thu hồi project-allow");
+    }
 }
 
 /// Ghi audit cho mỗi lần toggle (mục 15.8): ai quyết định, tool nào, bật hay tắt.

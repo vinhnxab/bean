@@ -34,6 +34,8 @@ export const queryKeys = {
   agents: ["agents"] as const,
   /** Danh sách tool (cũng đã lọc RBAC ở server). */
   tools: ["tools"] as const,
+  /** Allowlist "Luôn cho phép (project)" (D32) — sống qua restart. */
+  projectAllows: ["project-allows"] as const,
   /** MCP server đã khai báo + trạng thái suy ra từ registry. */
   mcp: ["mcp"] as const,
   /** Token theo ngày — `days` là một phần của khoá vì đáp án khác nhau theo nó. */

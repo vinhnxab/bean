@@ -163,6 +163,14 @@ impl<'a> Agent<'a> {
             }
         };
 
+        // (S3) Hướng dẫn điều phối chỉ chèn khi run này có dispatcher (Manager của
+        // Router) và `[[roles]]` khai báo role — run test/CLI/MCP và run agent con
+        // (`subagents: None`) không thấy khối này vì `spawn_agent` ở đó vô dụng.
+        let subagent_roles: Vec<String> = if self.subagents.is_some() {
+            config.roles.iter().map(|role| role.name.clone()).collect()
+        } else {
+            Vec::new()
+        };
         for step in 0..config.agent.max_steps {
             // (M5, mục 8.2) Dựng context: system prompt + MEMORY.md/USER.md + summary của phiên
             // + lịch sử vừa ngân sách token, cắt ở ranh giới an toàn (không tách cặp tool).
@@ -181,6 +189,7 @@ impl<'a> Agent<'a> {
                     role: &permissions.role,
                     voice: permissions.safe_only,
                     plan_mode: permissions.plan_mode,
+                    subagent_roles: &subagent_roles,
                 },
             )
             .await?;
@@ -265,7 +274,23 @@ impl<'a> Agent<'a> {
                 if first_delta_at.is_none() {
                     first_delta_at = Some(step_started.elapsed());
                 }
-                streamed.push(item?, io.as_ref());
+                let delta = match item {
+                    Ok(delta) => delta,
+                    Err(error) => {
+                        // Lỗi giữa dòng (timeout 300s, rớt kết nối…) từng propagate im
+                        // lặng — log kèm ttft/elapsed để phân biệt "provider chậm sinh
+                        // token" với "mạng đứt" khi điều tra (mục 22.21).
+                        tracing::warn!(
+                            step,
+                            elapsed_ms = step_started.elapsed().as_millis() as u64,
+                            ttft_ms = first_delta_at.map_or(0, |d| d.as_millis() as u64),
+                            error = %error,
+                            "lỗi giữa dòng khi nhận stream provider"
+                        );
+                        return Err(error.into());
+                    }
+                };
+                streamed.push(delta, io.as_ref());
             }
             let resp = streamed.finish()?;
             // Quan sát độ trễ LLM từng bước: TTFT (time-to-first-delta) tách bạch

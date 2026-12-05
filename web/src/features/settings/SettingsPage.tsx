@@ -3,6 +3,7 @@ import { Navigate, useParams } from "react-router";
 import { PageShell } from "@/components/ui/Page";
 import { AdvancedPanel } from "@/features/settings/AdvancedPanel";
 import { ChannelsPanel } from "@/features/settings/ChannelsPanel";
+import { GeneralPanel } from "@/features/settings/GeneralPanel";
 import { IntegrationsPanel } from "@/features/settings/IntegrationsPanel";
 import { NotificationsPanel } from "@/features/settings/NotificationsPanel";
 import { PasswordPanel } from "@/features/settings/PasswordPanel";
@@ -28,6 +29,7 @@ function RestartBanner({ keys }: { keys: string[] }) {
 }
 
 const VALID_SECTIONS = [
+  "general",
   "providers",
   "voice",
   "password",
@@ -52,7 +54,9 @@ export function SettingsPage() {
   return (
     <PageShell title={t("settings.title")} description={t("settings.description")} className="max-w-none">
       {pendingRestart.length > 0 ? <RestartBanner keys={pendingRestart.map((row) => row.key)} /> : null}
-      {section === "voice" ? (
+      {section === "general" ? (
+        <GeneralPanel />
+      ) : section === "voice" ? (
         <VoicePanel />
       ) : section === "password" ? (
         <PasswordPanel />

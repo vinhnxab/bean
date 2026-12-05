@@ -63,6 +63,7 @@ impl TelegramChannel {
                 confirm_id,
                 prompt,
                 allow_session_option,
+                allow_project_option,
                 ..
             } => {
                 let Some(target) = self.run_target(&run_id) else {
@@ -77,6 +78,13 @@ impl TelegramChannel {
                     buttons.push(TelegramButton {
                         text: "Cho phép trong phiên".into(),
                         callback_data: format!("s:{confirm}"),
+                    });
+                }
+                if allow_project_option {
+                    // (D32) Nút thứ ba: luôn cho phép cho cả project (lưu DB).
+                    buttons.push(TelegramButton {
+                        text: "Luôn cho phép (project)".into(),
+                        callback_data: format!("p:{confirm}"),
                     });
                 }
                 buttons.push(TelegramButton {
@@ -100,6 +108,7 @@ impl TelegramChannel {
                                     message_id,
                                     user_id: target.user_id,
                                     allow_session: allow_session_option,
+                                    allow_project: allow_project_option,
                                 },
                             );
                         }

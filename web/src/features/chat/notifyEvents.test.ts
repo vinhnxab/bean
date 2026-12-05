@@ -88,6 +88,7 @@ describe("features/chat/notifyEvents — nội dung thông báo", () => {
       prompt: "Viết file ghi-chu.md (9 dòng)",
       risk: "confirm",
       allow_session_option: true,
+      allow_project_option: true,
       timeout_seconds: 300,
       role: null,
     };
@@ -282,6 +283,7 @@ describe("features/chat/notifyEvents — bắn và chống trùng", () => {
         prompt: "Viết file ghi-chu.md",
         risk: "confirm",
         allow_session_option: true,
+        allow_project_option: true,
         timeout_seconds: 300,
         role: null,
       };

@@ -38,6 +38,7 @@ pub trait Store:
     + crate::traits::traits::WebSessionStore
     + crate::traits::traits::McpClientStore
     + crate::traits::traits::ToolOverrideStore
+    + crate::traits::traits::ProjectAllowStore
     + crate::traits::traits::PushStore
     + crate::traits::traits::ConfirmLogStore
     + Send

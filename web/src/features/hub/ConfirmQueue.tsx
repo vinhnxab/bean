@@ -77,6 +77,18 @@ function ConfirmRow({
             {t("confirm.allowSession")}
           </Button>
         ) : null}
+        {/* (D32) "Luôn cho phép (project)" — server đã chặn Dangerous/deny-list,
+            UI chỉ render khi server báo được phép. */}
+        {confirm.allow_project_option ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={() => decide("allow_in_project")}
+          >
+            {t("confirm.allowProject")}
+          </Button>
+        ) : null}
         <Button variant="attention" size="sm" className="rounded-full" onClick={() => decide("allow")}>
           {t("confirm.allow")}
         </Button>

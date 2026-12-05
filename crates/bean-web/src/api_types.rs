@@ -865,6 +865,8 @@ pub enum RiskDto {
 pub enum DecisionDto {
     Allow,
     AllowInSession,
+    /// (D32) "Luôn cho phép (project)" — lưu `project_tool_allows`, bền vững qua restart.
+    AllowInProject,
     Deny,
 }
 
@@ -977,6 +979,8 @@ pub struct PendingConfirm {
     pub prompt: String,
     pub risk: RiskDto,
     pub allow_session_option: bool,
+    /// (D32) Có được hiện nút "Luôn cho phép (project)" không.
+    pub allow_project_option: bool,
     pub timeout_seconds: u32,
     /// Role của agent đang chờ duyệt; `null` khi RBAC tắt.
     pub role: Option<String>,
@@ -1091,6 +1095,8 @@ pub enum ServerMsg {
         prompt: String,
         risk: RiskDto,
         allow_session_option: bool,
+        /// (D32) Có được hiện nút "Luôn cho phép (project)" không.
+        allow_project_option: bool,
         timeout_seconds: u32,
         /// Role của agent đang chờ duyệt; `null` khi RBAC tắt.
         role: Option<String>,
@@ -1199,6 +1205,47 @@ pub struct ToolToggleRequest {
 pub struct ToolToggleResponse {
     pub name: String,
     pub enabled: bool,
+}
+
+// ──────────────────────── Project allowlist (D32) ──────────────────────────
+
+/// Một dòng "Luôn cho phép (project)" — tool `Confirm` đã được duyệt bền vững
+/// cho project, sống qua restart (bảng `project_tool_allows`).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectAllowDto {
+    /// Project profile được hưởng allowlist.
+    pub project: String,
+    /// Tên tool được phép.
+    pub tool: String,
+    /// RFC3339 lúc được duyệt.
+    pub created_at: String,
+    /// Ai đã duyệt (actor, ví dụ `web:admin`).
+    pub created_by: String,
+}
+
+/// Response của `GET /api/project-allows`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectAllowListResponse {
+    /// Danh sách allowlist, sort theo (project, tool).
+    pub allows: Vec<ProjectAllowDto>,
+}
+
+/// Response của `DELETE /api/project-allows/{tool}?project=…`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectAllowRevokeResponse {
+    /// `true` khi có dòng bị xoá; `false` khi không tìm thấy (idempotent).
+    pub revoked: bool,
+}
+
+/// Query của `DELETE /api/project-allows/{tool}`.
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectAllowRevokeQuery {
+    /// Project profile cần thu hồi (bắt buộc, không rỗng).
+    pub project: Option<String>,
 }
 
 // ───────────────────────────── MCP servers (read-only) ──────────────────────

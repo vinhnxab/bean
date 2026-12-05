@@ -93,15 +93,8 @@ pub(crate) async fn reflect(
         args.config.security.daily_token_budget,
     )
     .await?;
-    // Tác vụ phụ: dùng model rẻ nếu cấu hình (lộ trình mục 4), mặc định về model chính.
-    let reflection_model = args
-        .config
-        .llm
-        .small_model
-        .as_deref()
-        .unwrap_or(&args.config.llm.model);
     // Lượt 1.
-    let response = match drive_reflection(&args, request, reflection_model, &usage_day).await? {
+    let response = match drive_reflection(&args, request, &usage_day).await? {
         Some(response) => response,
         None => return Ok(None),
     };
@@ -118,11 +111,10 @@ pub(crate) async fn reflect(
                 stop = stop_description(response.stop),
                 "reflection parse lỗi — gọi lại đúng một lần"
             );
-            let retried =
-                match drive_reflection(&args, request, reflection_model, &usage_day).await? {
-                    Some(response) => response,
-                    None => return Ok(None),
-                };
+            let retried = match drive_reflection(&args, request, &usage_day).await? {
+                Some(response) => response,
+                None => return Ok(None),
+            };
             parse_reflection_response(&retried).map_err(|second_error| {
                 LearningError::InvalidResponse(format!(
                     "{second_error} (đã gọi lại 1 lần; lỗi lần đầu: {first_error})"
@@ -181,10 +173,17 @@ pub(crate) async fn reflect(
 async fn drive_reflection(
     args: &ReflectionArgs<'_>,
     request: ChatRequest<'_>,
-    reflection_model: &str,
     usage_day: &str,
 ) -> Result<Option<LlmResponse>, LearningError> {
-    let call = args.llm.chat_with_model(request, reflection_model);
+    // Tác vụ phụ: model rẻ nếu cấu hình (lộ trình mục 4), chết thì lùi về model chính
+    // — reflection bỏ một lượt là thiệt hại nhỏ, nhưng để nó chết lặp lại vì một model
+    // ID cũ thì vô lý (cùng gốc rễ với compaction, xem `bean_llm::chat_aux_or_main`).
+    let call = bean_llm::chat_aux_or_main(
+        args.llm,
+        request,
+        args.config.llm.small_model.as_deref(),
+        &args.config.llm.model,
+    );
     let response = tokio::select! {
         biased;
         _ = args.cancel.cancelled() => return Ok(None),

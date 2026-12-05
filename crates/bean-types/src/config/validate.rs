@@ -256,6 +256,13 @@ impl Config {
         {
             return Err(invalid("llm.small_model rỗng — bỏ hẳn hoặc đặt tên model"));
         }
+        if let Some(effort) = self.llm.reasoning_effort.as_deref()
+            && !matches!(effort, "low" | "medium" | "high")
+        {
+            return Err(invalid(format!(
+                "llm.reasoning_effort `{effort}` không hợp lệ — chỉ nhận: low, medium, high"
+            )));
+        }
 
         if self.security.daily_token_budget == 0 {
             return Err(invalid("security.daily_token_budget phải > 0"));

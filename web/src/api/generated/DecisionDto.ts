@@ -3,4 +3,4 @@
 /**
  * Quyết định xác nhận.
  */
-export type DecisionDto = "allow" | "allow_in_session" | "deny";
+export type DecisionDto = "allow" | "allow_in_session" | "allow_in_project" | "deny";

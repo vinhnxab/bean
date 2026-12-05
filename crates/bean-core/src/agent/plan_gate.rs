@@ -141,6 +141,9 @@ impl<'a> Agent<'a> {
                 // Duyệt kế hoạch là quyết định một lần cho lượt — không có tuỳ chọn
                 // "cho phép cả phiên": phiên sau phải lập kế hoạch và xin duyệt lại.
                 allow_in_session: false,
+                // Cũng không có tuỳ chọn project (D32): duyệt kế hoạch là việc một lượt,
+                // project-allow chỉ dành cho tool `Confirm` lặp lại nhiều lần.
+                allow_in_project: false,
                 timeout: CONFIRM_TIMEOUT,
                 role,
             })
@@ -164,7 +167,9 @@ impl<'a> Agent<'a> {
                 .await?;
                 io.on_tool_end(&call.id, &call.name, true, &message);
             }
-            Some(Decision::AllowInSession) | Some(Decision::Deny) => {
+            Some(Decision::AllowInSession)
+            | Some(Decision::AllowInProject)
+            | Some(Decision::Deny) => {
                 audit.decision = "deny";
                 audit.decided_by = actor.unwrap_or_else(|| "user".into());
                 record_audit(self.audit.as_ref(), &audit);

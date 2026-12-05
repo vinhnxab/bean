@@ -137,6 +137,9 @@ pub enum RunEvent {
         risk: Risk,
         /// Có được chọn “cho phép trong phiên” không.
         allow_session_option: bool,
+        /// Có được hiện tuỳ chọn “Luôn cho phép (project)” không (D32) — chỉ với tool
+        /// `Confirm`, không khớp deny-list, không phải run nền.
+        allow_project_option: bool,
         /// Số giây được chờ trước khi thành DENY.
         timeout_seconds: u32,
         /// Role của agent đang chờ duyệt; `None` khi RBAC tắt.

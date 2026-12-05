@@ -7,8 +7,8 @@
 pub use bean_memory::memory_tools;
 pub use bean_memory::store::{
     self, ConfirmLogEntry, MemoryRecord, MemorySearchHit, MemorySource, MemoryStore, MessageRecord,
-    OutboxEntry, SessionInfo, SessionSummary, SqliteStore, Store, StoreError, StoredMessage,
-    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    OutboxEntry, ProjectToolAllow, SessionInfo, SessionSummary, SqliteStore, Store, StoreError,
+    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 pub use bean_memory::work_tools;
 // Sub-trait (ISP, xem `bean_memory::traits`) re-export để consumer đi qua facade
@@ -16,5 +16,5 @@ pub use bean_memory::work_tools;
 // trùng tên struct in-memory `MemoryStore` nên alias `MemoryStoreTrait`.
 pub use bean_memory::traits::{
     ConfirmLogStore, McpClientStore, MemoryStore as MemoryStoreTrait, MessageStore, OutboxStore,
-    SessionStore, TaskStore, UsageStore, WebSessionStore,
+    ProjectAllowStore, SessionStore, TaskStore, UsageStore, WebSessionStore,
 };

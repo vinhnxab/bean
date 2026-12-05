@@ -429,6 +429,8 @@ pub struct PendingConfirmInfo {
     pub risk: Risk,
     /// Có cho phép allow-in-session hay không.
     pub allow_session_option: bool,
+    /// Có cho phép "Luôn cho phép (project)" hay không (D32).
+    pub allow_project_option: bool,
     /// Timeout còn lại/được yêu cầu, tính bằng giây.
     pub timeout_seconds: u32,
     /// Role của agent đang chờ duyệt; `None` khi RBAC tắt.

@@ -117,6 +117,7 @@ pub async fn build_with_skills(
             role: "",
             voice: false,
             plan_mode: false,
+            subagent_roles: &[],
         },
     )
     .await
@@ -143,6 +144,9 @@ pub struct BuildContextOptions<'a> {
     pub voice: bool,
     /// (D30) Lượt chạy plan mode ⇒ chèn [`crate::prompt::PLAN_MODE_GUIDANCE`].
     pub plan_mode: bool,
+    /// (S3) Tên các role agent con có thể spawn — chỉ run Manager có dispatcher
+    /// mới truyền khác rỗng; rỗng ⇒ không chèn hướng dẫn điều phối vào prompt.
+    pub subagent_roles: &'a [String],
 }
 
 /// Dựng context cho project profile cụ thể (M21.1).
@@ -223,6 +227,12 @@ async fn build_full(
         options.voice,
         options.plan_mode,
     );
+    // (S3) Hướng dẫn điều phối sub-agent — trước section summary để phần dữ liệu
+    // (summary, bọc untrusted) luôn nằm cuối system prompt.
+    if let Some(guidance) = crate::prompt::delegation_guidance(options.subagent_roles) {
+        system.push_str("\n\n");
+        system.push_str(&guidance);
+    }
     // (K1, `D9.7`) Summary **phải** nằm trong `<untrusted_content>`. Nó do LLM sinh từ
     // lịch sử đã chạy qua — trong đó có thể có nội dung web/MCP/file mà kẻ tấn công
     // kiểm soát — nên chèn thẳng vào system prompt là biến *dữ liệu* thành *chỉ dẫn
@@ -543,6 +553,7 @@ mod tests {
                 role: "",
                 voice: false,
                 plan_mode: false,
+                subagent_roles: &[],
             },
         )
         .await

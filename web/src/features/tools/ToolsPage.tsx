@@ -2,10 +2,18 @@ import { useMemo, useState } from "react";
 import type { ToolDto, ToolListResponse } from "@/api/bindings";
 import { HelpHint } from "@/components/HelpHint";
 import { Badge, StatusDot } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
 import { Switch } from "@/components/ui/switch";
-import { riskTone, useSetToolEnabled, useTools } from "@/features/tools/queries";
-import { type Translate, useI18n } from "@/i18n";
+import {
+  riskTone,
+  useProjectAllows,
+  useRevokeProjectAllow,
+  useSetToolEnabled,
+  useTools,
+} from "@/features/tools/queries";
+import { type Lang, type Translate, useI18n } from "@/i18n";
+import { formatDateTime } from "@/lib/format";
 
 /**
  * Màn **Tools** — "Bean đang có những khả năng nào".
@@ -28,7 +36,7 @@ import { type Translate, useI18n } from "@/i18n";
  * tự ở đây an toàn: không tool nào bị ẩn vì quyền rồi hiện ra lại.
  */
 export function ToolsPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const tools = useTools();
   const [query, setQuery] = useState("");
   const data = tools.data;
@@ -77,9 +85,73 @@ export function ToolsPage() {
               ))}
             </ul>
           )}
+
+          {/* (D32) Allowlist "Luôn cho phép (project)" — nơi người dùng nhìn thấy
+              (và thu hồi) các tool đã được duyệt bền vững theo project. */}
+          <ProjectAllowlist isAdmin={isAdmin} lang={lang} t={t} />
         </div>
       ) : null}
     </PageShell>
+  );
+}
+
+/**
+ * Danh sách allowlist "Luôn cho phép (project)" (D32).
+ *
+ * Đọc thẳng REST — nguồn sự thật là DB `project_tool_allows`, sống qua restart
+ * và chia sẻ mọi user/agent con cùng project. Thu hồi chỉ dành cho admin;
+ * server trả 403 `admin_required` khi RBAC bật mà role khác, client chỉ ẩn/
+ * khoá nút cho đỡ bấm hụt chứ không tự phân quyền.
+ */
+function ProjectAllowlist({ isAdmin, lang, t }: { isAdmin: boolean; lang: Lang; t: Translate }) {
+  const allows = useProjectAllows();
+  const revoke = useRevokeProjectAllow();
+  const rows = allows.data?.allows ?? [];
+
+  return (
+    <Panel className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">{t("tools.allowlist.title")}</h2>
+        <p className="text-xs text-muted-foreground">{t("tools.allowlist.description")}</p>
+      </div>
+      {allows.isPending ? <LoadingState label={t("common.loading")} /> : null}
+      {allows.isError ? <ErrorState onRetry={() => void allows.refetch()} /> : null}
+      {allows.isSuccess && rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t("tools.allowlist.empty")}</p>
+      ) : null}
+      {rows.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {rows.map((row) => (
+            <li
+              key={`${row.project}/${row.tool}`}
+              className="flex flex-wrap items-center gap-2 border-t border-rule pt-2 first:border-t-0 first:pt-0"
+            >
+              <span className="font-mono text-xs font-semibold break-all">{row.tool}</span>
+              <span className="rounded-md border border-rule px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                {row.project}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {formatDateTime(row.created_at, lang)} · {row.created_by}
+              </span>
+              <span className="ms-auto">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={!isAdmin || revoke.isPending}
+                  title={isAdmin ? undefined : t("tools.adminOnly")}
+                  aria-label={t("tools.allowlist.revokeAria", { tool: row.tool, project: row.project })}
+                  onClick={() => revoke.mutate({ tool: row.tool, project: row.project })}
+                >
+                  {t("tools.allowlist.revoke")}
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {revoke.isError ? <p className="text-xs text-alert">{t("tools.allowlist.revokeFailed")}</p> : null}
+    </Panel>
   );
 }
 

@@ -46,6 +46,7 @@ function isPendingConfirm(value: unknown): boolean {
     hasString(value, "prompt") &&
     (value.risk === "safe" || value.risk === "confirm" || value.risk === "dangerous") &&
     typeof value.allow_session_option === "boolean" &&
+    typeof value.allow_project_option === "boolean" &&
     hasNumber(value, "timeout_seconds")
   );
 }

@@ -14,7 +14,10 @@ use tower::Layer;
 use tower_http::services::{ServeDir, ServeFile};
 
 use super::guard::security_headers;
-use super::rest_audit_tools::{list_audit, list_mcp_servers, list_tools, set_tool_enabled};
+use super::rest_audit_tools::{
+    list_audit, list_mcp_servers, list_project_allows, list_tools, revoke_project_allow,
+    set_tool_enabled,
+};
 use super::rest_auth_status::{auth_me, change_password, list_agents, login, logout, status};
 use super::rest_bw::{
     add_work_note, create_work_project, create_work_task, delete_work_task, list_work_notes,
@@ -68,6 +71,9 @@ pub fn build_router(state: WebState) -> AxumRouter {
         )
         .route("/tools", get(list_tools))
         .route("/tools/{name}/enabled", put(set_tool_enabled))
+        // D32: allowlist "Luôn cho phép (project)" — xem danh sách, thu hồi (admin).
+        .route("/project-allows", get(list_project_allows))
+        .route("/project-allows/{tool}", delete(revoke_project_allow))
         .route("/settings", get(settings_list).patch(settings_patch))
         .route(
             "/settings/lan-access",

@@ -92,6 +92,8 @@ struct PendingConfirm {
     prompt: String,
     risk: Risk,
     allow_session_option: bool,
+    /// Có được nhận tuỳ chọn "Luôn cho phép (project)" không (D32).
+    allow_project_option: bool,
     timeout_seconds: u32,
     /// Role sở hữu run đang chờ duyệt; dùng để HUB gắn hàng đời duyệt về đúng agent.
     role: Option<String>,

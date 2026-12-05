@@ -46,6 +46,8 @@ pub(super) struct ConfirmRequest {
     pub prompt: String,
     /// Có được hiện tuỳ chọn "cho phép trong phiên" không.
     pub allow_session_option: bool,
+    /// Có được hiện tuỳ chọn "Luôn cho phép (project)" không (D32).
+    pub allow_project_option: bool,
     /// Người được phép phản hồi.
     pub actor: String,
     /// Thời gian chờ do adapter xin; còn bị chặn trần bởi `max_timeout`.
@@ -101,6 +103,8 @@ pub(super) struct Announce {
     pub risk: Risk,
     /// Có cho phép "cho phép trong phiên" hay không.
     pub allow_session_option: bool,
+    /// Có cho phép "Luôn cho phép (project)" hay không (D32).
+    pub allow_project_option: bool,
     /// Thời gian chờ đã bị chặn trần, tính bằng giây.
     pub timeout_seconds: u32,
     /// Role của agent đang chờ duyệt (HUB cần nó để gắn về đúng agent).
@@ -127,6 +131,7 @@ impl ConfirmRegistry {
             risk,
             prompt,
             allow_session_option,
+            allow_project_option,
             actor,
             requested_timeout,
             role,
@@ -152,6 +157,7 @@ impl ConfirmRegistry {
                 prompt: prompt.clone(),
                 risk,
                 allow_session_option,
+                allow_project_option,
                 timeout_seconds,
                 role: role.clone(),
                 requested_at,
@@ -165,6 +171,7 @@ impl ConfirmRegistry {
             prompt,
             risk,
             allow_session_option,
+            allow_project_option,
             timeout_seconds,
             role,
         };
@@ -194,6 +201,10 @@ impl ConfirmRegistry {
             return Err(RouterError::ConfirmForbidden);
         }
         if matches!(decision, Decision::AllowInSession) && !pending.allow_session_option {
+            state.confirms.insert(id.clone(), pending);
+            return Err(RouterError::ConfirmForbidden);
+        }
+        if matches!(decision, Decision::AllowInProject) && !pending.allow_project_option {
             state.confirms.insert(id.clone(), pending);
             return Err(RouterError::ConfirmForbidden);
         }
@@ -269,6 +280,7 @@ impl ConfirmRegistry {
                 prompt: pending.prompt.clone(),
                 risk: pending.risk,
                 allow_session_option: pending.allow_session_option,
+                allow_project_option: pending.allow_project_option,
                 timeout_seconds: pending.timeout_seconds,
                 role: pending.role.clone(),
             })

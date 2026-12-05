@@ -17,6 +17,9 @@ export function useUsage(days = USAGE_WINDOW_DAYS) {
     queryKey: queryKeys.usage(days),
     queryFn: ({ signal }) => api.usage(days, signal),
     refetchInterval: 300_000,
+    // Cùng lý do với `useStatus`: tab ẩn lâu quay lại phải thấy số mới ngay,
+    // đỡ chờ tick kế tiếp (endpoint chỉ đọc, refetch khi focus là an toàn).
+    refetchOnWindowFocus: true,
   });
 }
 

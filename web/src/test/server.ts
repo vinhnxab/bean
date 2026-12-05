@@ -47,6 +47,9 @@ export const testServer = setupServer(
   // Ba endpoint "capability" cũng mặc định rỗng vì nhiều màn (chat, hub) tình cờ
   // gọi chúng qua widget chung. Test riêng của từng màn ghi đè theo kịch bản.
   http.get("/api/tools", () => HttpResponse.json(TOOLS_FIXTURE_EMPTY)),
+  // Allowlist "Luôn cho phép (project)" (D32) — mặc định rỗng; ToolsPage luôn
+  // gọi endpoint này nên không handler sẽ spam warning và hiện ErrorState oan.
+  http.get("/api/project-allows", () => HttpResponse.json({ allows: [] })),
   http.get("/api/mcp", () => HttpResponse.json({ servers: [] })),
   http.get("/api/usage", () => HttpResponse.json({ days: [], daily_token_budget: 1000, today_tokens: 0 })),
   http.get("/api/system", () => HttpResponse.json(SYSTEM_FIXTURE)),

@@ -43,6 +43,17 @@ pub struct LlmConfig {
     /// Dùng để đỡ chi phí: model mạnh cho vòng chính, model rẻ cho việc máy móc.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub small_model: Option<String>,
+    /// Mức suy luận gửi kèm request tới endpoint OpenAI-compat (`reasoning_effort`:
+    /// `"low"` | `"medium"` | `"high"`). `None` = không gửi trường này.
+    ///
+    /// Cắt suy luận dài ở nguồn: Qwen3.8 suy luận đốt cả trăm giây trước token đầu
+    /// (TTFT max 144s), đẩy `total_ms` sát trần timeout. Chỉ áp cho **model chính**
+    /// của provider — lượt gọi small model (compaction/reflection) không kèm trường
+    /// này để không làm model phụ không hỗ trợ trả 400. Anthropic bỏ qua (cơ chế
+    /// `thinking` riêng). Giữ ở tầng `[llm]` (không nằm trong profile) để giá trị
+    /// sống sót qua hot-swap và UI không xoá mất khi lưu profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
     /// Bật prompt caching của Anthropic (breakpoint `cache_control` trên system
     /// prompt — phần lặp lại mỗi lượt). Chỉ có tác dụng với provider `anthropic`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -296,6 +307,7 @@ impl Default for LlmConfig {
             providers: Vec::new(),
             fallback_profiles: Vec::new(),
             small_model: None,
+            reasoning_effort: None,
             prompt_cache: false,
             active_profile: DEFAULT_PROFILE_NAME.to_string(),
         }

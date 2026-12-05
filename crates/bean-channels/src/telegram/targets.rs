@@ -35,6 +35,8 @@ pub(super) struct ConfirmTarget {
     pub(super) message_id: i32,
     pub(super) user_id: String,
     pub(super) allow_session: bool,
+    /// (D32) Có được nhận nút "Luôn cho phép (project)" không.
+    pub(super) allow_project: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +61,8 @@ pub(super) fn parse_callback(data: &str) -> Option<ParsedCallback> {
         let decision = match action {
             "a" => Decision::Allow,
             "s" => Decision::AllowInSession,
+            // (D32) "Luôn cho phép (project)".
+            "p" => Decision::AllowInProject,
             "d" => Decision::Deny,
             _ => return None,
         };

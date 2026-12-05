@@ -616,6 +616,58 @@ impl ToolOverrideStore for SqliteStore {
 }
 
 #[async_trait::async_trait]
+impl ProjectAllowStore for SqliteStore {
+    async fn allow_tool_for_project(
+        &self,
+        project: &str,
+        tool: &str,
+        created_by: &str,
+    ) -> Result<(), StoreError> {
+        let project = project.to_string();
+        let tool = tool.to_string();
+        let created_by = created_by.to_string();
+        self.request(move |reply| DbCommand::AllowToolForProject {
+            project,
+            tool,
+            created_by,
+            reply,
+        })
+        .await
+    }
+
+    async fn project_tool_allowed(&self, project: &str, tool: &str) -> Result<bool, StoreError> {
+        let project = project.to_string();
+        let tool = tool.to_string();
+        self.request(move |reply| DbCommand::ProjectToolAllowed {
+            project,
+            tool,
+            reply,
+        })
+        .await
+    }
+
+    async fn project_tool_allows(&self) -> Result<Vec<ProjectToolAllow>, StoreError> {
+        self.request(move |reply| DbCommand::ProjectToolAllows { reply })
+            .await
+    }
+
+    async fn revoke_project_tool_allow(
+        &self,
+        project: &str,
+        tool: &str,
+    ) -> Result<bool, StoreError> {
+        let project = project.to_string();
+        let tool = tool.to_string();
+        self.request(move |reply| DbCommand::RevokeProjectToolAllow {
+            project,
+            tool,
+            reply,
+        })
+        .await
+    }
+}
+
+#[async_trait::async_trait]
 impl ConfirmLogStore for SqliteStore {
     async fn record_confirm(&self, entry: &ConfirmLogEntry) -> Result<(), StoreError> {
         let entry = entry.clone();

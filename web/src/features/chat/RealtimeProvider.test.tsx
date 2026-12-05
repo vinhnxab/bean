@@ -277,6 +277,7 @@ describe("RealtimeProvider — nhắc confirm đang treo khi rời tab (D32)", (
     prompt: "Viết file ghi-chu.md (9 dòng)",
     risk: "confirm",
     allow_session_option: true,
+    allow_project_option: true,
     timeout_seconds: 300,
     role: null,
   };

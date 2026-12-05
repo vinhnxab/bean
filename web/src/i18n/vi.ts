@@ -365,6 +365,13 @@ export const vi = {
   "tools.helpAria": "Giải thích thêm về tool {name}",
   "tools.adminOnly": "Chỉ admin mới bật/tắt được tool",
   "tools.toggleFailed": "Không đổi được trạng thái tool — thử lại.",
+  "tools.allowlist.title": "Luôn cho phép (project)",
+  "tools.allowlist.description":
+    "Tool Confirm đã được duyệt bền vững theo project — sống qua restart, mọi agent con cùng project dùng chung.",
+  "tools.allowlist.empty": "Chưa có tool nào được duyệt bền vững theo project.",
+  "tools.allowlist.revoke": "Thu hồi",
+  "tools.allowlist.revokeAria": "Thu hồi allowlist {tool} cho project {project}",
+  "tools.allowlist.revokeFailed": "Thu hồi thất bại — thử lại.",
   "mcp.title": "MCP server",
   "mcp.description": "Server ngoài mà Bean nạp tool vào registry lúc khởi động.",
   "mcp.hint":
@@ -428,6 +435,7 @@ export const vi = {
   "confirm.action": "Hành động",
   "confirm.allow": "Cho phép",
   "confirm.allowSession": "Cho phép trong phiên",
+  "confirm.allowProject": "Luôn cho phép (project)",
   "confirm.deny": "Từ chối",
   "confirm.expires": "Hết hạn sau",
   "confirm.allowed": "Đã cho phép",
@@ -512,6 +520,9 @@ export const vi = {
   "settings.nav": "Các mục cài đặt",
   "settings.openInSidebar": "Mở cài đặt",
   "settings.closeSidebar": "Đóng cài đặt",
+  "settings.section.general": "Chung",
+  "settings.section.generalDescription":
+    "Ngân sách token, giới hạn vòng lặp, múi giờ — các khoá tầng A áp dụng ngay khi lưu.",
   "settings.section.providers": "Nhà cung cấp",
   "settings.section.voice": "Giọng nói",
   "settings.section.password": "Đổi mật khẩu",
@@ -638,6 +649,10 @@ export const vi = {
     "Nền tảng của máy chủ chưa có bản build — hãy tải artifact phù hợp tay từ trang release.",
   "settings.update.checkFailed": "Không kiểm tra được bản mới.",
   "settings.restartBanner": "Có thay đổi cần khởi động lại Bean để có hiệu lực: {keys}",
+  "general.readonly": "Bean không biết đường dẫn bean.toml (chạy qua CLI/chat) — chỉ xem được.",
+  "general.saved": "Đã lưu",
+  "general.pendingRestart": "Cần khởi động lại Bean để có hiệu lực",
+  "general.listHint": "Phân tách bằng phẩy",
   "advanced.tierBHint":
     "Khoá tầng B chỉ được sửa qua CLI tương tác (`bean config set <khoá> <giá trị>`); một số yêu cầu khởi động lại Bean.",
   "advanced.column.key": "Khoá",

@@ -430,6 +430,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           prompt: item.prompt,
           risk: item.risk,
           allow_session_option: false,
+          allow_project_option: false,
           timeout_seconds: 0,
           role: item.role || null,
           receivedAt: Date.parse(item.resolved_at) || Date.now(),

@@ -44,6 +44,11 @@ max_tokens = 4096
 # Prompt caching của Anthropic: đánh dấu system prompt là cache ephemeral, giảm mạnh
 # chi phí token lặp lại. Chỉ có tác dụng với provider `anthropic`.
 # prompt_cache = false
+# Mức suy luận của model (endpoint OpenAI-compat, ví dụ Qwen trên AMD): "low" |
+# "medium" | "high". Cắt suy luận dài ở nguồn — model suy luận nhiều giờ cháy hàng
+# trăm giây trước khi trả chữ đầu tiên. Chỉ áp cho model chính; lượt gọi small_model
+# (compaction/reflection) không kèm để không làm model phụ trả 400. Anthropic bỏ qua.
+# reasoning_effort = "low"
 
 [[llm.providers]]
 name = "open-router"

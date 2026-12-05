@@ -14,6 +14,7 @@ function pendingConfirm(overrides: Partial<ConfirmState> = {}): ConfirmState {
     prompt: 'run_shell --command "rm -rf /tmp/demo"',
     risk: "confirm",
     allow_session_option: true,
+    allow_project_option: true,
     timeout_seconds: 2,
     role: null,
     receivedAt: Date.now(),
@@ -201,5 +202,49 @@ describe("ConfirmCard", () => {
     // An toàn: thu gọn không mất nút quyết định và đồng hồ đếm ngược.
     expect(screen.getByRole("button", { name: "Allow" })).toBeInTheDocument();
     expect(screen.getByText(/Expires in/)).toBeInTheDocument();
+  });
+
+  it("(D32) hiện nút 'Always allow (project)' và gửi allow_in_project khi bấm", async () => {
+    const user = userEvent.setup();
+    const onDecision = vi.fn();
+    render(
+      <I18nProvider>
+        <ConfirmCard confirm={pendingConfirm()} onDecision={onDecision} onExpire={vi.fn()} />
+      </I18nProvider>,
+    );
+
+    const projectButton = screen.getByRole("button", { name: "Always allow (project)" });
+    await user.click(projectButton);
+    expect(onDecision).toHaveBeenCalledWith("allow_in_project");
+  });
+
+  it("(D32) ẩn nút project khi server báo allow_project_option = false", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ allow_project_option: false })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Always allow (project)" })).not.toBeInTheDocument();
+  });
+
+  it("(D32) ẩn nút project với Dangerous kể cả khi server báo được phép", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ risk: "dangerous" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Always allow (project)" })).not.toBeInTheDocument();
+    // Nút session cũng ẩn với Dangerous — rào chắn cũ giữ nguyên.
+    expect(screen.queryByRole("button", { name: "Allow for this session" })).not.toBeInTheDocument();
   });
 });

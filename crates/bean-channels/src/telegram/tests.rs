@@ -495,13 +495,15 @@ async fn confirm_button_resolves_through_router() {
     })
     .await;
     let buttons = confirmation_buttons(&confirmation);
-    assert_eq!(buttons.len(), 3);
+    // (D32) Tool `Confirm` có 4 nút: Cho phép / trong phiên / Luôn cho phép (project) / Từ chối.
+    assert_eq!(buttons.len(), 4);
     assert!(
         buttons
             .iter()
             .all(|button| button.callback_data.len() <= 64)
     );
     assert!(buttons[0].callback_data.starts_with('a'));
+    assert!(buttons[2].callback_data.starts_with("p:"));
     transport
         .push_update(callback_update(
             2,

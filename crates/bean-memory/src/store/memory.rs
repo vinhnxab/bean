@@ -81,6 +81,10 @@ pub struct MemoryStore {
     /// `pub(super)` vì impl trait nằm ở `memory_tool_override.rs` (tách ranh giới
     /// nghiệp vụ, giữ `memory.rs` trong trần 1000 dòng).
     pub(super) tool_overrides: RwLock<BTreeMap<String, bool>>,
+    /// Allowlist tool theo project (D32): (project, tool) → (created_at, created_by).
+    /// Khớp schema `project_tool_allows` của SqliteStore — ngữ nghĩa nằm ở
+    /// `memory_project_allow.rs` (tách file cùng lý do `memory_tool_override.rs`).
+    pub(super) project_tool_allows: RwLock<BTreeMap<(String, String), (String, String)>>,
     /// Subscription Web Push (khớp schema `push_subscriptions` của SqliteStore).
     /// `pub(super)` vì impl `PushStore` nằm ở `memory_push.rs` (tách ranh giới
     /// nghiệp vụ, giữ trần số dòng của test kiến trúc).
@@ -116,6 +120,7 @@ impl Default for MemoryStore {
             web_sessions: RwLock::new(Vec::new()),
             mcp_clients: RwLock::new(Vec::new()),
             tool_overrides: RwLock::new(BTreeMap::new()),
+            project_tool_allows: RwLock::new(BTreeMap::new()),
             push_subscriptions: RwLock::new(Vec::new()),
             confirm_log: RwLock::new(Vec::new()),
             work_projects: RwLock::new(Vec::new()),

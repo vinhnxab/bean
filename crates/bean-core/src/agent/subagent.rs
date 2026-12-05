@@ -64,6 +64,11 @@ pub(crate) struct SubagentDispatcher {
     parent_io: Arc<dyn RunIo>,
     /// Chat gốc của Manager: session agent con gắn vào cùng chat để UI nhóm lại.
     parent_chat_id: String,
+    /// (D32) Policy "cho phép trong phiên" của phiên Manager — dùng chung Arc với cha
+    /// để allow của người dùng phủ xuống agent con (một "phiên" theo nghĩa user là
+    /// hội thoại, worker chỉ là chi tiết cài đặt). Dangerous/deny-list/untrusted
+    /// VẪN hỏi lại như thường vì rule đó nằm trong `decide()`, không phải trong set.
+    parent_policy: Arc<SessionPolicy>,
     /// (D30) Plan mode kế thừa từ lượt Manager: agent con bị chặn ghi như cha —
     /// nếu không, `spawn_agent` (Safe) sẽ trở thành đường vòng qua gate của Manager.
     plan_mode: bool,
@@ -84,6 +89,7 @@ impl SubagentDispatcher {
         parent_io: Arc<dyn RunIo>,
         parent_chat_id: String,
         plan_mode: bool,
+        parent_policy: Arc<SessionPolicy>,
     ) -> Self {
         Self {
             store,
@@ -97,6 +103,7 @@ impl SubagentDispatcher {
             parent_io,
             parent_chat_id,
             plan_mode,
+            parent_policy,
         }
     }
 }
@@ -164,9 +171,11 @@ impl SubagentRunner for SubagentDispatcher {
             io: io.clone(),
             role: request.role.clone(),
         };
-        // (e) Policy "cho phép trong phiên" của agent con chỉ sống trong run con —
-        // không dính policy của session Manager.
-        let policy = Arc::new(SessionPolicy::new());
+        // (e) (D32) Agent con **dùng chung** policy "cho phép trong phiên" với Manager:
+        // allow của người dùng trên phiên cha phải phủ xuống worker, nếu không mỗi lần
+        // spawn đều hỏi lại mọi tool Confirm. Số phận an toàn không đổi: Dangerous,
+        // deny-list và untrusted-invalidation vẫn hỏi lại vì chúng là rule của
+        // `decide()`, không nằm trong set allow của policy.
 
         // (f) Chạy vòng lặp của agent con; `subagents: None` = cấm spawn lồng v1.
         let result = run_turn_outcome(RunTurnArgs {
@@ -179,7 +188,7 @@ impl SubagentRunner for SubagentDispatcher {
             user_image: None,
             io,
             cancel: child_cancel,
-            session_policy: Some(policy),
+            session_policy: Some(self.parent_policy.clone()),
             audit: self.audit.clone(),
             channel: SUBAGENT_CHANNEL,
             skills_index: &self.skills_index,

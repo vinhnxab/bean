@@ -11,8 +11,8 @@
 //! cặp `assistant(tool_calls)` và các `tool` result của nó, vì API sẽ trả 400
 //! (agents.md mục 22.1). Trước khi tách, bất biến này nằm lẫn giữa SQL của FTS5 và
 //! hàng đợi task — không ai tìm được nơi cần sửa khi nó sai.
-/// System prompt cho lượt "reflection" chỉ để nén lịch sử (agents.md mục 8.3).
-use bean_llm::{ChatRequest, LlmProvider};
+//! System prompt cho lượt "reflection" chỉ để nén lịch sử (agents.md mục 8.3).
+use bean_llm::{ChatRequest, LlmProvider, chat_aux_or_main};
 use bean_types::{Config, Message, SessionId};
 
 use crate::safe_cut::{check_no_orphan_result, find_compaction_start};
@@ -59,15 +59,16 @@ async fn summarize(
     let day = chrono::Utc::now().format("%Y-%m-%d").to_string();
     ensure_daily_budget(store, &day, config.security.daily_token_budget).await?;
     // Tác vụ phụ: dùng model rẻ nếu cấu hình (lộ trình mục 4), mặc định về model chính.
-    let summary_model = config
-        .llm
-        .small_model
-        .as_deref()
-        .unwrap_or(&config.llm.model);
-    let response = llm
-        .chat_with_model(request, summary_model)
-        .await
-        .map_err(|err| StoreError::Internal(format!("gọi LLM để tóm tắt thất bại: {err}")))?;
+    // `small_model` chết (vd model ID cũ sau khi đổi provider) không được phép giết
+    // compaction — lùi về model chính, nếu không lịch sử phình vô hạn (đã xảy ra thật).
+    let response = chat_aux_or_main(
+        llm,
+        request,
+        config.llm.small_model.as_deref(),
+        &config.llm.model,
+    )
+    .await
+    .map_err(|err| StoreError::Internal(format!("gọi LLM để tóm tắt thất bại: {err}")))?;
     let usage = record_usage(store, &day, response.usage).await?;
     let used = u64::from(usage.total());
     if used > config.security.daily_token_budget {

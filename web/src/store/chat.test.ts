@@ -426,6 +426,7 @@ describe("confirm log S4", () => {
     expect(state.receivedAt).toBe(Date.parse(logRow.resolved_at));
     expect(state.timeout_seconds).toBe(0);
     expect(state.allow_session_option).toBe(false);
+    expect(state.allow_project_option).toBe(false);
 
     // Seed lặp lại (history refetch) không đổi trạng thái đã chốt.
     useChatStore.getState().hydrateConfirms(7, [logRow]);
@@ -442,6 +443,7 @@ describe("confirm log S4", () => {
       prompt: "run_shell command=ls",
       risk: "safe",
       allow_session_option: true,
+      allow_project_option: true,
       timeout_seconds: 60,
       role: null,
     });
@@ -465,6 +467,7 @@ describe("confirm log S4", () => {
       prompt: "run_shell command=ls",
       risk: "safe",
       allow_session_option: false,
+      allow_project_option: false,
       timeout_seconds: 60,
       role: null,
     });

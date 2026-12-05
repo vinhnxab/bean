@@ -46,7 +46,10 @@ use super::q_task::{
     claim_task, create_task, delete_task, delete_task_for_session, due_tasks, list_tasks,
     list_tasks_for_session, set_task_enabled, set_task_status,
 };
-use super::q_tool::{set_tool_enabled, tool_overrides};
+use super::q_tool::{
+    allow_tool_for_project, project_tool_allowed, project_tool_allows, revoke_project_tool_allow,
+    set_tool_enabled, tool_overrides,
+};
 use super::q_usage_web::{
     add_usage, add_usage_by_role, create_web_session, delete_all_web_sessions, delete_web_session,
     get_web_session, read_usage, read_usage_by_role, touch_web_session,
@@ -346,6 +349,31 @@ pub(super) fn dispatch(conn: &mut Connection, cmd: DbCommand) {
         }
         DbCommand::ToolOverrides { reply } => {
             let _ = reply.send(tool_overrides(conn));
+        }
+        DbCommand::AllowToolForProject {
+            project,
+            tool,
+            created_by,
+            reply,
+        } => {
+            let _ = reply.send(allow_tool_for_project(conn, &project, &tool, &created_by));
+        }
+        DbCommand::ProjectToolAllowed {
+            project,
+            tool,
+            reply,
+        } => {
+            let _ = reply.send(project_tool_allowed(conn, &project, &tool));
+        }
+        DbCommand::ProjectToolAllows { reply } => {
+            let _ = reply.send(project_tool_allows(conn));
+        }
+        DbCommand::RevokeProjectToolAllow {
+            project,
+            tool,
+            reply,
+        } => {
+            let _ = reply.send(revoke_project_tool_allow(conn, &project, &tool));
         }
         DbCommand::MemorySave { text, tags, reply } => {
             let _ = reply.send(memory_save_row(conn, &text, &tags));

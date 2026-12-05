@@ -746,6 +746,7 @@ enum CliEventAction {
         id: String,
         prompt: String,
         allow_session: bool,
+        allow_project: bool,
     },
     Done,
     Ignore,
@@ -834,11 +835,13 @@ fn render_event(
             confirm_id,
             prompt,
             allow_session_option,
+            allow_project_option,
             ..
         } => CliEventAction::Confirm {
             id: confirm_id.to_string(),
             prompt,
             allow_session: allow_session_option,
+            allow_project: allow_project_option,
         },
         RunEvent::ConfirmResolved { outcome, .. } => {
             let _ = writeln!(out, "[xác nhận] {outcome:?}");
@@ -866,10 +869,12 @@ fn render_event(
     }
 }
 
-pub(crate) fn parse_decision(answer: &str, allow_session: bool) -> Decision {
+pub(crate) fn parse_decision(answer: &str, allow_session: bool, allow_project: bool) -> Decision {
     match answer.trim().to_lowercase().as_str() {
         "y" | "yes" => Decision::Allow,
         "s" | "session" | "allow-in-session" if allow_session => Decision::AllowInSession,
+        // (D32) "p" = Luôn cho phép cho cả project (lưu DB, sống qua restart).
+        "p" | "project" | "allow-in-project" if allow_project => Decision::AllowInProject,
         _ => Decision::Deny,
     }
 }
@@ -945,12 +950,19 @@ async fn run_interactive(
                 id,
                 prompt,
                 allow_session,
+                allow_project,
             } => {
                 println!("[xác nhận] {prompt}");
-                let suffix = if allow_session { "y/n/s" } else { "y/n" };
+                let suffix = if allow_session && allow_project {
+                    "y/n/s/p"
+                } else if allow_session {
+                    "y/n/s"
+                } else {
+                    "y/n"
+                };
                 match editor.readline(&format!("Cho phép? ({suffix}): ")) {
                     Ok(answer) => {
-                        let decision = parse_decision(&answer, allow_session);
+                        let decision = parse_decision(&answer, allow_session, allow_project);
                         if let Err(error) = router.resolve_confirm(&id, decision, "cli:local").await
                         {
                             eprintln!("không resolve confirm: {error}");
@@ -1045,10 +1057,11 @@ async fn run_piped(
                 id,
                 prompt,
                 allow_session,
+                allow_project,
             } => {
                 println!("[xác nhận] {prompt}");
                 let answer = lines.lock().await.pop_front().unwrap_or_default();
-                let decision = parse_decision(&answer, allow_session);
+                let decision = parse_decision(&answer, allow_session, allow_project);
                 if let Err(error) = router.resolve_confirm(&id, decision, "cli:local").await {
                     eprintln!("không resolve confirm: {error}");
                 }

@@ -7,7 +7,11 @@ import type { RunningInfo } from "./RunningInfo";
 /**
  * Message server gửi qua WebSocket.
  */
-export type ServerMsg = { "type": "sync", running: Array<RunningInfo>, pending_confirms: Array<PendingConfirm>, } | { "type": "queued", session_id: number, run_id: string, position: number, } | { "type": "text", session_id: number, run_id: string, text: string, } | { "type": "text_delta", session_id: number, run_id: string, text: string, index: number, reset: boolean, } | { "type": "reasoning_delta", session_id: number, run_id: string, text: string, index: number, reset: boolean, } | { "type": "tool_start", session_id: number, run_id: string, id: string, tool: string, summary: string, args_preview: string, } | { "type": "tool_end", session_id: number, run_id: string, id: string, ok: boolean, output_preview: string, } | { "type": "plan", session_id: number, run_id: string, steps: Array<PlanStepDto>, } | { "type": "confirm_request", session_id: number, run_id: string, confirm_id: string, prompt: string, risk: RiskDto, allow_session_option: boolean, timeout_seconds: number, 
+export type ServerMsg = { "type": "sync", running: Array<RunningInfo>, pending_confirms: Array<PendingConfirm>, } | { "type": "queued", session_id: number, run_id: string, position: number, } | { "type": "text", session_id: number, run_id: string, text: string, } | { "type": "text_delta", session_id: number, run_id: string, text: string, index: number, reset: boolean, } | { "type": "reasoning_delta", session_id: number, run_id: string, text: string, index: number, reset: boolean, } | { "type": "tool_start", session_id: number, run_id: string, id: string, tool: string, summary: string, args_preview: string, } | { "type": "tool_end", session_id: number, run_id: string, id: string, ok: boolean, output_preview: string, } | { "type": "plan", session_id: number, run_id: string, steps: Array<PlanStepDto>, } | { "type": "confirm_request", session_id: number, run_id: string, confirm_id: string, prompt: string, risk: RiskDto, allow_session_option: boolean, 
+/**
+ * (D32) Có được hiện nút "Luôn cho phép (project)" không.
+ */
+allow_project_option: boolean, timeout_seconds: number, 
 /**
  * Role của agent đang chờ duyệt; `null` khi RBAC tắt.
  */

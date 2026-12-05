@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod anthropic;
+mod aux_model;
 mod error;
 mod factory;
 mod failover;
@@ -28,6 +29,7 @@ mod schema;
 mod stream;
 
 pub use anthropic::AnthropicProvider;
+pub use aux_model::chat_aux_or_main;
 pub use error::LlmError;
 pub use factory::{build_fallback_providers, build_provider};
 pub use failover::{FailoverProvider, should_failover};

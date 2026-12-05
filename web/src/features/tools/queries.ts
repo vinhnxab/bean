@@ -32,6 +32,34 @@ export function useSetToolEnabled() {
   });
 }
 
+/**
+ * Allowlist "Luôn cho phép (project)" (D32) — tool `Confirm` đã được duyệt bền
+ * vững theo project (bảng `project_tool_allows`), sống qua restart và chia sẻ
+ * mọi user/agent con cùng project.
+ */
+export function useProjectAllows() {
+  return useQuery({
+    queryKey: queryKeys.projectAllows,
+    queryFn: ({ signal }) => api.listProjectAllows(signal),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * Thu hồi một dòng allowlist (chỉ admin). Idempotent: tool không có trong
+ * allowlist trả `revoked: false` — vẫn invalidate để UI đồng bộ server.
+ */
+export function useRevokeProjectAllow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tool, project }: { tool: string; project: string }) =>
+      api.revokeProjectAllow(tool, project),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projectAllows });
+    },
+  });
+}
+
 /** Nhãn rủi ro → tone của `Badge`; tone mang cả hình khối, không chỉ màu. */
 export function riskTone(risk: "safe" | "confirm" | "dangerous") {
   switch (risk) {

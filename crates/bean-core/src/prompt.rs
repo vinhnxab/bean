@@ -178,16 +178,78 @@ fn role_guidance(role: &str) -> Option<&'static str> {
     }
 }
 
+/// Hướng dẫn điều phối sub-agent (S3), hoặc `None` khi không có agent con.
+///
+/// Chỉ gọi khi run Manager có dispatcher và `[[roles]]` khai báo ít nhất một role —
+/// khi đó tool `spawn_agent` mới thật sự dùng được. Liệt kê **đúng tên role từ
+/// config** để model không phải đoán (gọi sai tên thì dispatcher fail-closed).
+/// Tiếng Anh như phần còn lại của system prompt. Không có trong danh sách này,
+/// model chỉ thấy tool mà không hiểu khi nào nên ủy quyền — nguyên nhân nó tự
+/// làm toàn bộ công việc dev thay vì giao cho role `developer`.
+#[must_use]
+pub(crate) fn delegation_guidance(subagent_roles: &[String]) -> Option<String> {
+    if subagent_roles.is_empty() {
+        return None;
+    }
+    let roles = subagent_roles.join(", ");
+    Some(format!(
+        r"# Delegation (subagents)
+Workers are available via spawn_agent(role, task). A worker runs with its own role permissions,
+session and token budget, then reports back {{status, summary, session_id}}. Workers do NOT see
+this conversation, so `task` must be fully self-contained (goal, relevant paths, done criteria).
+- Delegate hands-on multi-step work that is separable from the conversation — implementing or
+  refactoring code, scaffolding a project, running builds and fixing errors — to the matching
+  role below instead of doing every step yourself. You orchestrate: split the work, review each
+  report, and summarize for the user.
+- Keep quick lookups and steps that need conversation context yourself; never spawn a worker
+  for a trivial single-tool step.
+Available roles: {roles}"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use super::{absolute_workspace, system_prompt};
+    use super::{absolute_workspace, delegation_guidance, system_prompt};
     use bean_types::config::AgentConfig;
     use std::path::Path;
 
     fn prompt_for(role: &str) -> String {
         system_prompt(&AgentConfig::default(), "", "", "", role, false, false)
+    }
+
+    /// (S3) Có role ⇒ khối hướng dẫn điều phối xuất hiện, liệt kê đúng tên role.
+    #[test]
+    fn delegation_guidance_lists_configured_roles() {
+        let roles = vec![
+            "admin".to_string(),
+            "developer".to_string(),
+            "qa".to_string(),
+        ];
+        let guidance = delegation_guidance(&roles).expect("có role ⇒ phải có guidance");
+        assert!(guidance.contains("spawn_agent(role, task)"), "{guidance}");
+        assert!(
+            guidance.contains("Available roles: admin, developer, qa"),
+            "{guidance}"
+        );
+        // Model phải hiểu agent con không thấy hội thoại để viết `task` tự đủ.
+        assert!(guidance.contains("do NOT see"), "{guidance}");
+    }
+
+    /// (S3) Không có role (test/CLI/MCP, hoặc `[[roles]]` rỗng) ⇒ không chèn khối —
+    /// tránh hứa một tool `spawn_agent` mà lời gọi sẽ chỉ trả lỗi.
+    #[test]
+    fn delegation_guidance_absent_without_roles() {
+        assert!(delegation_guidance(&[]).is_none());
+    }
+
+    /// (S3) Hướng dẫn điều phối không lọt vào system_prompt mặc định — nó chỉ được
+    /// chèn qua `build_full` khi có dispatcher, system_prompt không tự biết về nó.
+    #[test]
+    fn base_system_prompt_does_not_mention_delegation() {
+        let prompt = prompt_for("admin");
+        assert!(!prompt.contains("Delegation"), "{prompt}");
     }
 
     /// M24 mục 5: vai trò marketing phải được nhắc **không bịa số liệu/testimonial** và

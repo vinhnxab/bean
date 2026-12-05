@@ -198,6 +198,19 @@ export function ConfirmCard({
                 {t("confirm.allowSession")}
               </button>
             ) : null}
+            {/* (D32) "Luôn cho phép (project)": bền vững theo project, sống qua restart.
+                Server đã chặn Dangerous + deny-list + untrusted sóng, UI chỉ ẩn khi
+                server báo không được phép. */}
+            {confirm.allow_project_option && confirm.risk !== "dangerous" ? (
+              <button
+                type="button"
+                onClick={() => decide("allow_in_project")}
+                disabled={confirm.resolution === "submitting" || remaining === 0}
+                className="rounded-full border border-brand px-4 py-2 text-sm font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+              >
+                {t("confirm.allowProject")}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => decide("deny")}

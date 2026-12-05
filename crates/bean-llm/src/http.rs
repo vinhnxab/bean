@@ -11,8 +11,22 @@ use reqwest::Client;
 
 use crate::LlmError;
 
-/// Timeout cho một lượt gọi provider (mặc định 5 phút — không có trường cấu hình riêng).
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(300);
+/// Timeout **tổng** cho một lượt gọi provider (backstop cuối, không cấu hình riêng).
+///
+/// Số liệu thật 12-2026: endpoint AMD sinh chỉ ~6–11 tok/s (Qwen3.8) — một bước sinh
+/// 4k token mất ~6 phút, trần 300s/600s cũ giết đúng những stream hợp lệ này khi
+/// model viết dài (đo được nhờ log "lỗi giữa dòng": elapsed 600.004s, stream còn
+/// chảy). 1800s ≈ ~20k token ở 11 tok/s — gấp 4× output lớn nhất từng thấy (4.5k);
+/// treo thật (không byte nào về) bị [`DEFAULT_READ_TIMEOUT`] chặn ở 180s im lặng.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(1800);
+
+/// Timeout **idle** cho mỗi lần đọc response (kể cả lúc chờ headers).
+///
+/// reqwest `read_timeout`: đồng hồ reset theo từng chunk body — stream còn chảy
+/// thì không bao giờ dính, kết nối chết thì bị ngắt sau 3 phút im lặng thay vì
+/// chờ hết trần tổng. Đặt 180s > TTFT lớn nhất quan sát được (144s — lúc prefill
+/// + suy luận chưa byte nào về) để không giết nhầm các bước khởi động chậm.
+pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// Trần ký tự khi nhúng body lỗi vào [`LlmError::HttpStatus`].
 const MAX_ERROR_BODY_CHARS: usize = 500;
@@ -26,6 +40,7 @@ pub fn build_client(timeout: Duration) -> Result<Client, LlmError> {
     Client::builder()
         .user_agent(concat!("bean/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(30))
+        .read_timeout(DEFAULT_READ_TIMEOUT)
         .timeout(timeout)
         .build()
         .map_err(|err| LlmError::Config(format!("không tạo được HTTP client: {err}")))

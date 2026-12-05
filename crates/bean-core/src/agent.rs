@@ -20,13 +20,12 @@ use bean_security::audit::{AuditLog, entry_now};
 use bean_security::checkpoint::{CheckpointStore, RunCheckpoint};
 use bean_security::policy::{PolicyDecision, SessionPolicy, decide, deny_list_reason};
 use bean_security::untrusted::contains_untrusted_block;
-use bean_tools::{AlertSink, SubagentRunner, ToolCtx, ToolError, ToolOutput, WorkspaceCheckpoint};
+use bean_tools::{AlertSink, SubagentRunner, ToolCtx, WorkspaceCheckpoint};
 use bean_types::{
     Config, ImageBlock, LlmDelta, LlmResponse, Message, Risk, RolePermissions, StopReason,
     ToolCall, ToolSpec, Usage,
 };
 use futures_util::StreamExt;
-use tokio::time::timeout;
 
 use crate::run_io::{ConfirmAsk, Decision, RunIo};
 
@@ -46,6 +45,7 @@ mod hooks;
 mod output;
 mod parallel;
 mod plan_gate;
+mod project_allow;
 mod run;
 pub(crate) mod subagent;
 mod tool_call;

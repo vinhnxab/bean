@@ -60,7 +60,8 @@ pub fn build_provider(
                 key,
                 config.base_url.as_deref(),
                 &config.api_key_env,
-            )?;
+            )?
+            .with_reasoning_effort(config.reasoning_effort.clone());
             Ok(Arc::new(provider))
         }
     }

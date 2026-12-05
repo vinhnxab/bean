@@ -25,6 +25,8 @@ pub struct OpenAiCompatProvider {
     api_key_env: String,
     model: String,
     client: reqwest::Client,
+    /// `reasoning_effort` gửi kèm request cho model chính (xem `LlmConfig`).
+    reasoning_effort: Option<String>,
 }
 
 impl fmt::Debug for OpenAiCompatProvider {
@@ -58,7 +60,27 @@ impl OpenAiCompatProvider {
             api_key_env: api_key_env.to_string(),
             model: model.into(),
             client: http::build_client(http::DEFAULT_TIMEOUT)?,
+            reasoning_effort: None,
         })
+    }
+
+    /// Đặt `reasoning_effort` cho model chính (config `[llm].reasoning_effort`).
+    #[must_use]
+    pub fn with_reasoning_effort(mut self, effort: Option<String>) -> Self {
+        self.reasoning_effort = effort.filter(|value| !value.trim().is_empty());
+        self
+    }
+
+    /// Thêm `reasoning_effort` vào body **chỉ khi** gọi đúng model mà provider được
+    /// dựng cho. Lượt override model khác (small model cho compaction/reflection)
+    /// không kèm trường này — model phụ không hỗ trợ sẽ trả 400 và làm hỏng tác vụ
+    /// phụ một cách im lặng.
+    fn apply_reasoning_effort(&self, body: &mut Value, model: &str) {
+        if model == self.model
+            && let Some(effort) = self.reasoning_effort.as_deref()
+        {
+            body["reasoning_effort"] = json!(effort);
+        }
     }
 
     async fn open_stream(&self, body: Value) -> Result<reqwest::Response, LlmError> {
@@ -164,7 +186,8 @@ impl LlmProvider for OpenAiCompatProvider {
         model: &str,
     ) -> Result<LlmResponse, LlmError> {
         ensure_non_empty(&req)?;
-        let body = build_request_body(req, model, false);
+        let mut body = build_request_body(req, model, false);
+        self.apply_reasoning_effort(&mut body, model);
         let endpoint = self.endpoint.clone();
         let client = self.client.clone();
         let api_key = self.api_key.clone();
@@ -219,6 +242,7 @@ impl LlmProvider for OpenAiCompatProvider {
     ) -> Result<LlmStream, LlmError> {
         let mut body = build_request_body(req, model, true);
         body["stream_options"] = json!({ "include_usage": true });
+        self.apply_reasoning_effort(&mut body, model);
         let response = self.open_stream(body).await?;
         Ok(Box::pin(decode_sse(
             response,

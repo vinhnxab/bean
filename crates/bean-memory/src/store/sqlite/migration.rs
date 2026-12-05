@@ -314,6 +314,25 @@ pub(super) fn run_migration(conn: &Connection) -> Result<(), StoreError> {
         conn.pragma_update(None, "user_version", 11)
             .map_err(internal)?;
     }
+    if version < 12 {
+        // D32: "Luôn cho phép (project)" — tool `Confirm` được duyệt bền vững theo
+        // project. `IF NOT EXISTS` ⇒ chạy lại vô hại, kể cả DB mới đã có bảng này
+        // trong `SCHEMA_SQL` (migration v1).
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS project_tool_allows (
+               project TEXT NOT NULL,
+               tool TEXT NOT NULL,
+               created_at TEXT NOT NULL,
+               created_by TEXT NOT NULL DEFAULT '',
+               PRIMARY KEY (project, tool)
+             );",
+        )
+        .map_err(|err| {
+            StoreError::Internal(format!("migration v12 project_tool_allows thất bại: {err}"))
+        })?;
+        conn.pragma_update(None, "user_version", 12)
+            .map_err(internal)?;
+    }
     Ok(())
 }
 

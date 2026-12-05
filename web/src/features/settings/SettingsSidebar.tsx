@@ -4,6 +4,7 @@ import {
   BellRingIcon,
   Building2Icon,
   CpuIcon,
+  GaugeIcon,
   KeyRoundIcon,
   type LucideIcon,
   MessageCircleIcon,
@@ -30,6 +31,11 @@ const SETTINGS_SECTIONS: {
   labelKey: MessageKey;
   icon: LucideIcon;
 }[] = [
+  {
+    to: "/settings/general",
+    labelKey: "settings.section.general",
+    icon: GaugeIcon,
+  },
   {
     to: "/settings/providers",
     labelKey: "settings.section.providers",

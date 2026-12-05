@@ -17,6 +17,11 @@ pub enum Decision {
     /// Cho phép thực hiện trong toàn phiên (chỉ dùng được với tool `Confirm`, không phải
     /// `Dangerous` — agents.md mục 7.2).
     AllowInSession,
+    /// Cho phép **bền vững** cho cả project (D32): tool `Confirm` được lưu DB
+    /// `project_tool_allows`, các lượt sau — kể cả lượt khác, agent con, sau restart —
+    /// không phải hỏi lại. Chỉ hiện cho tool `Confirm`; deny-list và `Dangerous` luôn
+    /// hỏi lại (rào chắn giữ nguyên), run nền (scheduler) không được hưởng.
+    AllowInProject,
     /// Từ chối hành động.
     Deny,
 }
@@ -36,6 +41,11 @@ pub struct ConfirmAsk<'a> {
     pub prompt: &'a str,
     /// Có được hiện tuỳ chọn "cho phép trong phiên" không.
     pub allow_in_session: bool,
+    /// Có được hiện tuỳ chọn "Luôn cho phép (project)" không (D32). Điều kiện giống
+    /// `allow_in_session` (chỉ tool `Confirm`, không khớp deny-list) — nhưng **không**
+    /// bị untrusted vô hiệu: nếu bị thì dev lượt nào cũng đọc file → vẫn hỏi liên tục,
+    /// tính năng vô dụng (quyết định thiết kế D32). Rào chắn deny-list/Dangerous giữ nguyên.
+    pub allow_in_project: bool,
     /// Thời gian chờ (thường 300s).
     pub timeout: Duration,
     /// Role của run xin duyệt (`permissions.role`); `None` khi RBAC tắt. HUB dùng nó

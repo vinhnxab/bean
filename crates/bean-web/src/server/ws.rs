@@ -194,6 +194,7 @@ async fn run_socket(
                                 let decision = match decision {
                                     DecisionDto::Allow => Decision::Allow,
                                     DecisionDto::AllowInSession => Decision::AllowInSession,
+                                    DecisionDto::AllowInProject => Decision::AllowInProject,
                                     DecisionDto::Deny => Decision::Deny,
                                 };
                                 if state.router.resolve_confirm(&confirm_id, decision, &user_id).await.is_err() {
@@ -368,6 +369,7 @@ fn sync_msg(router: &Router, config: &Config, user_id: &str) -> ServerMsg {
                     Risk::Dangerous => RiskDto::Dangerous,
                 },
                 allow_session_option: item.allow_session_option,
+                allow_project_option: item.allow_project_option,
                 timeout_seconds: item.timeout_seconds,
                 role: item.role,
             })
@@ -491,6 +493,7 @@ fn map_run_event(event: RunEvent) -> Option<ServerMsg> {
             prompt,
             risk,
             allow_session_option,
+            allow_project_option,
             timeout_seconds,
             role,
         } => ServerMsg::ConfirmRequest {
@@ -504,6 +507,7 @@ fn map_run_event(event: RunEvent) -> Option<ServerMsg> {
                 Risk::Dangerous => RiskDto::Dangerous,
             },
             allow_session_option,
+            allow_project_option,
             timeout_seconds,
             role,
         },

@@ -131,10 +131,10 @@ async fn migration_v2_resumes_after_partial_schema_change() {
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    // 11 = đã chạy tới migration mới nhất (v8 `tool_overrides` runtime toggle,
+    // 12 = đã chạy tới migration mới nhất (v8 `tool_overrides` runtime toggle,
     // v9 `push_subscriptions` cho Web Push, v10 `work_*` cho Bean World,
-    // v11 `confirm_log` cho S4).
-    assert_eq!(version, 11);
+    // v11 `confirm_log` cho S4, v12 `project_tool_allows` cho D32).
+    assert_eq!(version, 12);
 }
 
 /// Migration v7 → v8: DB cũ (hàng tồn tại = tool bị tắt, không cột `enabled`)

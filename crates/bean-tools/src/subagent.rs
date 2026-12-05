@@ -79,7 +79,14 @@ pub trait SubagentRunner: Send + Sync {
     ) -> Result<SubagentReport, String>;
 }
 
-/// Tham số `spawn_agent`.
+// Doc comment bên dưới là `description` gửi cho model — viết rõ khi nào dùng.
+/// Giao một nhiệm vụ tự đủ đứng riêng cho agent con (worker) theo role, rồi chờ
+/// báo cáo `{status, summary, session_id}`. Dùng thay vì tự làm toàn bộ khi việc
+/// là "tay chân" nhiều bước và tách được khỏi hội thoại: viết/sửa code, dựng
+/// project, chạy build rồi sửa lỗi — giao cho role phù hợp (ví dụ `developer`);
+/// chạy bộ test có sẵn giao cho `qa`. Tra cứu nhanh và việc cần ngữ cảnh hội
+/// thoại thì tự làm, đừng spawn. Agent con KHÔNG thấy hội thoại của bạn nên
+/// `task` phải tự đủ: mục tiêu, file/đường dẫn liên quan, tiêu chí xong.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SpawnAgentParams {

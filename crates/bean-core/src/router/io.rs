@@ -116,6 +116,7 @@ impl RunIo for RouterIo {
                 risk: ask.risk,
                 prompt: ask.prompt.to_string(),
                 allow_session_option: ask.allow_in_session,
+                allow_project_option: ask.allow_in_project,
                 actor: self.user_id.clone(),
                 requested_timeout: ask.timeout,
                 role: ask.role.map(str::to_string),

@@ -466,3 +466,111 @@ async fn no_api_key_with_base_url_sends_no_authorization() {
         "Ollama-style không được gửi Authorization"
     );
 }
+
+// ===== reasoning_effort (cắt suy luận ở nguồn — M-điều-tra 12-2026) =====
+
+#[tokio::test]
+async fn reasoning_effort_sent_for_main_model_both_paths() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{ "message": { "content": "ok" }, "finish_reason": "stop" }]
+        })))
+        .mount(&server)
+        .await;
+
+    let provider = OpenAiCompatProvider::new(
+        "m",
+        Some(SecretString::from(API_KEY)),
+        Some(&format!("{}/v1", server.uri())),
+        "OPENAI_API_KEY",
+    )
+    .unwrap()
+    .with_reasoning_effort(Some("low".to_string()));
+
+    let messages = [Message::user("x")];
+    provider.chat(request(&messages, &[])).await.unwrap();
+    provider
+        .chat_stream(request(&messages, &[]))
+        .await
+        .unwrap()
+        .next()
+        .await;
+
+    let requests: &[Request] = &server.received_requests().await.unwrap();
+    for req in requests {
+        let body: Value = serde_json::from_slice(&req.body).unwrap();
+        assert_eq!(body["reasoning_effort"], "low", "body: {body}");
+    }
+    assert_eq!(requests.len(), 2, "chat + chat_stream");
+}
+
+#[tokio::test]
+async fn reasoning_effort_not_sent_for_model_override() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{ "message": { "content": "ok" }, "finish_reason": "stop" }]
+        })))
+        .mount(&server)
+        .await;
+
+    let provider = OpenAiCompatProvider::new(
+        "m",
+        Some(SecretString::from(API_KEY)),
+        Some(&format!("{}/v1", server.uri())),
+        "OPENAI_API_KEY",
+    )
+    .unwrap()
+    .with_reasoning_effort(Some("high".to_string()));
+
+    // Đường small model (compaction/reflection): chat_with_model với model khác.
+    let messages = [Message::user("x")];
+    let req = request(&messages, &[]);
+    let mut stream = provider
+        .chat_stream_with_model(req, "small-model-phu")
+        .await
+        .unwrap();
+    let _ = stream.next().await;
+
+    let requests: &[Request] = &server.received_requests().await.unwrap();
+    let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(body["model"], "small-model-phu");
+    assert!(
+        body.get("reasoning_effort").is_none(),
+        "model override không được kèm reasoning_effort: {body}"
+    );
+}
+
+#[tokio::test]
+async fn reasoning_effort_empty_string_is_ignored() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{ "message": { "content": "ok" }, "finish_reason": "stop" }]
+        })))
+        .mount(&server)
+        .await;
+
+    let provider = OpenAiCompatProvider::new(
+        "m",
+        Some(SecretString::from(API_KEY)),
+        Some(&format!("{}/v1", server.uri())),
+        "OPENAI_API_KEY",
+    )
+    .unwrap()
+    .with_reasoning_effort(Some("   ".to_string()));
+
+    let messages = [Message::user("x")];
+    provider.chat(request(&messages, &[])).await.unwrap();
+
+    let requests: &[Request] = &server.received_requests().await.unwrap();
+    let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert!(
+        body.get("reasoning_effort").is_none(),
+        "giá trị rỗng coi như không đặt: {body}"
+    );
+}

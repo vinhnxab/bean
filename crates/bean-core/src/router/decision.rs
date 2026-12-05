@@ -121,7 +121,7 @@ impl Router {
             risk: risk_str(resolved.closed.risk).to_string(),
             prompt: resolved.closed.prompt,
             outcome: match decision {
-                Decision::Allow | Decision::AllowInSession => "allowed",
+                Decision::Allow | Decision::AllowInSession | Decision::AllowInProject => "allowed",
                 Decision::Deny => "denied",
             }
             .to_string(),
@@ -138,7 +138,9 @@ impl Router {
             run_id: resolved.run_id,
             confirm_id: id,
             outcome: match decision {
-                Decision::Allow | Decision::AllowInSession => ConfirmOutcome::Allowed,
+                Decision::Allow | Decision::AllowInSession | Decision::AllowInProject => {
+                    ConfirmOutcome::Allowed
+                }
                 Decision::Deny => ConfirmOutcome::Denied,
             },
         });
@@ -170,6 +172,7 @@ impl Router {
             prompt: announce.prompt,
             risk: announce.risk,
             allow_session_option: announce.allow_session_option,
+            allow_project_option: announce.allow_project_option,
             timeout_seconds: announce.timeout_seconds,
             role: announce.role,
         });

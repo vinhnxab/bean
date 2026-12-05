@@ -222,15 +222,22 @@ fn registry_with_probe(probe: Arc<Probe>) -> (tempfile::TempDir, ToolRegistry) {
     (dir, reg)
 }
 
-/// Chạy một lượt với `plan_mode` cấu hình được; trả text cuối của run.
+/// System prompt của từng lượt LLM trong một run — trả về cùng `turn()` để test
+/// assert trên dữ liệu **của chính lượt nó**. (Trước đây harness dùng static dùng
+/// chung giữa các test chạy song song: `last_system_of_last_run()` đọc nhầm run
+/// của test khác và fail bất định.)
+type CapturedSystems = Arc<StdMutex<Vec<String>>>;
+
+/// Chạy một lượt với `plan_mode` cấu hình được; trả text cuối của run và các
+/// system prompt mà provider nhận được.
 async fn turn(
     responses: Vec<LlmResponse>,
     registry: &ToolRegistry,
     io: &TestIo,
     store: &MemoryStore,
     plan_mode: bool,
-) -> Result<String, AgentError> {
-    let systems = Arc::new(StdMutex::new(Vec::new()));
+) -> Result<(String, CapturedSystems), AgentError> {
+    let systems: CapturedSystems = Arc::new(StdMutex::new(Vec::new()));
     let provider = Script {
         responses,
         cursor: AtomicUsize::new(0),
@@ -241,9 +248,8 @@ async fn turn(
     if plan_mode {
         perms = perms.require_plan_approval();
     }
-    SYSTEM_PROMPTS.lock().unwrap().push(Arc::clone(&systems));
 
-    run_turn(RunTurnArgs {
+    let final_text = run_turn(RunTurnArgs {
         subagents: None,
         store,
         registry,
@@ -263,21 +269,8 @@ async fn turn(
         alerts: None,
         checkpoints: None,
     })
-    .await
-}
-
-/// System prompt từng run (lượt LLM đầu tiên) — test 5 đọc để assert hướng dẫn.
-static SYSTEM_PROMPTS: std::sync::Mutex<Vec<Arc<StdMutex<Vec<String>>>>> =
-    std::sync::Mutex::new(Vec::new());
-
-fn last_system_of_last_run() -> String {
-    let runs = SYSTEM_PROMPTS.lock().unwrap();
-    let run = runs.last().expect("ít nhất một run");
-    let prompts = run.lock().unwrap();
-    prompts
-        .first()
-        .cloned()
-        .unwrap_or_else(|| "KHÔNG CÓ LỜI GỌI LLM".to_string())
+    .await?;
+    Ok((final_text, systems))
 }
 
 /// `run_turn` tool result mới nhất của phiên (nội dung `is_error`).
@@ -303,7 +296,7 @@ async fn plan_mode_chan_tool_confirm_truoc_khi_chay() {
     let io = TestIo::new(None); // không ai phản hồi confirm — nhưng gate không hỏi
     let store = MemoryStore::new();
 
-    let final_text = turn(
+    let (final_text, _systems_unused) = turn(
         vec![tool_resp(vec![probe_call("t1")]), text_resp("dừng ở gate")],
         &reg,
         &io,
@@ -338,7 +331,7 @@ async fn plan_mode_tool_safe_van_chay() {
     let io = TestIo::allow_all();
     let store = MemoryStore::new();
 
-    turn(
+    let _systems = turn(
         vec![tool_resp(vec![probe_call("t1")]), text_resp("xong")],
         &reg,
         &io,
@@ -362,7 +355,7 @@ async fn duyet_khoai_mo_khoa_tool_ghi_va_prompt_dung_tu_ke_hoach() {
     let io = TestIo::allow_all();
     let store = MemoryStore::new();
 
-    turn(
+    let _systems = turn(
         vec![
             tool_resp(vec![plan_call(
                 "p1",
@@ -415,7 +408,7 @@ async fn tu_choi_ke_hoach_thi_tool_ghi_van_bi_chan() {
     let io = TestIo::new(Some(Decision::Deny));
     let store = MemoryStore::new();
 
-    turn(
+    let _systems = turn(
         vec![
             tool_resp(vec![plan_call("p1", &["Bước A"])]),
             tool_resp(vec![approval_call("p2")]),
@@ -460,7 +453,7 @@ async fn ngoai_plan_mode_xin_duyet_tra_loi() {
     let io = TestIo::allow_all();
     let store = MemoryStore::new();
 
-    turn(
+    let _systems = turn(
         vec![tool_resp(vec![approval_call("p1")]), text_resp("hiểu rồi")],
         &reg,
         &io,
@@ -494,7 +487,7 @@ async fn system_prompt_co_huong_dan_plan_mode() {
     let (_dir, reg) = registry_with_probe(probe);
     let store = MemoryStore::new();
 
-    turn(
+    let (_, systems_on) = turn(
         vec![text_resp("ok")],
         &reg,
         &TestIo::allow_all(),
@@ -503,12 +496,18 @@ async fn system_prompt_co_huong_dan_plan_mode() {
     )
     .await
     .unwrap();
+    let prompt_on = systems_on
+        .lock()
+        .unwrap()
+        .first()
+        .cloned()
+        .unwrap_or_default();
     assert!(
-        last_system_of_last_run().contains("PLAN MODE"),
-        "system prompt phải nêu plan mode khi bật"
+        prompt_on.contains("PLAN MODE"),
+        "system prompt phải nêu plan mode khi bật: {prompt_on}"
     );
 
-    turn(
+    let (_, systems_off) = turn(
         vec![text_resp("ok")],
         &reg,
         &TestIo::allow_all(),
@@ -517,8 +516,14 @@ async fn system_prompt_co_huong_dan_plan_mode() {
     )
     .await
     .unwrap();
+    let prompt_off = systems_off
+        .lock()
+        .unwrap()
+        .first()
+        .cloned()
+        .unwrap_or_default();
     assert!(
-        !last_system_of_last_run().contains("PLAN MODE"),
-        "system prompt không được nêu plan mode khi tắt"
+        !prompt_off.contains("PLAN MODE"),
+        "system prompt không được nêu plan mode khi tắt: {prompt_off}"
     );
 }

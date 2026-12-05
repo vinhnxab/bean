@@ -414,6 +414,45 @@ pub trait ToolOverrideStore: Send + Sync {
 }
 
 // ============================================================================ //
+// PROJECT ALLOW STORE - Single Responsibility: allowlist tool theo project (D32)
+// ============================================================================ //
+
+/// Một dòng trong `project_tool_allows`: tool được người dùng "Luôn cho phép
+/// trong project" (D32) — quyết định tường minh, bền vững qua các phiên.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectToolAllow {
+    pub project: String,
+    pub tool: String,
+    pub created_at: String,
+    pub created_by: String,
+}
+
+#[async_trait::async_trait]
+pub trait ProjectAllowStore: Send + Sync {
+    /// Cho phép tool cho cả project; `created_by` là ai đã ra quyết định (audit).
+    /// Idempotent (UPSERT) — cho phép lại chỉ làm mới metadata.
+    async fn allow_tool_for_project(
+        &self,
+        project: &str,
+        tool: &str,
+        created_by: &str,
+    ) -> Result<(), StoreError>;
+
+    /// Tool đã được allowlist cho project?
+    async fn project_tool_allowed(&self, project: &str, tool: &str) -> Result<bool, StoreError>;
+
+    /// Mọi allow đang hiệu lực (sort theo project, tool) — màn quản lý UI.
+    async fn project_tool_allows(&self) -> Result<Vec<ProjectToolAllow>, StoreError>;
+
+    /// Thu hồi allow; `false` khi cặp (project, tool) không tồn tại.
+    async fn revoke_project_tool_allow(
+        &self,
+        project: &str,
+        tool: &str,
+    ) -> Result<bool, StoreError>;
+}
+
+// ============================================================================ //
 // PUSH STORE - Single Responsibility: Web Push subscriptions
 // ============================================================================ //
 

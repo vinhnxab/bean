@@ -113,6 +113,10 @@ fn invalid_semantic_values_are_rejected() {
         ("[llm]\nmax_tokens = 0\n", "llm.max_tokens"),
         ("[llm]\nsmall_model = \"\"\n", "llm.small_model"),
         (
+            "[llm]\nreasoning_effort = \"extreme\"\n",
+            "llm.reasoning_effort",
+        ),
+        (
             "[llm]\nfallback_profiles = [\"khong-ton-tai\"]\n",
             "llm.fallback_profiles",
         ),
@@ -188,6 +192,22 @@ api_key_env = \"\"
     let config = Config::load(&path).unwrap();
     assert_eq!(config.llm.fallback_profiles, ["default", "spare"]);
     assert_eq!(config.llm.small_model.as_deref(), Some("m-re"));
+    drop(dir);
+}
+
+#[test]
+fn reasoning_effort_valid_values_are_accepted() {
+    for effort in ["low", "medium", "high"] {
+        let body = format!("[llm]\nreasoning_effort = \"{effort}\"\n");
+        let (dir, path) = write_config(&body);
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.llm.reasoning_effort.as_deref(), Some(effort));
+        drop(dir);
+    }
+    // Không đặt ⇒ None, không lỗi.
+    let (dir, path) = write_config("[llm]\n");
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.llm.reasoning_effort, None);
     drop(dir);
 }
 
