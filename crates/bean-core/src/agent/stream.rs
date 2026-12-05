@@ -114,10 +114,22 @@ impl<'a> Agent<'a> {
         io: &dyn RunIo,
         cancel: &tokio_util::sync::CancellationToken,
     ) -> Result<LlmResponse, AgentError> {
+        // Mở kết nối stream 1 lần (provider tự retry nội bộ đối với 429/5xx/mạng).
+        // Không retry ở tầng stream khi mở kết nối: provider đã hết lượt thì thêm
+        // retry ở đây sẽ nhân số request (ví dụ 500 → 4 request provider × 3 lần
+        // stream = 12). Chỉ retry khi lỗi **giữa dòng** (sau khi đã nhận được ≥1 delta).
+        let mut stream = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(AgentError::Cancelled),
+            s = self.llm.chat_stream_with_model(req, model) => s?,
+        };
+
+        io.on_text_delta("", 0, true);
+        io.on_reasoning_delta("", 0, true);
+
         const MAX_STREAM_RETRIES: u32 = 2;
         let mut last_error: Option<LlmError> = None;
         let mut delta_index: u32 = 0;
-
         for attempt in 0..=MAX_STREAM_RETRIES {
             if attempt > 0 {
                 io.on_text_delta("", delta_index, true);
@@ -125,32 +137,6 @@ impl<'a> Agent<'a> {
                 delta_index += 1;
                 let delay = std::time::Duration::from_millis(500 * (1u64 << (attempt - 1)));
                 tokio::time::sleep(delay).await;
-            }
-
-            let mut stream = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => return Err(AgentError::Cancelled),
-            s = self.llm.chat_stream_with_model(req, model) => match s {
-                Ok(s) => s,
-                Err(e) => {
-                    if attempt < MAX_STREAM_RETRIES {
-                        tracing::warn!(
-                            step,
-                            provider = self.llm.name(),
-                            attempt = attempt + 1,
-                            total = MAX_STREAM_RETRIES + 1,
-                            error = %e.to_string(),
-                            "provider khong mo duoc stream — thu lai"
-                        );
-                        continue;
-                    }
-                    return Err(e.into());
-                }
-            }};
-
-            if attempt == 0 {
-                io.on_text_delta("", 0, true);
-                io.on_reasoning_delta("", 0, true);
             }
 
             let step_started = std::time::Instant::now();
