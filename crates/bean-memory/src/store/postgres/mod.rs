@@ -476,18 +476,33 @@ impl MessageStore for PostgresStore {
     async fn list_messages(
         &self,
         session: SessionId,
+        before_seq: Option<u64>,
         limit: usize,
     ) -> Result<Vec<StoredMessage>, StoreError> {
-        let rows = sqlx::query(
-            r#"SELECT seq, role, content_json, created_at
-               FROM messages
-               WHERE session_id = $1
-               ORDER BY seq DESC LIMIT $2"#,
-        )
-        .bind(session.get())
-        .bind(limit as i64)
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = if let Some(before) = before_seq {
+            sqlx::query(
+                r#"SELECT seq, role, content_json, created_at
+                   FROM messages
+                   WHERE session_id = $1 AND seq < $2
+                   ORDER BY seq DESC LIMIT $3"#,
+            )
+            .bind(session.get())
+            .bind(before as i64)
+            .bind(limit as i64)
+            .fetch_all(&self.pool)
+            .await?
+        } else {
+            sqlx::query(
+                r#"SELECT seq, role, content_json, created_at
+                   FROM messages
+                   WHERE session_id = $1
+                   ORDER BY seq DESC LIMIT $2"#,
+            )
+            .bind(session.get())
+            .bind(limit as i64)
+            .fetch_all(&self.pool)
+            .await?
+        };
 
         let mut messages: Vec<_> = rows
             .into_iter()
