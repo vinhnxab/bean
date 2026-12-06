@@ -18,6 +18,10 @@ web/.vite/
 /skills/_drafts/
 # Kết quả chạy eval (metrics.jsonl + trajectory) — dữ liệu đo, không thuộc repo
 /evals/out/
+
+# Knowledge graph do graphify build (dữ liệu sinh ra, rebuild được — xem bean.toml
+# [[mcp_servers]] graphify-bean)
+/graphify-out/
 bean.toml
 auth.toml
 

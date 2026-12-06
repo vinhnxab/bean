@@ -101,6 +101,15 @@
 - **Dọn build cache:** `make clean-build-cache` xoá `target/debug` (~32GB), giữ `target/release` (quy tắc 22.29).
 - Còn lại theo lộ trình: embedding cho bộ nhớ chỉ thêm khi có bằng chứng FTS khoá không đủ (Mục 4); prompt caching Anthropic chờ key Anthropic (chủ dự án để sau cùng).
 
+**Đợt 2026-12-06 — Graphify (knowledge graph) kiểm chứng thật end-to-end:**
+
+- **Hiện trạng thực tế:** server `graphify` (beanpress) đã được đăng ký sẵn từ 2026-12-05 17:15 (`tool_count: 13`) do cấu hình có sẵn trong `bean.toml` từ đợt làm beanpress — nhưng **chưa lần nào gọi tool** (journal `mcp__graphify__` = 0).
+- **Build graph cho chính repo Bean** (`/home/bean/dev/bean/graphify-out/graph.json`, đã gitignore): pipeline code-only AST — detect 755 file (724 code, tự prune `target/`, `node_modules/`, `.git/`) → extract **8452 nodes / 25981 edges trong 11.7s, 0 token LLM** → build/cluster **8729 nodes / 24946 edges / 272 communities**. God nodes hợp lý: `Config`, `StoreError`, `SessionId`, `ToolError`, `WebState`. `graph_stats` qua MCP xác nhận khớp (`EXTRACTED 95%`, built tại commit HEAD).
+- **Cấu hình:** thêm `[[mcp_servers]]` thứ hai `graphify-bean` trỏ tới graph repo (một repo một graph — theo đúng chú thích cấu hình hiện có); thêm ví dụ graphify vào `bean.example.toml`. `beanctl restart` — cả hai server đăng ký đủ 13+13 tool.
+- **Smoke test lần gọi graphify đầu tiên qua vòng lặp Bean thật** (`bean chat --fake-llm` — provider thật đang hỏng, xem dưới): `mcp__graphify-bean__graph_stats` → thẻ Confirm (trust=false) → Allowed → MCP round-trip OK → kết quả bọc `<untrusted_content>` đúng mục 15.4 → `Nodes: 8729 / Edges: 24946 / 272 communities`.
+- **Pitfall harness test một-lần:** gọi `graphify-mcp` bằng pipe rồi đóng stdin ngay sẽ mất response của `tools/call` với graph lớn (session MCP bị huỷ lúc EOF trước khi kịp load graph ~10MB); Bean không dính vì giữ stdin mở suốt phiên. Test thủ công phải giữ pipe mở (ví dụ `{ cat req.json; sleep 90; } | graphify-mcp …`).
+- **Lỗi provider đang tồn tại (chưa xử lý):** profile `amd` model `DeepSeek-V4-Flash` trả stream rỗng — `provider streaming kết thúc mà không có stop reason`, failover cũng dính; 6/6 lần thử 2026-12-06 09:00–09:05. Thuộc nhóm lỗi provider đã ghi nhận gần đây (timeout, `error decoding response body`) — cần theo dõi riêng, không phải do thay đổi graphify.
+
 ## 3. Năng lực đã triển khai
 
 ### Lõi agent

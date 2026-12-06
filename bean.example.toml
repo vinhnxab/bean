@@ -461,6 +461,20 @@ inherit_env = []
 # trust = false
 # tool_tags = ["infra-read"]
 
+# Graphify (Graphify-Labs/graphify) — knowledge graph codebase qua tree-sitter AST:
+# local, deterministic, 0 LLM cho corpus code. Cài: `uv tool install "graphifyy[mcp]"`
+# (tên PyPI là chữ y kép — các tên graphify* khác là typo-squatting). Mỗi repo một
+# graph.json + một instance riêng; graph là SNAPSHOT tĩnh nên build lại sau khi sửa
+# code lớn. Đã kiểm chứng thật 2026-12-06 (docs/status-report.md mục 2).
+# [[mcp_servers]]
+# name = "graphify"
+# command = "/home/me/.local/bin/graphify-mcp"   # đường dẫn tuyệt đối — PATH của Bean không có ~/.local/bin
+# args = ["--graph", "/home/me/proj/graphify-out/graph.json"]
+# env = { PATH = "/home/me/.local/bin:/usr/local/bin:/usr/bin:/bin", HOME = "/home/me" }
+# trust = false
+# call_timeout_seconds = 120
+# tool_tags = []
+
 # ---------------------------------------------------------------------------
 # M25 — Bean đóng vai MCP SERVER (read-only) cho Cline/Cursor/OpenCode/Claude Code.
 # ---------------------------------------------------------------------------
