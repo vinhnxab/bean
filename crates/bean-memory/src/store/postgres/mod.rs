@@ -421,18 +421,18 @@ impl MessageStore for PostgresStore {
     async fn list_message_records(
         &self,
         session: SessionId,
-        before_id: Option<i64>,
+        before_seq: Option<u64>,
         limit: usize,
     ) -> Result<Vec<MessageRecord>, StoreError> {
-        let rows = if let Some(before) = before_id {
+        let rows = if let Some(before) = before_seq {
             sqlx::query(
                 r#"SELECT id, seq, role, content_json, created_at
                    FROM messages
-                   WHERE session_id = $1 AND id < $2
-                   ORDER BY id DESC LIMIT $3"#,
+                   WHERE session_id = $1 AND seq < $2
+                   ORDER BY seq DESC LIMIT $3"#,
             )
             .bind(session.get())
-            .bind(before)
+            .bind(before as i64)
             .bind(limit as i64)
             .fetch_all(&self.pool)
             .await?
@@ -441,7 +441,7 @@ impl MessageStore for PostgresStore {
                 r#"SELECT id, seq, role, content_json, created_at
                    FROM messages
                    WHERE session_id = $1
-                   ORDER BY id DESC LIMIT $2"#,
+                   ORDER BY seq DESC LIMIT $2"#,
             )
             .bind(session.get())
             .bind(limit as i64)
@@ -790,27 +790,17 @@ impl UsageStore for PostgresStore {
 
 #[async_trait]
 impl OutboxStore for PostgresStore {
-    async fn enqueue_outbound(&self, _entry: &OutboxEntry) -> Result<(), StoreError> {
-        Ok(())
-    }
-
-    async fn pending_outbox(&self) -> Result<Vec<OutboxEntry>, StoreError> {
-        Ok(vec![])
-    }
-
-    async fn mark_outbox_sent(&self, _id: u64) -> Result<(), StoreError> {
-        Ok(())
-    }
-
-    async fn increment_outbox_attempts(&self, _id: u64) -> Result<(), StoreError> {
-        Ok(())
-    }
-
-    async fn cleanup_old_outbox(&self) -> Result<u32, StoreError> {
+    async fn enqueue_outbound(
+        &self,
+        _channel: &str,
+        _chat_id: &str,
+        _payload: &bean_types::Outbound,
+        _next_attempt_at: &str,
+    ) -> Result<u64, StoreError> {
         Ok(0)
     }
 
-    async fn due_outbox(&self) -> Result<Vec<OutboxEntry>, StoreError> {
+    async fn due_outbox(&self, _now: &str, _limit: usize) -> Result<Vec<OutboxEntry>, StoreError> {
         Ok(vec![])
     }
 
@@ -818,66 +808,80 @@ impl OutboxStore for PostgresStore {
         Ok(())
     }
 
-    async fn retry_outbox(&self, _id: u64) -> Result<(), StoreError> {
+    async fn retry_outbox(
+        &self,
+        _id: u64,
+        _next_attempt_at: &str,
+        _last_error: &str,
+    ) -> Result<(), StoreError> {
         Ok(())
     }
 }
 
 #[async_trait]
 impl WebSessionStore for PostgresStore {
-    async fn create_web_session(&self, _token_hash: &[u8], _expires_at: &str) -> Result<(), StoreError> {
+    async fn create_web_session(
+        &self,
+        _token_hash: Vec<u8>,
+        _user_id: &str,
+        _created_at: &str,
+        _expires_at: &str,
+    ) -> Result<(), StoreError> {
         Ok(())
     }
 
-    async fn get_web_session(&self, _token_hash: &[u8]) -> Result<Option<WebSessionInfo>, StoreError> {
+    async fn get_web_session(
+        &self,
+        _token_hash: &[u8],
+        _now: &str,
+    ) -> Result<Option<WebSessionInfo>, StoreError> {
         Ok(None)
     }
 
-    async fn touch_web_session(&self, _token_hash: &[u8]) -> Result<(), StoreError> {
-        Ok(())
+    async fn touch_web_session(
+        &self,
+        _token_hash: &[u8],
+        _now: &str,
+    ) -> Result<bool, StoreError> {
+        Ok(false)
     }
 
     async fn delete_web_session(&self, _token_hash: &[u8]) -> Result<bool, StoreError> {
         Ok(false)
     }
 
-    async fn cleanup_expired_web_sessions(&self) -> Result<u32, StoreError> {
-        Ok(0)
-    }
-
-    async fn delete_all_web_sessions(&self) -> Result<u32, StoreError> {
-        Ok(0)
+    async fn delete_all_web_sessions(&self) -> Result<(), StoreError> {
+        Ok(())
     }
 }
 
 #[async_trait]
 impl McpClientStore for PostgresStore {
-    async fn update_mcp_client_status(
+    async fn create_mcp_client(
         &self,
+        _token_hash: &str,
         _name: &str,
-        _status: &str,
+        _role: &str,
+        _created_at: &str,
+        _expires_at: &str,
     ) -> Result<(), StoreError> {
         Ok(())
+    }
+
+    async fn get_mcp_client(
+        &self,
+        _token_hash: &str,
+        _now: &str,
+    ) -> Result<Option<McpClientInfo>, StoreError> {
+        Ok(None)
     }
 
     async fn list_mcp_clients(&self) -> Result<Vec<McpClientInfo>, StoreError> {
         Ok(vec![])
     }
 
-    async fn mcp_client_by_name(&self, _name: &str) -> Result<Option<McpClientInfo>, StoreError> {
-        Ok(None)
-    }
-
-    async fn delete_mcp_client(&self, _name: &str) -> Result<bool, StoreError> {
+    async fn delete_mcp_client(&self, _token_hash: &str) -> Result<bool, StoreError> {
         Ok(false)
-    }
-
-    async fn create_mcp_client(&self, _name: &str, _config: serde_json::Value) -> Result<(), StoreError> {
-        Ok(())
-    }
-
-    async fn get_mcp_client(&self, _name: &str) -> Result<Option<McpClientInfo>, StoreError> {
-        Ok(None)
     }
 }
 
@@ -886,29 +890,13 @@ impl ToolOverrideStore for PostgresStore {
     async fn set_tool_enabled(
         &self,
         _name: &str,
-        _user_role: &str,
         _enabled: bool,
+        _updated_by: &str,
     ) -> Result<(), StoreError> {
         Ok(())
     }
 
-    async fn is_tool_disabled_for_role(
-        &self,
-        _name: &str,
-        _user_role: &str,
-    ) -> Result<bool, StoreError> {
-        Ok(false)
-    }
-
-    async fn list_tool_overrides(&self, _user_role: &str) -> Result<Vec<crate::ToolOverride>, StoreError> {
-        Ok(vec![])
-    }
-
-    async fn reset_tool_overrides(&self, _user_role: &str) -> Result<u32, StoreError> {
-        Ok(0)
-    }
-
-    async fn tool_overrides(&self, _user_role: &str) -> Result<Vec<crate::ToolOverride>, StoreError> {
+    async fn tool_overrides(&self) -> Result<Vec<crate::ToolOverride>, StoreError> {
         Ok(vec![])
     }
 }
@@ -917,27 +905,18 @@ impl ToolOverrideStore for PostgresStore {
 impl ProjectAllowStore for PostgresStore {
     async fn allow_tool_for_project(
         &self,
-        _project_id: u64,
-        _tool_name: &str,
-        _user_role: &str,
+        _project: &str,
+        _tool: &str,
+        _created_by: &str,
     ) -> Result<(), StoreError> {
         Ok(())
     }
 
-    async fn project_tool_allowed(
-        &self,
-        _project_id: u64,
-        _tool_name: &str,
-        _user_role: &str,
-    ) -> Result<bool, StoreError> {
+    async fn project_tool_allowed(&self, _project: &str, _tool: &str) -> Result<bool, StoreError> {
         Ok(true)
     }
 
-    async fn project_tool_allows(
-        &self,
-        _project_id: u64,
-        _user_role: &str,
-    ) -> Result<Vec<crate::ProjectToolAllow>, StoreError> {
+    async fn project_tool_allows(&self) -> Result<Vec<crate::ProjectToolAllow>, StoreError> {
         Ok(vec![])
     }
 
@@ -956,7 +935,7 @@ impl PushStore for PostgresStore {
         Ok(())
     }
 
-    async fn list_push_subscriptions(&self, _user_id: &str) -> Result<Vec<PushSubscription>, StoreError> {
+    async fn list_push_subscriptions(&self) -> Result<Vec<PushSubscription>, StoreError> {
         Ok(vec![])
     }
 
@@ -964,11 +943,7 @@ impl PushStore for PostgresStore {
         Ok(false)
     }
 
-    async fn cleanup_invalid_push_endpoints(&self) -> Result<u32, StoreError> {
-        Ok(0)
-    }
-
-    async fn record_push_outcome(&self, _endpoint: &str, _success: bool) -> Result<(), StoreError> {
+    async fn record_push_outcome(&self, _endpoint: &str, _ok: bool) -> Result<(), StoreError> {
         Ok(())
     }
 }
@@ -979,37 +954,16 @@ impl ConfirmLogStore for PostgresStore {
         Ok(())
     }
 
-    async fn list_confirm_logs(
-        &self,
-        _session: SessionId,
-        _limit: usize,
-    ) -> Result<Vec<ConfirmLogEntry>, StoreError> {
-        Ok(vec![])
-    }
-
-    async fn pending_confirms_for_session(&self) -> Result<Vec<PendingConfirm>, StoreError> {
-        Ok(vec![])
-    }
-
-    async fn resolve_pending_confirm(
-        &self,
-        _confirm_id: &str,
-        _outcome: &str,
-        _actor: &str,
-    ) -> Result<bool, StoreError> {
-        Ok(false)
-    }
-
     async fn list_session_confirms(
         &self,
-        _session: SessionId,
+        _session_id: SessionId,
     ) -> Result<Vec<ConfirmLogEntry>, StoreError> {
         Ok(vec![])
     }
 }
 
 #[async_trait]
-impl super::super::super::traits::traits::Store for PostgresStore {
+impl crate::traits::traits::Store for PostgresStore {
     async fn compact(
         &self,
         _session: SessionId,
