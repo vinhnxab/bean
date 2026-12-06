@@ -69,7 +69,8 @@ mod memory_tool_override;
 mod memory_usage;
 mod memory_work;
 mod shared;
-mod sqlite;
+// M32: SQLite implementation deprecated, using PostgreSQL now
+// mod sqlite;
 mod postgres;
 mod trait_def;
 mod types;
@@ -103,17 +104,28 @@ pub use budget::{
     record_usage_for_model, record_usage_for_role,
 };
 pub use memory::MemoryStore;
-// Luật validate Bean World — REST và tool dùng lại để không lệch với store.
-pub use sqlite::SqliteStore;
+// M32: PostgreSQL implementation
 pub use postgres::PostgresStore;
-// Khôi phục run bị ngắt sau restart — chạy một lần lúc boot trong `serve`.
-pub use sqlite::q_bw::{
-    NOTES_MAX_CHARS as WORK_NOTES_MAX_CHARS, PROJECT_NAME_MAX_CHARS as WORK_PROJECT_NAME_MAX_CHARS,
-    TASK_PRIORITIES as WORK_TASK_PRIORITIES, TASK_STATUSES as WORK_TASK_STATUSES,
-    TASK_TITLE_MAX_CHARS as WORK_TASK_TITLE_MAX_CHARS, validate_priority as validate_work_priority,
-    validate_status as validate_work_status,
-};
-pub use sqlite::repair_interrupted_runs;
+// M32: SQLite support deprecated - constants and validators below need PostgreSQL equivalents
+// pub use sqlite::SqliteStore;
+// pub use sqlite::q_bw::{...};
+// pub use sqlite::repair_interrupted_runs;
+
+// TODO M32: Define Work-related constants for PostgreSQL
+pub const WORK_NOTES_MAX_CHARS: usize = 10000;
+pub const WORK_PROJECT_NAME_MAX_CHARS: usize = 120;
+pub const WORK_TASK_TITLE_MAX_CHARS: usize = 200;
+pub const WORK_TASK_PRIORITIES: &[&str] = &["urgent", "high", "normal", "low"];
+pub const WORK_TASK_STATUSES: &[&str] = &["open", "in_progress", "blocked", "done"];
+
+pub fn validate_work_priority(p: &str) -> bool {
+    WORK_TASK_PRIORITIES.contains(&p)
+}
+
+pub fn validate_work_status(s: &str) -> bool {
+    WORK_TASK_STATUSES.contains(&s)
+}
+
 pub use trait_def::Store;
 pub use types::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
