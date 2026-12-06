@@ -166,14 +166,22 @@ pub struct ProjectConfig {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DataConfig {
-    /// Nơi chứa SQLite, audit log, `auth.toml`.
+    /// Nơi chứa SQLite (fallback), audit log, `auth.toml`, cluster PG `pg/`.
     pub dir: PathBuf,
+    /// M32: tên biến môi trường chứa PostgreSQL URL (ví dụ
+    /// `postgresql://bean:<pw>@127.0.0.1:5434/bean`). Resolve theo thứ tự ưu tiên
+    /// secret chuẩn: biến môi trường tiến trình > `secrets.env`. Đặt được (khác
+    /// rỗng) ⇒ `serve`/`chat`/`mcp` dùng [`bean_memory::PostgresStore`]; không đặt
+    /// ⇒ fallback `SqliteStore` (`data.dir/bean.db`) để headless/e2e/eval vẫn chạy.
+    /// Mặc định `BEAN_PG_URL`; URL chứa mật khẩu nên chỉ nằm trong `secrets.env`.
+    pub postgres_url_env: String,
 }
 
 impl Default for DataConfig {
     fn default() -> Self {
         Self {
             dir: PathBuf::from("~/.bean"),
+            postgres_url_env: "BEAN_PG_URL".to_string(),
         }
     }
 }

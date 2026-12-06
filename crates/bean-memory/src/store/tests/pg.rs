@@ -1,0 +1,383 @@
+//! Leg PostgreSQL cho contract test (M32).
+//!
+//! # Mô hình
+//!
+//! Các flow hợp đồng ở `confirm.rs`, `parity.rs`, `session.rs`, `messages.rs`,
+//! `project_allow.rs`, `work.rs` đã viết theo kiểu `async fn flow(store)` — leg PG
+//! chỉ là **thêm một lượt gọi** trên [`PostgresStore`] với điều kiện máy có PG test:
+//!
+//! ```text
+//! if let Some(pg) = super::pg::open().await {
+//!     flow(&*pg).await;
+//! }
+//! ```
+//!
+//! # Ràng buộc
+//!
+//! - **Không nối được** (timeout 2s) ⇒ `eprintln` + trả `None` — máy không cài PG
+//!   vẫn `make check` xanh (skip im lặng, đúng tinh thần `#[ignore]` cho test cần
+//!   hạ tầng thật).
+//! - **Có PG nhưng migration/schema lỗi** ⇒ test FAIL ngay (panic) — đó là bug thật
+//!   của schema, không được nuốt.
+//! - **Isolation**: mọi test PG cùng dùng một DB, nên mỗi lần `open()` truncate sạch
+//!   toàn bộ bảng public (trừ `_sqlx_migrations`) và giữ một khoá toàn cục tới hết
+//!   test — hai test song song không xoá dữ liệu của nhau.
+//! - URL lấy từ env `BEAN_TEST_PG_URL` để chạy trên máy khác; mặc định trỏ vào
+//!   cluster user của Bean (port 5434, DB `bean_test`, trust — không mật khẩu).
+
+// `panic!` ở `open()` là chủ ý (doc comment đầu file): migration/schema hỏng là bug
+// thật, test phải chết to thay vì skip im lặng.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::store::PostgresStore;
+
+/// URL mặc định của DB test — cluster user tại `127.0.0.1:5434` (5433 là PG của
+/// dịch vụ khác, đừng đụng), DB `bean_test` tạo riêng cho test, auth trust qua TCP.
+const DEFAULT_URL: &str = "postgresql://bean@127.0.0.1:5434/bean_test";
+
+/// Tuần tự hoá mọi test PG: cùng một DB vật lý, truncate ở `open()` — không có
+/// khoá này, test A truncate đúng lúc test B đang assert là false-fail ngẫu nhiên.
+static PG_LOCK: std::sync::OnceLock<Arc<tokio::sync::Mutex<()>>> = std::sync::OnceLock::new();
+
+/// [`PostgresStore`] kèm khoá giữ nguyên tới hết test (guard drop = test xong).
+pub(super) struct PgStore {
+    store: PostgresStore,
+    _guard: tokio::sync::OwnedMutexGuard<()>,
+}
+
+impl std::ops::Deref for PgStore {
+    type Target = PostgresStore;
+
+    fn deref(&self) -> &PostgresStore {
+        &self.store
+    }
+}
+
+/// Kết nối DB test PG (migrate nếu cần) + truncate sạch. `None` khi máy không có PG.
+pub(super) async fn open() -> Option<PgStore> {
+    // Lấy khoá TRƯỚC khi đụng vào DB: lượt connect/truncate của test này không được
+    // xen giữa flow của test khác.
+    let guard = PG_LOCK
+        .get_or_init(|| Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+        .lock_owned()
+        .await;
+
+    let url = std::env::var("BEAN_TEST_PG_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
+    let pool = match tokio::time::timeout(Duration::from_secs(2), bean_db::init_pool(&url)).await {
+        Err(_elapsed) => {
+            eprintln!("pg-test: bỏ qua leg PostgreSQL (không kết nối được {url} trong 2s)");
+            return None;
+        }
+        Ok(Err(error)) => {
+            // PG có mặt nhưng migrate lỗi (vd checksum lệch vì sửa file migration đã
+            // áp dụng) — phải chết to rõ ràng thay vì skip: schema hỏng là bug thật.
+            panic!("pg-test: DB test PG lỗi migration/schema: {error}");
+        }
+        Ok(Ok(pool)) => pool,
+    };
+    truncate_all(&pool).await;
+    Some(PgStore {
+        store: PostgresStore::new(pool),
+        _guard: guard,
+    })
+}
+
+/// Xoá mọi bảng public (trừ bảng bookkeeping của sqlx) — isolation giữa các test.
+///
+/// Danh sách bảng đọc từ `pg_tables` thay vì hardcode: thêm bảng mới ở migration
+/// thì isolation tự phủ, không ai phải nhớ sửa test.
+async fn truncate_all(pool: &bean_db::DbPool) {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT tablename FROM pg_tables \
+         WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("pg-test: liệt kê bảng để truncate");
+
+    if tables.is_empty() {
+        return;
+    }
+    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new("TRUNCATE TABLE ");
+    for (index, table) in tables.iter().enumerate() {
+        if index > 0 {
+            qb.push(", ");
+        }
+        qb.push(format!("\"{table}\""));
+    }
+    qb.push(" RESTART IDENTITY CASCADE");
+    qb.build()
+        .execute(pool)
+        .await
+        .expect("pg-test: truncate bảng test");
+}
+
+#[cfg(test)]
+mod smoke {
+    // Method gọi trên struct cụ thể cần sub-trait tương ứng trong scope.
+    use crate::traits::SessionStore as _;
+
+    /// Test "mồi" cho chính leg PG: có PG thì store phải hoạt động được (tạo/xoá
+    /// phiên), không PG thì skip — bắt trường hợp helper tự hỏng (URL sai, truncate
+    /// lỗi) thay vì để mọi flow PG lặng lẽ skip vĩnh viễn.
+    #[tokio::test]
+    async fn pg_leg_is_functional_when_database_present() {
+        let Some(pg) = super::open().await else {
+            eprintln!("pg-test: không có PG — bỏ qua smoke test");
+            return;
+        };
+        let session = pg.ensure_session("cli", "local", "smoke").await.unwrap();
+        assert_eq!(
+            session,
+            pg.ensure_session("cli", "local", "smoke").await.unwrap()
+        );
+    }
+}
+
+/// Các test riêng cho ngữ nghĩa PostgreSQL không có sẵn flow ở module khác.
+#[cfg(test)]
+mod postgres_only {
+    use bean_types::{SessionId, Usage};
+
+    use crate::store::NewScheduledTask;
+    // Method gọi trên struct cụ thể cần sub-trait tương ứng trong scope.
+    use crate::traits::{McpClientStore, SessionStore, TaskStore, UsageStore};
+
+    use super::open;
+
+    /// q_usage_web.rs: một bảng `usage` gộp 3 sổ bằng sentinel — `usage(day)` phải
+    /// đọc ĐÚNG hàng ('default','default') (đếm cả by_role/by_model là sai 3 lần)
+    /// và `ON CONFLICT` phải cộng dồn (không DO NOTHING làm mất token lần gọi sau).
+    #[tokio::test]
+    async fn pg_usage_sentinel_separates_and_accumulates() {
+        let Some(pg) = open().await else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        let day = "2026-12-01";
+        pg.add_usage(
+            day,
+            Usage {
+                input_tokens: 100,
+                output_tokens: 50,
+            },
+        )
+        .await
+        .unwrap();
+        // Gọi lần nữa cùng ngày: cộng dồn, không thay thế.
+        pg.add_usage(
+            day,
+            Usage {
+                input_tokens: 10,
+                output_tokens: 5,
+            },
+        )
+        .await
+        .unwrap();
+        pg.add_usage_by_role(
+            day,
+            "developer",
+            Usage {
+                input_tokens: 7,
+                output_tokens: 3,
+            },
+        )
+        .await
+        .unwrap();
+        pg.add_usage_by_model(
+            day,
+            "model-x",
+            Usage {
+                input_tokens: 5,
+                output_tokens: 2,
+            },
+        )
+        .await
+        .unwrap();
+
+        let total = pg.usage(day).await.unwrap();
+        assert_eq!(
+            (total.input_tokens, total.output_tokens),
+            (110, 55),
+            "sentinel cộng dồn và KHÔNG đếm hàng by_role/by_model"
+        );
+        let by_role = pg.usage_by_role(day, "developer").await.unwrap();
+        assert_eq!((by_role.input_tokens, by_role.output_tokens), (7, 3));
+        let by_model = pg.usage_by_model(day, "model-x").await.unwrap();
+        assert_eq!((by_model.input_tokens, by_model.output_tokens), (5, 2));
+        // Ngày chưa ghi: rỗng, không lỗi.
+        assert_eq!(pg.usage("2026-12-02").await.unwrap(), Usage::default());
+    }
+
+    /// q_task.rs: vòng đời scheduler — create (last_status phản ánh enabled), due,
+    /// claim khoá lạc quan (expected sai ⇒ None), running không claim lại, toggle
+    /// disabled→pending, xoá theo phiên.
+    #[tokio::test]
+    async fn pg_task_lifecycle_and_optimistic_claim() {
+        let Some(pg) = open().await else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        let session = pg.ensure_session("web", "u1", "").await.unwrap();
+        let task = pg
+            .create_task(NewScheduledTask {
+                cron: "0 9 * * *".into(),
+                prompt: "tóm tắt mỗi sáng".into(),
+                session_id: Some(session),
+                channel: "web".into(),
+                chat_id: "web:admin".into(),
+                allowed_tools: vec!["web_fetch".into()],
+                next_run: "2026-01-01T09:00:00Z".into(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        assert_eq!(task.last_status, "pending", "task bật khởi tạo là pending");
+        assert_eq!(task.allowed_tools, vec!["web_fetch".to_string()]);
+        assert!(
+            pg.list_tasks()
+                .await
+                .unwrap()
+                .iter()
+                .any(|t| t.id == task.id)
+        );
+
+        // Đến hạn: enabled + chưa running + next_run <= now.
+        let due = pg.due_tasks("2026-01-02T00:00:00Z", 10).await.unwrap();
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].id, task.id);
+
+        // Claim đúng expected: chuyển running, đặt last_run_at + next_run mới.
+        let claimed = pg
+            .claim_task(
+                task.id,
+                "2026-01-01T09:00:00Z",
+                "2026-01-02T09:00:00Z",
+                "2026-01-02T00:00:00Z",
+                "running",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(claimed.last_status, "running");
+        assert_eq!(claimed.next_run, "2026-01-02T09:00:00Z");
+        assert_eq!(claimed.last_run_at.as_deref(), Some("2026-01-02T00:00:00Z"));
+
+        // Claim lần nữa với expected CŨ: khoá lạc quan chặn — None.
+        assert!(
+            pg.claim_task(task.id, "2026-01-01T09:00:00Z", "x", "y", "running")
+                .await
+                .unwrap()
+                .is_none(),
+            "hai worker không được claim đè nhau"
+        );
+        // Đang running: due_tasks bỏ qua (chặn claim lại giữa chừng).
+        assert!(
+            pg.due_tasks("2026-01-02T00:00:00Z", 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        assert!(pg.set_task_status(task.id, "ok").await.unwrap());
+
+        // Tắt: enabled=false + 'disabled'; bật lại: chỉ nhả 'pending' khi đang disabled.
+        let toggled = pg.set_task_enabled(task.id, false).await.unwrap().unwrap();
+        assert!(!toggled.enabled);
+        assert_eq!(toggled.last_status, "disabled");
+        let reenabled = pg.set_task_enabled(task.id, true).await.unwrap().unwrap();
+        assert!(reenabled.enabled);
+        assert_eq!(reenabled.last_status, "pending");
+
+        // Xoá: sai phiên → false; đúng phiên → true; task mất khỏi danh sách.
+        assert!(
+            !pg.delete_task_for_session(task.id, SessionId::new(session.get() + 999))
+                .await
+                .unwrap()
+        );
+        assert!(pg.delete_task_for_session(task.id, session).await.unwrap());
+        assert!(pg.list_tasks().await.unwrap().is_empty());
+    }
+
+    /// q_mcp.rs (M25): token hash — tra đúng/hết hạn/hash lạ, cấp lại cùng tên xoá
+    /// token cũ (không bao giờ hai token cho một client), revoke idempotent.
+    #[tokio::test]
+    async fn pg_mcp_client_lifecycle() {
+        let Some(pg) = open().await else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        let now = "2026-09-27T00:00:00+00:00";
+        let hash_a = "a".repeat(64);
+        let hash_b = "b".repeat(64);
+        assert!(pg.list_mcp_clients().await.unwrap().is_empty());
+
+        pg.create_mcp_client(&hash_a, "cline", "monitor", now, "")
+            .await
+            .unwrap();
+        pg.create_mcp_client(
+            &hash_b,
+            "ops",
+            "finance-readonly",
+            now,
+            "2030-01-01T00:00:00+00:00",
+        )
+        .await
+        .unwrap();
+        let listed = pg.list_mcp_clients().await.unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].name, "cline");
+        assert!(
+            listed[0].expires_at.is_empty(),
+            "expires rỗng = không hết hạn"
+        );
+
+        let found = pg
+            .get_mcp_client(&hash_a, "2026-09-28T00:00:00+00:00")
+            .await
+            .unwrap();
+        assert_eq!(found.unwrap().name, "cline");
+        assert!(
+            pg.get_mcp_client(&"c".repeat(64), "2026-09-28T00:00:00+00:00")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            pg.get_mcp_client(&hash_b, "2031-01-01T00:00:00+00:00")
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        // Cấp lại cùng tên: token cũ chết ngay, tổng số client không đổi.
+        let hash_c = "d".repeat(64);
+        pg.create_mcp_client(&hash_c, "cline", "monitor", now, "")
+            .await
+            .unwrap();
+        assert!(
+            pg.get_mcp_client(&hash_a, "2026-09-28T00:00:00+00:00")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            pg.get_mcp_client(&hash_c, "2026-09-28T00:00:00+00:00")
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(pg.list_mcp_clients().await.unwrap().len(), 2);
+
+        assert!(pg.delete_mcp_client("cline").await.unwrap());
+        assert!(
+            !pg.delete_mcp_client("cline").await.unwrap(),
+            "revoke idempotent"
+        );
+        assert_eq!(pg.list_mcp_clients().await.unwrap().len(), 1);
+    }
+}

@@ -38,7 +38,7 @@ use bean_core::mcp_server::{
     McpAuth, McpHttpService, McpRateLimiter, McpServerError, ServeContext, bearer_token,
     http_service, serve_stdio,
 };
-use bean_core::{Router, RouterDeps, SqliteStore, Store};
+use bean_core::{Router, RouterDeps, Store};
 use bean_llm::{FakeProvider, LlmProvider};
 use bean_skills::SkillCatalog;
 use bean_types::Config;
@@ -81,13 +81,10 @@ pub async fn run(command: McpCommand, config_path: Option<&Path>) -> anyhow::Res
 async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
     std::fs::create_dir_all(&config.data.dir)
         .with_context(|| format!("không tạo được data.dir {}", config.data.dir.display()))?;
-    // Một writer duy nhất cho SQLite (D8.2): `store` và `McpAuth` dùng **cùng** một
-    // `SqliteStore`, không mở connection thứ hai.
-    let store = Arc::new(
-        SqliteStore::open(&chat::store_path(config))
-            .map_err(|error| anyhow::anyhow!(error.to_string()))
-            .context("không mở được SQLite store")?,
-    );
+    // Một writer duy nhất (D8.2): `store` và `McpAuth` dùng **cùng** một store,
+    // không mở connection thứ hai. M32: PostgreSQL hoặc SQLite fallback qua
+    // `chat::open_store` — cùng trait `Store`, ngữ nghĩa khớp contract test.
+    let store = chat::open_store(config).await?;
     let skills_root = chat::expand_tilde(&config.data.dir).join("skills");
     let skills = SkillCatalog::load_with_paths(
         &[std::path::PathBuf::from("skills")],

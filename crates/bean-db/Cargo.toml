@@ -11,9 +11,10 @@ description = "PostgreSQL + pgvector connection pool, migrations, schema managem
 workspace = true
 
 [dependencies]
-sqlx = { version = "0.8.4", features = [
+sqlx = { version = "0.9.1", features = [
   "postgres",
-  "runtime-tokio-rustls",
+  "runtime-tokio",
+  "tls-rustls-ring",
   "uuid",
   "json",
   "chrono",

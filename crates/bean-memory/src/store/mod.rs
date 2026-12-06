@@ -69,9 +69,12 @@ mod memory_tool_override;
 mod memory_usage;
 mod memory_work;
 mod shared;
-// M32: SQLite implementation deprecated, using PostgreSQL now
-// mod sqlite;
+// M32: hai bản cài đặt song song — PostgreSQL là store chính (serve chọn qua
+// `[data].postgres_url_env`), SQLite là fallback (headless, e2e `--fake-llm`,
+// eval hermetic, máy chưa có PG). Cùng cài một trait `Store`, ngữ nghĩa phải
+// khớp nhau — contract test trong `tests/` chạy trên cả hai (cộng MemoryStore).
 mod postgres;
+mod sqlite;
 mod trait_def;
 mod types;
 
@@ -105,13 +108,10 @@ pub use budget::{
 };
 pub use memory::MemoryStore;
 // M32: PostgreSQL implementation
-pub use postgres::PostgresStore;
-// M32: SQLite support deprecated - constants and validators below need PostgreSQL equivalents
-// pub use sqlite::SqliteStore;
-// pub use sqlite::q_bw::{...};
-// pub use sqlite::repair_interrupted_runs;
+pub use postgres::{PostgresStore, repair_interrupted_runs_pg};
+pub use sqlite::{SqliteStore, repair_interrupted_runs};
 
-// TODO M32: Define Work-related constants for PostgreSQL
+// Hằng ngữ nghĩa Bean World (validate ở store, dùng chung cả hai bản cài đặt).
 pub const WORK_NOTES_MAX_CHARS: usize = 10000;
 pub const WORK_PROJECT_NAME_MAX_CHARS: usize = 120;
 pub const WORK_TASK_TITLE_MAX_CHARS: usize = 200;

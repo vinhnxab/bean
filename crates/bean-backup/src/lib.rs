@@ -5,8 +5,8 @@
 //! PostgreSQL database backup utilities.
 //! M32: Chuyển từ SQLite backup sang PostgreSQL native backup (pg_dump hoặc stream protocol).
 
-pub mod error;
 pub mod backup;
+pub mod error;
 
 pub use error::{BackupError, BackupResult};
 

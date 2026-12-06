@@ -259,3 +259,14 @@ async fn memory_store_work_roundtrip() {
     let store = crate::store::MemoryStore::new();
     roundtrip(&store).await;
 }
+
+/// M32: leg PostgreSQL — q_bw.rs (UNIQUE name, FK cascade note theo task, thứ tự
+/// priority trong `open_work_tasks`, done_at đóng dấu/xoá).
+#[tokio::test]
+async fn postgres_store_work_roundtrip() {
+    let Some(pg) = super::pg::open().await else {
+        eprintln!("pg-test: không có PG — bỏ qua work roundtrip leg PostgreSQL");
+        return;
+    };
+    roundtrip(&*pg).await;
+}

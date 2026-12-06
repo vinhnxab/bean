@@ -68,3 +68,5 @@ http-body-util.workspace = true
 tokio-tungstenite.workspace = true
 tower.workspace = true
 tempfile.workspace = true
+# Test web_server đọc trực tiếp bean.db (rusqlite) để xác minh token phiên chỉ lưu hash.
+rusqlite.workspace = true

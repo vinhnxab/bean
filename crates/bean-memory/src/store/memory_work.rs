@@ -83,10 +83,10 @@ impl WorkStore for MemoryStore {
     }
 
     async fn list_work_tasks(&self, filter: WorkTaskFilter) -> Result<Vec<WorkTask>, StoreError> {
-        if let Some(status) = &filter.status {
-            if !crate::store::validate_work_status(status) {
-                return Err(StoreError::Internal("invalid status".to_string()));
-            }
+        if let Some(status) = &filter.status
+            && !crate::store::validate_work_status(status)
+        {
+            return Err(StoreError::Internal("invalid status".to_string()));
         }
         let tasks = self.work_tasks.read().await;
         let mut result: Vec<WorkTask> = tasks
@@ -186,15 +186,21 @@ impl WorkStore for MemoryStore {
                 crate::store::WORK_NOTES_MAX_CHARS
             )));
         }
-        if let Some(status) = &update.status {
-            if !crate::store::validate_work_status(status) {
-                return Err(StoreError::Internal("invalid status".to_string()));
-            }
+        if let Some(status) = &update.status
+            && !crate::store::validate_work_status(status)
+        {
+            return Err(StoreError::Internal(format!(
+                "trạng thái `{status}` không hợp lệ — chỉ nhận: {}",
+                crate::store::WORK_TASK_STATUSES.join(", ")
+            )));
         }
-        if let Some(priority) = &update.priority {
-            if !crate::store::validate_work_priority(priority) {
-                return Err(StoreError::Internal("invalid priority".to_string()));
-            }
+        if let Some(priority) = &update.priority
+            && !crate::store::validate_work_priority(priority)
+        {
+            return Err(StoreError::Internal(format!(
+                "priority `{priority}` không hợp lệ — chỉ nhận: {}",
+                crate::store::WORK_TASK_PRIORITIES.join(", ")
+            )));
         }
         let mut tasks = self.work_tasks.write().await;
         let Some(task) = tasks.iter_mut().find(|task| task.id == id) else {

@@ -23,10 +23,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
-# Override workspace sqlx để bỏ sqlite
-sqlx = { version = "0.8.4", features = [
+# Override workspace sqlx để bỏ sqlite (rusqlite đảm nhiệm SQLite, thấy Cargo.toml workspace)
+sqlx = { version = "0.9.1", features = [
   "postgres",
-  "runtime-tokio-rustls",
+  "runtime-tokio",
+  "tls-rustls-ring",
   "uuid",
   "json",
   "chrono",
@@ -34,6 +35,8 @@ sqlx = { version = "0.8.4", features = [
   "migrate",
 ], default-features = false }
 pgvector.workspace = true
+# SqliteStore (M32 fallback) + data cũ cho `bean migrate-sqlite`
+rusqlite.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

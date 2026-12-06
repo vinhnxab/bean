@@ -3,14 +3,11 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use bean_core::mcp_server::auth::{hash_token, new_token};
-use bean_memory::SqliteStore;
-use bean_memory::traits::McpClientStore;
 use bean_types::Config;
 use bean_web::auth::set_password as web_set_password;
 use chrono::Utc;
-use std::sync::Arc;
 
-use crate::chat::{expand_tilde, store_path};
+use crate::chat::expand_tilde;
 use crate::cli::{AuthArgs, AuthCommand, McpTokenCommand};
 
 /// Ghi hash mật khẩu vào `auth.toml` dưới dạng `AuthFile` TOML kèm `password_changed_at`
@@ -61,11 +58,9 @@ async fn run_mcp_token(args: &crate::cli::McpTokenArgs, config_path: Option<&Pat
     let config = Config::load_or_default(config_path).context("nạp cấu hình thất bại")?;
     let data_dir = expand_tilde(&config.data.dir);
     std::fs::create_dir_all(&data_dir).with_context(|| format!("tạo {}", data_dir.display()))?;
-    let store = Arc::new(
-        SqliteStore::open(&store_path(&config))
-            .map_err(|error| anyhow::anyhow!(error.to_string()))
-            .context("không mở được SQLite store")?,
-    );
+    // M32: store PostgreSQL hoặc SQLite fallback — cùng trait, lệnh này chỉ đọc/ghi
+    // `mcp_clients` qua trait nên không phân biệt backend.
+    let store = crate::chat::open_store(&config).await?;
 
     match &args.command {
         McpTokenCommand::Add { name } => {

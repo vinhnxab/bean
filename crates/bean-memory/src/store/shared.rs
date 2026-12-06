@@ -59,6 +59,15 @@ pub(crate) fn sql_limit(limit: usize) -> i64 {
     if limit == 0 { -1 } else { limit as i64 }
 }
 
+/// `LIMIT` cho PostgreSQL: cùng hợp đồng `0` = "không giới hạn", nhưng PG từ chối
+/// `LIMIT` âm (khác SQLite `-1`) nên dùng cận trên của BIGINT. Bắt buộc khớp bản
+/// sqlite ở mọi câu có `LIMIT` — ví dụ `compact_via` gọi `list_messages(..., 0)`;
+/// nếu PG hiểu 0 là `LIMIT 0` thì compaction luôn thấy lịch sử rỗng và không bao
+/// giờ nén (lỗi im lặng, khó truy vết).
+pub(crate) fn pg_limit(limit: usize) -> i64 {
+    if limit == 0 { i64::MAX } else { limit as i64 }
+}
+
 /// Ước lượng token theo `chars / 4` khi provider không có API đếm (agents.md mục 8.2).
 pub(crate) fn estimate_tokens(messages: &[Message]) -> u64 {
     let chars: u64 = messages

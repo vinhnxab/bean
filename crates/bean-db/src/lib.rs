@@ -39,9 +39,7 @@ pub async fn init_pool(database_url: &str) -> DbResult<DbPool> {
 /// Nếu running từ binary, cần include migrations resource lúc compile.
 /// Hiện tại: migrations nằm ở `crates/bean-db/migrations/`.
 async fn run_migrations(pool: &DbPool) -> DbResult<()> {
-    sqlx::migrate!("./migrations")
-        .run(pool)
-        .await?;
+    sqlx::migrate!("./migrations").run(pool).await?;
 
     Ok(())
 }

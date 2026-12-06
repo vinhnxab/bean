@@ -11,63 +11,70 @@ use super::open;
 use crate::store::{MemorySource, MemoryStore, Store};
 // Method gọi trên struct cụ thể cần sub-trait tương ứng trong scope.
 use crate::traits::{
-    MemoryStore as _, MessageStore, SessionStore, ToolOverride, ToolOverrideStore, UsageStore,
+    MemoryStore as _, MessageStore, SessionStore, ToolOverride, ToolOverrideStore,
 };
 
 /// M21.7: ngân sách token **tách theo role** — role này dùng hết hạn mức thì role
 /// khác vẫn còn ngân sách (tránh Developer ăn hết hạn mức của Monitor/Security-scan).
 #[tokio::test]
 async fn usage_by_role_is_independent_between_roles() {
-    let dir = TempDir::new().unwrap();
-    let store = open(&dir);
-    let usage = bean_types::Usage {
-        input_tokens: 100,
-        output_tokens: 50,
-    };
-    store
-        .add_usage_by_role("2026-09-26", "developer", usage)
-        .await
-        .unwrap();
-    store
-        .add_usage_by_role("2026-09-26", "developer", usage)
-        .await
-        .unwrap();
-    store
-        .add_usage_by_role(
-            "2026-09-26",
-            "monitor",
-            bean_types::Usage {
-                input_tokens: 7,
-                output_tokens: 3,
-            },
-        )
-        .await
-        .unwrap();
-
-    let developer = store
-        .usage_by_role("2026-09-26", "developer")
-        .await
-        .unwrap();
-    assert_eq!(developer.input_tokens, 200);
-    assert_eq!(developer.output_tokens, 100);
-
-    let monitor = store.usage_by_role("2026-09-26", "monitor").await.unwrap();
-    assert_eq!(monitor.total(), 10, "role khác không bị role này ăn hết");
-
-    // Bảng tổng `usage` (phục vụ /api/status) vẫn tách biệt, không bị thay thế.
-    assert_eq!(
-        store.usage("2026-09-26").await.unwrap().total(),
-        0,
-        "ghi theo role không được đụng vào sổ tổng"
-    );
-    assert_eq!(
+    async fn flow(store: &impl Store) {
+        let usage = bean_types::Usage {
+            input_tokens: 100,
+            output_tokens: 50,
+        };
         store
-            .usage_by_role("2026-09-26", "chua-ton-tai")
+            .add_usage_by_role("2026-09-26", "developer", usage)
             .await
-            .unwrap(),
-        bean_types::Usage::default(),
-        "role chưa từng dùng thì usage rỗng"
-    );
+            .unwrap();
+        store
+            .add_usage_by_role("2026-09-26", "developer", usage)
+            .await
+            .unwrap();
+        store
+            .add_usage_by_role(
+                "2026-09-26",
+                "monitor",
+                bean_types::Usage {
+                    input_tokens: 7,
+                    output_tokens: 3,
+                },
+            )
+            .await
+            .unwrap();
+
+        let developer = store
+            .usage_by_role("2026-09-26", "developer")
+            .await
+            .unwrap();
+        assert_eq!(developer.input_tokens, 200);
+        assert_eq!(developer.output_tokens, 100);
+
+        let monitor = store.usage_by_role("2026-09-26", "monitor").await.unwrap();
+        assert_eq!(monitor.total(), 10, "role khác không bị role này ăn hết");
+
+        // Bảng tổng `usage` (phục vụ /api/status) vẫn tách biệt, không bị thay thế.
+        assert_eq!(
+            store.usage("2026-09-26").await.unwrap().total(),
+            0,
+            "ghi theo role không được đụng vào sổ tổng"
+        );
+        assert_eq!(
+            store
+                .usage_by_role("2026-09-26", "chua-ton-tai")
+                .await
+                .unwrap(),
+            bean_types::Usage::default(),
+            "role chưa từng dùng thì usage rỗng"
+        );
+    }
+    let dir = TempDir::new().unwrap();
+    flow(&open(&dir)).await;
+    // M32: leg PostgreSQL — q_usage_web.rs sentinel ('default','default') phải lọc
+    // đúng để `usage(day)` không đếm 3 lần hàng by_role/by_model.
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }
 
 /// Bản in-memory hành xử giống bản SQLite ở các thao tác cơ bản (M3 + M5).
@@ -211,6 +218,35 @@ async fn tool_override_semantics_match_between_stores() {
             enabled: true,
         }]
     );
+
+    // M32: PostgreSQL — q_tool.rs (UPSERT theo name, sort theo tên, idempotent).
+    if let Some(pg) = super::pg::open().await {
+        assert!(pg.tool_overrides().await.unwrap().is_empty());
+        pg.set_tool_enabled("run_shell", false, "web:admin")
+            .await
+            .unwrap();
+        // Tắt lần nữa là idempotent (UPSERT), không lỗi, không trùng.
+        pg.set_tool_enabled("run_shell", false, "web:admin")
+            .await
+            .unwrap();
+        pg.set_tool_enabled("read_file", true, "web:admin")
+            .await
+            .unwrap();
+        assert_eq!(
+            pg.tool_overrides().await.unwrap(),
+            vec![
+                ToolOverride {
+                    name: "read_file".to_string(),
+                    enabled: true,
+                },
+                ToolOverride {
+                    name: "run_shell".to_string(),
+                    enabled: false,
+                },
+            ],
+            "sort theo tên, override 2 chiều qua UPSERT"
+        );
+    }
 }
 
 /// K7: web session (đăng nhập UI) — cùng hợp đồng trên cả hai bản: hợp lệ trong
@@ -298,6 +334,10 @@ async fn web_session_lifecycle_in_both_stores() {
     let dir = TempDir::new().unwrap();
     flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
+    // M32: leg PostgreSQL — q_usage_web.rs phần WebSessionStore (BYTEA token_hash).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }
 
 /// K7: outbox — tin chủ động lỗi phải được retry đúng hợp đồng ở cả hai bản:
@@ -376,4 +416,9 @@ async fn outbox_lifecycle_in_both_stores() {
     let dir = TempDir::new().unwrap();
     flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
+    // M32: leg PostgreSQL — q_outbox.rs (due theo next_attempt_at, retry tăng
+    // attempts, complete xoá).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }

@@ -40,6 +40,11 @@ anyhow.workspace = true
 axum.workspace = true
 async-trait.workspace = true
 clap.workspace = true
+# `bean backup`: tar.gz data.dir (rusqlite = backup API nhất quán cho bean.db
+# khi chạy fallback SQLite; feature `backup` của rusqlite)
+flate2.workspace = true
+tar.workspace = true
+rusqlite = { workspace = true, features = ["backup"] }
 rustyline.workspace = true
 rpassword.workspace = true
 argon2.workspace = true
@@ -56,6 +61,7 @@ bean-web = { workspace = true }
 # khai báo sẵn để `serve` ghép được toàn bộ hệ thống mà không phải sửa Cargo.toml.
 bean-channels.workspace = true
 bean-core.workspace = true
+bean-db.workspace = true
 bean-memory.workspace = true
 bean-backup.workspace = true
 bean-security.workspace = true
@@ -67,6 +73,8 @@ tower.workspace = true
 chrono.workspace = true
 # K24: `record_denied` trong `mcp.rs` dựng `args` cho bản ghi audit từ chối.
 serde_json.workspace = true
+# M32: `bean migrate-sqlite` ghi thẳng vào PostgreSQL qua pool sqlx.
+sqlx.workspace = true
 # M29: `bean doctor --online` ping LLM/ElevenLabs/Telegram/web search.
 reqwest.workspace = true
 # M31: `bean update` đọc `[data].dir` tối thiểu từ bean.toml cho marker update.

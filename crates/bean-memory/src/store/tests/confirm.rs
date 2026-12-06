@@ -95,4 +95,8 @@ async fn confirm_log_persists_and_lists_in_both_stores() {
     let dir = TempDir::new().unwrap();
     flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
+    // M32: leg PostgreSQL — q_confirm.rs (ON CONFLICT DO NOTHING, first-wins).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }

@@ -32,8 +32,9 @@ default-members = ["crates/bean"]
 [workspace.package]
 version = "0.1.2"
 edition = "2024"
-# MSRV: ts-rs 12 / rmcp 3.9 / sqlx 0.8 (Postgres) đều yêu cầu 1.88.
-rust-version = "1.88"
+# MSRV: sqlx 0.9 (Postgres) yêu cầu 1.94 — trần cao nhất trong các dep chính
+# (ts-rs 12 / rmcp 3.9 chỉ cần 1.88). Nâng lên khi bỏ sqlx 0.9.
+rust-version = "1.94"
 license = "MIT"
 authors = ["Bean contributors"]
 description = "Personal AI agent tự host: một binary Rust (CLI + web + Telegram)"
@@ -201,19 +202,33 @@ rmcp = { version = "3.9.0", default-features = false, features = [
 ] }
 
 # M32: PostgreSQL async driver — compile-time query checking, type-safe.
-# `runtime-tokio-rustls`: tokio async runtime, rustls TLS (không OpenSSL).
-# `uuid`, `json`: JSONB support cho metadata, UUID cho IDs.
-# **Bỏ sqlite features** vì xung đột với rusqlite (backup) — chỉ dùng postgres.
-sqlx = { version = "0.8.4", features = [
+# 0.9: sqlx tách feature runtime/tls — `runtime-tokio` + `tls-rustls-ring` thay cho
+# `runtime-tokio-rustls` cũ. Chỉ bật postgres feature — KHÔNG bật sqlite của sqlx:
+# sqlx-sqlite và rusqlite cùng link libsqlite3-sys; 0.9 là bản đầu dùng chung được
+# một version libsqlite3-sys (0.40) với rusqlite 0.43 nên dual-store khả thi.
+sqlx = { version = "0.9.1", features = [
   "postgres",
-  "runtime-tokio-rustls",
+  "runtime-tokio",
+  "tls-rustls-ring",
   "uuid",
   "json",
   "chrono",
   "macros",
+  "migrate",
 ], default-features = false }
 # pgvector: Rust support cho vector type trong PostgreSQL (khi cần embedding).
 pgvector = "0.3.0"
+# M32: sqlite driver cho SqliteStore (fallback khi chưa cấu hình PostgreSQL) và
+# tool `bean migrate-sqlite` (đọc bean.db cũ đưa sang PG). rusqlite 0.43 +
+# libsqlite3-sys 0.40: một-links duy nhất trong graph, không xung đột với sqlx
+# (0.8.x dùng libsqlite3-sys 0.30 — xung đột links là lý do M32 từng phải bỏ sqlite).
+# Tắt default của 0.43 (kéo sqlite-wasm-rs vô nghĩa trên native); `functions` cho
+# hàm `bean_lower` Unicode-aware (K7), `bundled` biên dịch libsqlite3 riêng.
+rusqlite = { version = "0.43.0", default-features = false, features = [
+  "bundled",
+  "cache",
+  "functions",
+] }
 
 [profile.release]
 lto = "thin"

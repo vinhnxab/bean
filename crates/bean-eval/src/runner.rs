@@ -16,6 +16,9 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use bean_core::{Decision, Incoming, Router, RouterDeps};
 use bean_llm::{FakeProvider, LlmProvider};
+// Eval giữ SqliteStore (M32): mỗi run eval là một thư mục tạm hermetic — không
+// đòi máy phải có PostgreSQL để `make check`/CI chạy. Contract test hai store
+// nằm ở `bean-memory::store::tests` nên ngữ nghĩa không lệch.
 use bean_memory::SqliteStore;
 use bean_memory::traits::{MessageStore, SessionStore};
 use bean_security::CapWorkspace;

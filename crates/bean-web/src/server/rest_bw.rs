@@ -174,8 +174,10 @@ pub(super) async fn list_work_tasks(
     Query(query): Query<WorkTaskQuery>,
 ) -> ApiResult<Json<WorkTaskListResponse>> {
     let _user = require_user(&state, &jar).await?;
-    if let Some(status) = &query.status {
-        validate_work_status(status).map_err(|err| invalid(err.to_string()))?;
+    if let Some(status) = &query.status
+        && !validate_work_status(status)
+    {
+        return Err(invalid(format!("trạng thái không hợp lệ: {status}")));
     }
     let tasks = state
         .store
@@ -205,7 +207,12 @@ pub(super) async fn create_work_task(
     check_len("tiêu đề task", &title, WORK_TASK_TITLE_MAX_CHARS)?;
     let notes = request.notes.trim().to_string();
     check_len("notes", &notes, WORK_NOTES_MAX_CHARS)?;
-    validate_work_priority(&request.priority).map_err(|err| invalid(err.to_string()))?;
+    if !validate_work_priority(&request.priority) {
+        return Err(invalid(format!(
+            "độ ưu tiên không hợp lệ: {}",
+            request.priority
+        )));
+    }
     // Project phải tồn tại: báo `not_found` rõ ràng thay vì để FK từ chối 500.
     let project = state
         .store
@@ -251,11 +258,15 @@ pub(super) async fn update_work_task(
     if let Some(notes) = &request.notes {
         check_len("notes", notes, WORK_NOTES_MAX_CHARS)?;
     }
-    if let Some(status) = &request.status {
-        validate_work_status(status).map_err(|err| invalid(err.to_string()))?;
+    if let Some(status) = &request.status
+        && !validate_work_status(status)
+    {
+        return Err(invalid(format!("trạng thái không hợp lệ: {status}")));
     }
-    if let Some(priority) = &request.priority {
-        validate_work_priority(priority).map_err(|err| invalid(err.to_string()))?;
+    if let Some(priority) = &request.priority
+        && !validate_work_priority(priority)
+    {
+        return Err(invalid(format!("độ ưu tiên không hợp lệ: {priority}")));
     }
     let task = state
         .store

@@ -77,6 +77,21 @@ pub enum Command {
     /// tối ưu. Mọi run nằm trong thư mục tạm — không đụng dữ liệu thật.
     Eval(EvalArgs),
 
+    /// Chuyển dữ liệu từ SQLite fallback (`data.dir/bean.db`) sang PostgreSQL (M32).
+    /// Chạy MỘT lần sau khi bật `[data].postgres_url_env`; một transaction nên xong
+    /// trọn vẹn hoặc không đổi gì. `bean serve` phải DỪNG trước khi chạy để không
+    /// mất dữ liệu ghi đè lẫn nhau giữa hai store.
+    MigrateSqlite {
+        /// Chỉ đếm và báo cáo từng bảng, không ghi gì vào PostgreSQL.
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Xoá sạch bảng PostgreSQL trước khi chuyển (mất dữ liệu PG hiện có) —
+        /// bắt buộc khi PG đã có dữ liệu, tránh nhân đôi id/khoá chính.
+        #[arg(long)]
+        truncate: bool,
+    },
+
     /// Backup `data.dir` thành một file `.tar.gz` nhất quán (SQLite backup API) —
     /// chạy được khi Bean đang serve, không cần dừng. Restore: giải nén vào thư
     /// mục `data.dir` MỚI rồi trỏ cấu hình về đó (README "Logging, backup").

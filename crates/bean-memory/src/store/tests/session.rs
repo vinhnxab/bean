@@ -14,49 +14,62 @@ use crate::traits::{MessageStore, SessionStore};
 /// `/new`: lưu trữ phiên cũ (không xoá) rồi mở phiên mới cho cùng `chat_id`.
 #[tokio::test]
 async fn ensure_session_reuses_active_then_creates_new_after_archive() {
-    let dir = TempDir::new().unwrap();
-    let store = open(&dir);
-    let first = store.ensure_session("cli", "local", "").await.unwrap();
-    assert_eq!(
-        first,
-        store.ensure_session("cli", "local", "").await.unwrap()
-    );
-    let other = store.ensure_session("cli", "khác", "").await.unwrap();
-    assert_ne!(first, other);
+    async fn flow(store: &impl Store) {
+        let first = store.ensure_session("cli", "local", "").await.unwrap();
+        assert_eq!(
+            first,
+            store.ensure_session("cli", "local", "").await.unwrap()
+        );
+        let other = store.ensure_session("cli", "khác", "").await.unwrap();
+        assert_ne!(first, other);
 
-    store.archive_session(first).await.unwrap();
-    let next = store.ensure_session("cli", "local", "").await.unwrap();
-    assert_ne!(next, first);
-    store.append(next, Message::user("xin chào")).await.unwrap();
-    assert_eq!(store.count(next).await.unwrap(), 1);
-    assert_eq!(store.count(first).await.unwrap(), 0);
-    assert_eq!(store.count(other).await.unwrap(), 0);
+        store.archive_session(first).await.unwrap();
+        let next = store.ensure_session("cli", "local", "").await.unwrap();
+        assert_ne!(next, first);
+        store.append(next, Message::user("xin chào")).await.unwrap();
+        assert_eq!(store.count(next).await.unwrap(), 1);
+        assert_eq!(store.count(first).await.unwrap(), 0);
+        assert_eq!(store.count(other).await.unwrap(), 0);
+    }
+    let dir = TempDir::new().unwrap();
+    flow(&open(&dir)).await;
+    // M32: leg PostgreSQL — q_session.rs (tìm active theo (channel, chat_id),
+    // archive rồi tạo mới; append khoá hàng phiên FOR UPDATE).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }
 
 /// `user_id` gắn ownership session; user khác không nhận lại session cũ.
 #[tokio::test]
 async fn ensure_session_for_user_enforces_ownership() {
-    let dir = TempDir::new().unwrap();
-    let store = open(&dir);
-    let first = store
-        .ensure_session_for_user("web", "chat-a", "web:admin", "")
-        .await
-        .unwrap();
-    let info = store.session_info(first).await.unwrap().unwrap();
-    assert_eq!(info.user_id, "web:admin");
-    assert!(!info.archived);
-    assert_eq!(
-        first,
-        store
+    async fn flow(store: &impl Store) {
+        let first = store
             .ensure_session_for_user("web", "chat-a", "web:admin", "")
             .await
-            .unwrap()
-    );
-    let other = store
-        .ensure_session_for_user("web", "chat-a", "web:other", "")
-        .await
-        .unwrap();
-    assert_ne!(other, first);
+            .unwrap();
+        let info = store.session_info(first).await.unwrap().unwrap();
+        assert_eq!(info.user_id, "web:admin");
+        assert!(!info.archived);
+        assert_eq!(
+            first,
+            store
+                .ensure_session_for_user("web", "chat-a", "web:admin", "")
+                .await
+                .unwrap()
+        );
+        let other = store
+            .ensure_session_for_user("web", "chat-a", "web:other", "")
+            .await
+            .unwrap();
+        assert_ne!(other, first);
+    }
+    let dir = TempDir::new().unwrap();
+    flow(&open(&dir)).await;
+    // M32: leg PostgreSQL — q_session.rs (user khác ⇒ phiên mới, không tái dùng).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }
 
 /// Tiêu đề phiên lấy từ **dòng đầu** của tin đầu tiên do người dùng gửi (mục 8.1).
@@ -85,6 +98,26 @@ async fn session_title_comes_from_first_user_message() {
         )
         .unwrap();
     assert_eq!(title, "Lập kế hoạch cho tuần này");
+
+    // M32: leg PostgreSQL — q_message.rs `append` đặt title từ tin user đầu (chỉ
+    // khi title còn rỗng); đọc lại qua `session_summary` thay vì mở connection.
+    if let Some(pg) = super::pg::open().await {
+        let session = pg.ensure_session("cli", "local", "").await.unwrap();
+        pg.append(
+            session,
+            Message::user("Lập kế hoạch cho tuần này\nchi tiết ở dưới"),
+        )
+        .await
+        .unwrap();
+        pg.append(session, Message::user("tin thứ hai"))
+            .await
+            .unwrap();
+        let summary = pg.session_summary(session).await.unwrap().unwrap();
+        assert_eq!(
+            summary.title, "Lập kế hoạch cho tuần này",
+            "title lấy dòng đầu của tin user đầu, không đè bởi tin sau"
+        );
+    }
 }
 
 /// K7: `update_session`/`delete_session` chỉ thành công với đúng owner; xoá phiên
@@ -154,6 +187,11 @@ async fn session_ownership_lifecycle_in_both_stores() {
     let dir = TempDir::new().unwrap();
     flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
+    // M32: leg PostgreSQL — q_session.rs IDOR (update/delete lọc user_id), cascade
+    // xoá message qua FK ON DELETE CASCADE, session_info/summary sau xoá.
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }
 
 /// K7: `list_sessions` phải giống nhau trên cả hai bản — lọc theo user, tìm
@@ -234,4 +272,9 @@ async fn list_sessions_filters_and_limits_in_both_stores() {
     let dir = TempDir::new().unwrap();
     flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
+    // M32: leg PostgreSQL — q_session.rs `list_sessions` lọc user + LOWER() hai
+    // bên (PG gập Unicode trực tiếp, khác workaround `bean_lower` của sqlite).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }

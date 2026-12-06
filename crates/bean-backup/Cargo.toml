@@ -20,8 +20,9 @@ flate2.workspace = true
 tar.workspace = true
 
 # PostgreSQL backup via native `pg_dump` or native protocol
-sqlx = { version = "0.8.4", features = [
+sqlx = { version = "0.9.1", features = [
   "postgres",
-  "runtime-tokio-rustls",
+  "runtime-tokio",
+  "tls-rustls-ring",
   "chrono",
 ], default-features = false }

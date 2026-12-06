@@ -183,4 +183,9 @@ async fn project_allow_lifecycle_in_both_stores() {
 
     // In-memory: cùng hợp đồng nghiệp vụ.
     flow(&MemoryStore::new()).await;
+    // M32: leg PostgreSQL — q_project_allow.rs (UPSERT (project, tool), revoke
+    // idempotent, sort ổn định).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
 }

@@ -47,7 +47,7 @@ mod q_session;
 mod q_task;
 mod q_tool;
 mod q_usage_web;
-mod repair;
+pub(crate) mod repair; // INTERRUPTED_NOTE dùng chung cho bản PG (postgres/q_repair.rs)
 pub(crate) mod schema;
 mod worker;
 

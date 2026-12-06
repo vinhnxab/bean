@@ -1,9 +1,12 @@
 //! # bean-memory
 //!
-//! Bộ nhớ bền vững: SQLite + FTS5, an toàn khi cắt lịch sử, tool bộ nhớ (agents.md mục 8).
+//! Bộ nhớ bền vững: PostgreSQL (M32, chính) / SQLite + FTS5 (fallback), an toàn khi
+//! cắt lịch sử, tool bộ nhớ (agents.md mục 8).
 //!
+//! * [`PostgresStore`] — sqlx async thuần, schema ở `crates/bean-db/migrations/`.
 //! * [`SqliteStore`] — **một** connection duy nhất nằm ở worker thread riêng; `rusqlite` là
 //!   API blocking nên không bao giờ được gọi trực tiếp trong async runtime (mục 22.8).
+//!   M32 là fallback khi chưa cấu hình `[data].postgres_url_env`.
 //! * [`MemoryStore`] — bản in-memory dùng cho test vòng lặp (giữ nguyên từ M3).
 //! * [`safe_cut`] — bất biến số một của tầng này: **không bao giờ** giữ một `tool` result mà
 //!   assistant gọi ra nó đã bị loại bỏ (mục 8.3, 22.1).
@@ -27,10 +30,10 @@ pub use safe_cut::{
 };
 pub use store::{
     McpClientInfo, MemoryRecord, MemorySearchHit, MemoryStore, MessageRecord, NewPushSubscription,
-    NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, ProjectAllowStore,
-    ProjectToolAllow, PushSubscription, ScheduledTask, SessionSummary, PostgresStore, Store,
-    StoreError, StoredMessage, ToolOverride, ToolOverrideStore, WORK_NOTES_MAX_CHARS,
-    WORK_PROJECT_NAME_MAX_CHARS, WORK_TASK_PRIORITIES, WORK_TASK_STATUSES,
+    NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PostgresStore,
+    ProjectAllowStore, ProjectToolAllow, PushSubscription, ScheduledTask, SessionSummary,
+    SqliteStore, Store, StoreError, StoredMessage, ToolOverride, ToolOverrideStore,
+    WORK_NOTES_MAX_CHARS, WORK_PROJECT_NAME_MAX_CHARS, WORK_TASK_PRIORITIES, WORK_TASK_STATUSES,
     WORK_TASK_TITLE_MAX_CHARS, WebSessionInfo, WorkNote, WorkProject, WorkStore, WorkTask,
     WorkTaskFilter, WorkTaskUpdate, ensure_daily_budget, ensure_daily_budget_for_model,
     ensure_role_daily_budget, record_usage, record_usage_for_model, record_usage_for_role,
