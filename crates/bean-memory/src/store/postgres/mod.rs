@@ -47,10 +47,8 @@ impl SessionStore for PostgresStore {
             id: SessionId::new(row.get("id")),
             channel: row.get("channel"),
             chat_id: row.get("chat_id"),
-            title: row.get("title"),
+            user_id: "".to_string(), // TODO M32-cont
             archived: row.get::<i32, _>("archived") != 0,
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
         }))
     }
 
@@ -147,11 +145,13 @@ impl SessionStore for PostgresStore {
 
         Ok(result.map(|row| SessionSummary {
             id: SessionId::new(row.get("id")),
+            channel: row.get("channel"),
+            chat_id: row.get("chat_id"),
+            user_id: "".to_string(), // TODO M32-cont
             title: row.get("title"),
             archived: row.get::<i32, _>("archived") != 0,
             created_at: row.get("created_at"),
             updated_at: row.get("updated_at"),
-            summary: row.get("summary"),
         }))
     }
 
@@ -210,11 +210,13 @@ impl SessionStore for PostgresStore {
             .into_iter()
             .map(|row| SessionSummary {
                 id: SessionId::new(row.get("id")),
+                channel: row.get("channel"),
+                chat_id: row.get("chat_id"),
+                user_id: "".to_string(), // TODO M32-cont
                 title: row.get("title"),
                 archived: row.get::<i32, _>("archived") != 0,
                 created_at: row.get("created_at"),
                 updated_at: row.get("updated_at"),
-                summary: row.get("summary"),
             })
             .collect();
 
@@ -357,6 +359,7 @@ impl MessageStore for PostgresStore {
                     tool_calls: vec![],
                     tool_call_id: None,
                     is_error: false,
+                    image: None,
                 })
             })
             .collect();
@@ -392,7 +395,7 @@ impl MessageStore for PostgresStore {
 
     async fn message_by_id(&self, id: i64) -> Result<Option<MessageRecord>, StoreError> {
         let result = sqlx::query(
-            r#"SELECT id, seq, role, content_json, created_at
+            r#"SELECT id, session_id, seq, role, content_json, created_at
                FROM messages WHERE id = $1"#,
         )
         .bind(id)
@@ -407,10 +410,12 @@ impl MessageStore for PostgresStore {
                 tool_calls: vec![],
                 tool_call_id: None,
                 is_error: false,
+                image: None,
             });
 
             MessageRecord {
                 id: row.get("id"),
+                session_id: SessionId::new(row.get::<i64, _>("session_id")),
                 seq: row.get::<i64, _>("seq") as u64,
                 message: msg,
                 created_at: row.get("created_at"),
@@ -426,7 +431,7 @@ impl MessageStore for PostgresStore {
     ) -> Result<Vec<MessageRecord>, StoreError> {
         let rows = if let Some(before) = before_seq {
             sqlx::query(
-                r#"SELECT id, seq, role, content_json, created_at
+                r#"SELECT id, session_id, seq, role, content_json, created_at
                    FROM messages
                    WHERE session_id = $1 AND seq < $2
                    ORDER BY seq DESC LIMIT $3"#,
@@ -438,7 +443,7 @@ impl MessageStore for PostgresStore {
             .await?
         } else {
             sqlx::query(
-                r#"SELECT id, seq, role, content_json, created_at
+                r#"SELECT id, session_id, seq, role, content_json, created_at
                    FROM messages
                    WHERE session_id = $1
                    ORDER BY seq DESC LIMIT $2"#,
@@ -459,10 +464,12 @@ impl MessageStore for PostgresStore {
                     tool_calls: vec![],
                     tool_call_id: None,
                     is_error: false,
+                    image: None,
                 });
 
                 MessageRecord {
                     id: row.get("id"),
+                    session_id: SessionId::new(row.get::<i64, _>("session_id")),
                     seq: row.get::<i64, _>("seq") as u64,
                     message: msg,
                     created_at: row.get("created_at"),
@@ -514,12 +521,12 @@ impl MessageStore for PostgresStore {
                     tool_calls: vec![],
                     tool_call_id: None,
                     is_error: false,
+                    image: None,
                 });
 
                 StoredMessage {
                     seq: row.get::<i64, _>("seq") as u64,
                     message: msg,
-                    created_at: row.get("created_at"),
                 }
             })
             .collect();
@@ -628,11 +635,9 @@ impl MemoryStore for PostgresStore {
         let hits = rows
             .into_iter()
             .map(|row| MemorySearchHit {
-                id: row.get::<i64, _>("id") as u64,
+                score: 1.0,
                 text: row.get("text"),
-                tags: row.get("tags"),
-                created_at: row.get("created_at"),
-                relevance: 1.0,
+                source: crate::store::MemorySource::Memories,
             })
             .collect();
 
@@ -763,7 +768,7 @@ impl UsageStore for PostgresStore {
     }
 
     async fn usage(&self, _day: &str) -> Result<Usage, StoreError> {
-        Ok(Usage { input: 0, output: 0 })
+        Ok(Usage { input_tokens: 0, output_tokens: 0 })
     }
 
     async fn add_usage_by_role(
@@ -776,7 +781,7 @@ impl UsageStore for PostgresStore {
     }
 
     async fn usage_by_role(&self, _day: &str, _role: &str) -> Result<Usage, StoreError> {
-        Ok(Usage { input: 0, output: 0 })
+        Ok(Usage { input_tokens: 0, output_tokens: 0 })
     }
 
     async fn add_usage_by_model(&self, _day: &str, _model: &str, _usage: Usage) -> Result<(), StoreError> {
@@ -784,7 +789,7 @@ impl UsageStore for PostgresStore {
     }
 
     async fn usage_by_model(&self, _day: &str, _model: &str) -> Result<Usage, StoreError> {
-        Ok(Usage { input: 0, output: 0 })
+        Ok(Usage { input_tokens: 0, output_tokens: 0 })
     }
 }
 

@@ -84,7 +84,9 @@ impl WorkStore for MemoryStore {
 
     async fn list_work_tasks(&self, filter: WorkTaskFilter) -> Result<Vec<WorkTask>, StoreError> {
         if let Some(status) = &filter.status {
-            crate::store::validate_work_status(status)?;
+            if !crate::store::validate_work_status(status) {
+                return Err(StoreError::Internal("invalid status".to_string()));
+            }
         }
         let tasks = self.work_tasks.read().await;
         let mut result: Vec<WorkTask> = tasks
@@ -122,7 +124,9 @@ impl WorkStore for MemoryStore {
                 crate::store::WORK_NOTES_MAX_CHARS
             )));
         }
-        crate::store::validate_work_priority(&task.priority)?;
+        if !crate::store::validate_work_priority(&task.priority) {
+            return Err(StoreError::Internal("invalid priority".to_string()));
+        }
         let mut tasks = self.work_tasks.write().await;
         let project_exists = self
             .work_projects
@@ -183,10 +187,14 @@ impl WorkStore for MemoryStore {
             )));
         }
         if let Some(status) = &update.status {
-            crate::store::validate_work_status(status)?;
+            if !crate::store::validate_work_status(status) {
+                return Err(StoreError::Internal("invalid status".to_string()));
+            }
         }
         if let Some(priority) = &update.priority {
-            crate::store::validate_work_priority(priority)?;
+            if !crate::store::validate_work_priority(priority) {
+                return Err(StoreError::Internal("invalid priority".to_string()));
+            }
         }
         let mut tasks = self.work_tasks.write().await;
         let Some(task) = tasks.iter_mut().find(|task| task.id == id) else {
