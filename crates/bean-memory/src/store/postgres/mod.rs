@@ -36,7 +36,7 @@ impl PostgresStore {
 impl SessionStore for PostgresStore {
     async fn session_info(&self, session: SessionId) -> Result<Option<SessionInfo>, StoreError> {
         let result = sqlx::query(
-            r#"SELECT id, channel, chat_id, title, archived, summary, created_at, updated_at
+            r#"SELECT id, channel, chat_id, user_id, archived
                FROM sessions WHERE id = $1"#,
         )
         .bind(session.get())
@@ -47,7 +47,7 @@ impl SessionStore for PostgresStore {
             id: SessionId::new(row.get("id")),
             channel: row.get("channel"),
             chat_id: row.get("chat_id"),
-            user_id: "".to_string(), // TODO M32-cont
+            user_id: row.get("user_id"),
             archived: row.get::<i32, _>("archived") != 0,
         }))
     }
@@ -58,31 +58,63 @@ impl SessionStore for PostgresStore {
         chat_id: &str,
         title: &str,
     ) -> Result<SessionId, StoreError> {
-        let result = sqlx::query(
-            r#"INSERT INTO sessions (channel, chat_id, title, created_at, updated_at)
-               VALUES ($1, $2, $3, NOW()::text, NOW()::text)
-               ON CONFLICT (channel, chat_id) DO UPDATE
-               SET archived = 0, updated_at = NOW()::text
-               RETURNING id"#,
-        )
-        .bind(channel)
-        .bind(chat_id)
-        .bind(title)
-        .fetch_one(&self.pool)
-        .await?;
-
-        let id: i64 = result.get("id");
-        Ok(SessionId::new(id))
+        self.ensure_session_for_user(channel, chat_id, "", title).await
     }
 
     async fn ensure_session_for_user(
         &self,
         channel: &str,
         chat_id: &str,
-        _user_id: &str,
+        user_id: &str,
         title: &str,
     ) -> Result<SessionId, StoreError> {
-        self.ensure_session(channel, chat_id, title).await
+        // Tìm phiên active (archived = 0) của (channel, chat_id)
+        // Nếu user_id khác, cập nhật nó (tái gắn ownership)
+        let found = sqlx::query_as::<_, (i64,)>(
+            r#"SELECT id FROM sessions 
+               WHERE channel = $1 AND chat_id = $2 AND archived = 0
+               AND ($3 = '' OR user_id = '' OR user_id = $3)
+               ORDER BY id DESC LIMIT 1"#,
+        )
+        .bind(channel)
+        .bind(chat_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        if let Some((id,)) = found {
+            // Nếu user_id không rỗng, cập nhật ownership
+            if !user_id.is_empty() {
+                sqlx::query(
+                    r#"UPDATE sessions SET user_id = $1
+                       WHERE id = $2 AND (user_id = '' OR user_id = $1)"#,
+                )
+                .bind(user_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+            }
+            return Ok(SessionId::new(id));
+        }
+
+        // Phiên chưa tồn tại, tạo mới
+        let now = crate::store::shared::now_rfc3339();
+        let result = sqlx::query(
+            r#"INSERT INTO sessions 
+               (channel, chat_id, user_id, title, archived, summary, created_at, updated_at)
+               VALUES ($1, $2, $3, $4, 0, '', $5, $5)
+               RETURNING id"#,
+        )
+        .bind(channel)
+        .bind(chat_id)
+        .bind(user_id)
+        .bind(title)
+        .bind(&now)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let id: i64 = result.get("id");
+        Ok(SessionId::new(id))
     }
 
     async fn archive_session(&self, session: SessionId) -> Result<(), StoreError> {

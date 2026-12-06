@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   id BIGSERIAL PRIMARY KEY,
   channel TEXT NOT NULL,              -- 'web' | 'telegram' | 'cli' | ...
   chat_id TEXT NOT NULL,              -- web: uuid mỗi hội thoại; telegram: id chat; cli: 'local'
+  user_id TEXT NOT NULL DEFAULT '',   -- M32: identity của người tạo phiên
   title TEXT NOT NULL DEFAULT '',     -- tiêu đề hiển thị trong UI (tự sinh từ tin đầu)
   archived INTEGER NOT NULL DEFAULT 0,
   summary TEXT NOT NULL DEFAULT '',
