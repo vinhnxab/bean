@@ -3,10 +3,12 @@ resolver = "2"
 members = [
   "crates/bean",
   "crates/bean-eval",
+  "crates/bean-backup",
   "crates/bean-billing",
   "crates/bean-browser",
   "crates/bean-channels",
   "crates/bean-core",
+  "crates/bean-db",
   "crates/bean-llm",
   "crates/bean-memory",
   "crates/bean-marketing",
@@ -30,7 +32,7 @@ default-members = ["crates/bean"]
 [workspace.package]
 version = "0.1.2"
 edition = "2024"
-# MSRV: ts-rs 12 / rmcp 3.9 / libsqlite3-sys 0.39 (qua rusqlite 0.41) đều yêu cầu 1.88.
+# MSRV: ts-rs 12 / rmcp 3.9 / sqlx 0.8 (Postgres) đều yêu cầu 1.88.
 rust-version = "1.88"
 license = "MIT"
 authors = ["Bean contributors"]
@@ -56,6 +58,8 @@ type_complexity = "deny"
 [workspace.dependencies]
 # --- crate nội bộ ---
 bean-types = { path = "crates/bean-types" }
+bean-db = { path = "crates/bean-db" }
+bean-backup = { path = "crates/bean-backup" }
 bean-billing = { path = "crates/bean-billing" }
 bean-browser = { path = "crates/bean-browser" }
 bean-llm = { path = "crates/bean-llm" }
@@ -110,10 +114,6 @@ url = "2.5.8"
 # M30: giải nén artifact `.tar.gz` của bản update (một định dạng cho mọi nền tảng).
 flate2 = "1"
 tar = "0.4"
-# `bean backup` (M16 vận hành) chụp DB nhất quán qua SQLite backup API; cùng
-# version/features với bean-memory để workspace chỉ resolve một bản. Feature
-# `backup` bật module `rusqlite::backup` (bean-memory không cần nó).
-rusqlite = { version = "0.41.1", features = ["bundled", "functions", "backup"] }
 
 serde_json = "1.0.151"
 tempfile = "3.27.0"
@@ -199,6 +199,21 @@ rmcp = { version = "3.9.0", default-features = false, features = [
   "transport-io",
   "transport-streamable-http-server",
 ] }
+
+# M32: PostgreSQL async driver — compile-time query checking, type-safe.
+# `runtime-tokio-rustls`: tokio async runtime, rustls TLS (không OpenSSL).
+# `uuid`, `json`: JSONB support cho metadata, UUID cho IDs.
+# **Bỏ sqlite features** vì xung đột với rusqlite (backup) — chỉ dùng postgres.
+sqlx = { version = "0.8.4", features = [
+  "postgres",
+  "runtime-tokio-rustls",
+  "uuid",
+  "json",
+  "chrono",
+  "macros",
+], default-features = false }
+# pgvector: Rust support cho vector type trong PostgreSQL (khi cần embedding).
+pgvector = "0.3.0"
 
 [profile.release]
 lto = "thin"

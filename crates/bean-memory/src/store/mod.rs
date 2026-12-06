@@ -70,6 +70,7 @@ mod memory_usage;
 mod memory_work;
 mod shared;
 mod sqlite;
+mod postgres;
 mod trait_def;
 mod types;
 
@@ -104,6 +105,7 @@ pub use budget::{
 pub use memory::MemoryStore;
 // Luật validate Bean World — REST và tool dùng lại để không lệch với store.
 pub use sqlite::SqliteStore;
+pub use postgres::PostgresStore;
 // Khôi phục run bị ngắt sau restart — chạy một lần lúc boot trong `serve`.
 pub use sqlite::q_bw::{
     NOTES_MAX_CHARS as WORK_NOTES_MAX_CHARS, PROJECT_NAME_MAX_CHARS as WORK_PROJECT_NAME_MAX_CHARS,

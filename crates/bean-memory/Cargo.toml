@@ -12,18 +12,28 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+bean-db.workspace = true
 bean-llm.workspace = true
 bean-tools.workspace = true
 bean-types.workspace = true
 chrono.workspace = true
-# `bundled` ⇒ tự build SQLite (không phụ thuộc libsqlite3 hệ thống) và bật FTS5 sẵn.
-rusqlite = { version = "0.41.1", features = ["bundled", "functions"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
+# Override workspace sqlx để bỏ sqlite
+sqlx = { version = "0.8.4", features = [
+  "postgres",
+  "runtime-tokio-rustls",
+  "uuid",
+  "json",
+  "chrono",
+  "macros",
+  "migrate",
+], default-features = false }
+pgvector.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

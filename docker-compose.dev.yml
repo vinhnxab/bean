@@ -1,0 +1,35 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: bean-postgres
+    environment:
+      POSTGRES_DB: bean
+      POSTGRES_USER: bean
+      POSTGRES_PASSWORD: bean_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./crates/bean-db/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bean -d bean"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgvector:
+    # Optional: pgAdmin for SQL debugging
+    image: pgadmin/pgadmin4:latest
+    container_name: bean-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@bean.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_data:

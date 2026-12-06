@@ -34,6 +34,12 @@ pub enum StoreError {
     /// Lỗi nội bộ (SQLite, worker dừng, dữ liệu hỏng…).
     #[error("lỗi nội bộ store: {0}")]
     Internal(String),
+    /// Lỗi PostgreSQL/database
+    #[error("database error: {0}")]
+    DatabaseError(String),
+    /// Lỗi serialization
+    #[error("serialization error: {0}")]
+    SerializationError(String),
     /// Đã chạm hoặc vượt ngân sách token của ngày UTC hiện tại.
     #[error("đã dừng: ngân sách token/ngày đã đạt {used}/{limit} token")]
     BudgetExceeded {
@@ -420,4 +426,13 @@ pub struct ConfirmLogEntry {
     pub created_at: String,
     /// RFC3339 UTC lúc confirm được giải quyết.
     pub resolved_at: String,
+}
+
+impl From<sqlx::Error> for StoreError {
+    fn from(err: sqlx::Error) -> Self {
+        match err {
+            sqlx::Error::RowNotFound => StoreError::NotFound(SessionId::new(0)),
+            _ => StoreError::DatabaseError(err.to_string()),
+        }
+    }
 }

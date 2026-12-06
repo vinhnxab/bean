@@ -57,6 +57,7 @@ bean-web = { workspace = true }
 bean-channels.workspace = true
 bean-core.workspace = true
 bean-memory.workspace = true
+bean-backup.workspace = true
 bean-security.workspace = true
 bean-skills.workspace = true
 bean-tools.workspace = true
@@ -68,10 +69,6 @@ chrono.workspace = true
 serde_json.workspace = true
 # M29: `bean doctor --online` ping LLM/ElevenLabs/Telegram/web search.
 reqwest.workspace = true
-# `bean backup` (M16 vận hành): chụp SQLite nhất quán + đóng gói tar.gz.
-rusqlite.workspace = true
-tar.workspace = true
-flate2.workspace = true
 # M31: `bean update` đọc `[data].dir` tối thiểu từ bean.toml cho marker update.
 toml.workspace = true
 

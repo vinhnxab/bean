@@ -1,0 +1,27 @@
+[package]
+name = "bean-backup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "PostgreSQL database backup utilities"
+
+[lints]
+workspace = true
+
+[dependencies]
+tokio.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+tar.workspace = true
+
+# PostgreSQL backup via native `pg_dump` or native protocol
+sqlx = { version = "0.8.4", features = [
+  "postgres",
+  "runtime-tokio-rustls",
+  "chrono",
+], default-features = false }
