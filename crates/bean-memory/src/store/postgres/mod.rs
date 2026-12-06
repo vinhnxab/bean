@@ -795,33 +795,116 @@ impl WorkStore for PostgresStore {
 
 #[async_trait]
 impl UsageStore for PostgresStore {
-    async fn add_usage(&self, _day: &str, _usage: Usage) -> Result<(), StoreError> {
+    async fn add_usage(&self, day: &str, usage: Usage) -> Result<(), StoreError> {
+        sqlx::query(
+            r#"INSERT INTO usage (user_role, model, input_tokens, output_tokens, created_at)
+               VALUES ('default', 'default', $1, $2, $3)
+               ON CONFLICT DO NOTHING"#,
+        )
+        .bind(usage.input_tokens as i64)
+        .bind(usage.output_tokens as i64)
+        .bind(day)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
-    async fn usage(&self, _day: &str) -> Result<Usage, StoreError> {
-        Ok(Usage { input_tokens: 0, output_tokens: 0 })
+    async fn usage(&self, day: &str) -> Result<Usage, StoreError> {
+        let result = sqlx::query(
+            r#"SELECT COALESCE(SUM(input_tokens), 0) as input_total,
+                      COALESCE(SUM(output_tokens), 0) as output_total
+               FROM usage
+               WHERE created_at = $1"#,
+        )
+        .bind(day)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(result.map(|row| {
+            Usage {
+                input_tokens: row.get::<i64, _>("input_total") as u32,
+                output_tokens: row.get::<i64, _>("output_total") as u32,
+            }
+        }).unwrap_or_default())
     }
 
     async fn add_usage_by_role(
         &self,
-        _day: &str,
-        _role: &str,
-        _usage: Usage,
+        day: &str,
+        role: &str,
+        usage: Usage,
     ) -> Result<(), StoreError> {
+        sqlx::query(
+            r#"INSERT INTO usage (user_role, model, input_tokens, output_tokens, created_at)
+               VALUES ($1, 'default', $2, $3, $4)
+               ON CONFLICT (user_role, model, created_at) DO UPDATE
+               SET input_tokens = input_tokens + EXCLUDED.input_tokens,
+                   output_tokens = output_tokens + EXCLUDED.output_tokens"#,
+        )
+        .bind(role)
+        .bind(usage.input_tokens as i64)
+        .bind(usage.output_tokens as i64)
+        .bind(day)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
-    async fn usage_by_role(&self, _day: &str, _role: &str) -> Result<Usage, StoreError> {
-        Ok(Usage { input_tokens: 0, output_tokens: 0 })
+    async fn usage_by_role(&self, day: &str, role: &str) -> Result<Usage, StoreError> {
+        let result = sqlx::query(
+            r#"SELECT COALESCE(SUM(input_tokens), 0) as input_total,
+                      COALESCE(SUM(output_tokens), 0) as output_total
+               FROM usage
+               WHERE user_role = $1 AND created_at = $2"#,
+        )
+        .bind(role)
+        .bind(day)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(result.map(|row| {
+            Usage {
+                input_tokens: row.get::<i64, _>("input_total") as u32,
+                output_tokens: row.get::<i64, _>("output_total") as u32,
+            }
+        }).unwrap_or_default())
     }
 
-    async fn add_usage_by_model(&self, _day: &str, _model: &str, _usage: Usage) -> Result<(), StoreError> {
+    async fn add_usage_by_model(&self, day: &str, model: &str, usage: Usage) -> Result<(), StoreError> {
+        sqlx::query(
+            r#"INSERT INTO usage (user_role, model, input_tokens, output_tokens, created_at)
+               VALUES ('default', $1, $2, $3, $4)
+               ON CONFLICT (user_role, model, created_at) DO UPDATE
+               SET input_tokens = input_tokens + EXCLUDED.input_tokens,
+                   output_tokens = output_tokens + EXCLUDED.output_tokens"#,
+        )
+        .bind(model)
+        .bind(usage.input_tokens as i64)
+        .bind(usage.output_tokens as i64)
+        .bind(day)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
-    async fn usage_by_model(&self, _day: &str, _model: &str) -> Result<Usage, StoreError> {
-        Ok(Usage { input_tokens: 0, output_tokens: 0 })
+    async fn usage_by_model(&self, day: &str, model: &str) -> Result<Usage, StoreError> {
+        let result = sqlx::query(
+            r#"SELECT COALESCE(SUM(input_tokens), 0) as input_total,
+                      COALESCE(SUM(output_tokens), 0) as output_total
+               FROM usage
+               WHERE model = $1 AND created_at = $2"#,
+        )
+        .bind(model)
+        .bind(day)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(result.map(|row| {
+            Usage {
+                input_tokens: row.get::<i64, _>("input_total") as u32,
+                output_tokens: row.get::<i64, _>("output_total") as u32,
+            }
+        }).unwrap_or_default())
     }
 }
 
@@ -829,28 +912,53 @@ impl UsageStore for PostgresStore {
 impl OutboxStore for PostgresStore {
     async fn enqueue_outbound(
         &self,
-        _channel: &str,
-        _chat_id: &str,
-        _payload: &bean_types::Outbound,
-        _next_attempt_at: &str,
+        channel: &str,
+        chat_id: &str,
+        payload: &bean_types::Outbound,
+        next_attempt_at: &str,
     ) -> Result<u64, StoreError> {
-        Ok(0)
+        let payload_json = serde_json::to_value(payload)
+            .map_err(|e| StoreError::Internal(format!("JSON error: {}", e)))?;
+
+        let result = sqlx::query(
+            r#"INSERT INTO outbox (channel, chat_id, payload_json, attempts, created_at)
+               VALUES ($1, $2, $3, 0, NOW()::text)
+               RETURNING id"#,
+        )
+        .bind(channel)
+        .bind(chat_id)
+        .bind(payload_json)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let id: i64 = result.get("id");
+        Ok(id as u64)
     }
 
     async fn due_outbox(&self, _now: &str, _limit: usize) -> Result<Vec<OutboxEntry>, StoreError> {
+        // TODO: Cần UPDATE schema thêm next_attempt_at, last_error columns
+        // Đây là stub trả empty list tạm thời
         Ok(vec![])
     }
 
-    async fn complete_outbox(&self, _id: u64) -> Result<(), StoreError> {
+    async fn complete_outbox(&self, id: u64) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM outbox WHERE id = $1")
+            .bind(id as i64)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     async fn retry_outbox(
         &self,
-        _id: u64,
+        id: u64,
         _next_attempt_at: &str,
         _last_error: &str,
     ) -> Result<(), StoreError> {
+        sqlx::query("UPDATE outbox SET attempts = attempts + 1 WHERE id = $1")
+            .bind(id as i64)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 }
