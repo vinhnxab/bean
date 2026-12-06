@@ -27,17 +27,17 @@ impl WorkStore for MemoryStore {
 
     async fn create_project(&self, project: NewWorkProject) -> Result<WorkProject, StoreError> {
         let name = project.name.trim().to_string();
-        if name.is_empty() || name.chars().count() > crate::store::PROJECT_NAME_MAX_CHARS {
+        if name.is_empty() || name.chars().count() > crate::store::WORK_PROJECT_NAME_MAX_CHARS {
             return Err(StoreError::Internal(format!(
                 "tên project phải 1..={} ký tự",
-                crate::store::PROJECT_NAME_MAX_CHARS
+                crate::store::WORK_PROJECT_NAME_MAX_CHARS
             )));
         }
         let description = project.description.trim().to_string();
-        if description.chars().count() > crate::store::NOTES_MAX_CHARS {
+        if description.chars().count() > crate::store::WORK_NOTES_MAX_CHARS {
             return Err(StoreError::Internal(format!(
                 "mô tả project tối đa {} ký tự",
-                crate::store::NOTES_MAX_CHARS
+                crate::store::WORK_NOTES_MAX_CHARS
             )));
         }
         let mut projects = self.work_projects.write().await;
@@ -84,7 +84,7 @@ impl WorkStore for MemoryStore {
 
     async fn list_work_tasks(&self, filter: WorkTaskFilter) -> Result<Vec<WorkTask>, StoreError> {
         if let Some(status) = &filter.status {
-            crate::store::validate_status(status)?;
+            crate::store::validate_work_status(status)?;
         }
         let tasks = self.work_tasks.read().await;
         let mut result: Vec<WorkTask> = tasks
@@ -109,20 +109,20 @@ impl WorkStore for MemoryStore {
 
     async fn create_work_task(&self, task: NewWorkTask) -> Result<WorkTask, StoreError> {
         let title = task.title.trim().to_string();
-        if title.is_empty() || title.chars().count() > crate::store::TASK_TITLE_MAX_CHARS {
+        if title.is_empty() || title.chars().count() > crate::store::WORK_TASK_TITLE_MAX_CHARS {
             return Err(StoreError::Internal(format!(
                 "tiêu đề task phải 1..={} ký tự",
-                crate::store::TASK_TITLE_MAX_CHARS
+                crate::store::WORK_TASK_TITLE_MAX_CHARS
             )));
         }
         let notes = task.notes.trim().to_string();
-        if notes.chars().count() > crate::store::NOTES_MAX_CHARS {
+        if notes.chars().count() > crate::store::WORK_NOTES_MAX_CHARS {
             return Err(StoreError::Internal(format!(
                 "notes tối đa {} ký tự",
-                crate::store::NOTES_MAX_CHARS
+                crate::store::WORK_NOTES_MAX_CHARS
             )));
         }
-        crate::store::validate_priority(&task.priority)?;
+        crate::store::validate_work_priority(&task.priority)?;
         let mut tasks = self.work_tasks.write().await;
         let project_exists = self
             .work_projects
@@ -167,26 +167,26 @@ impl WorkStore for MemoryStore {
     ) -> Result<Option<WorkTask>, StoreError> {
         if let Some(title) = &update.title {
             let title = title.trim();
-            if title.is_empty() || title.chars().count() > crate::store::TASK_TITLE_MAX_CHARS {
+            if title.is_empty() || title.chars().count() > crate::store::WORK_TASK_TITLE_MAX_CHARS {
                 return Err(StoreError::Internal(format!(
                     "tiêu đề task phải 1..={} ký tự",
-                    crate::store::TASK_TITLE_MAX_CHARS
+                    crate::store::WORK_TASK_TITLE_MAX_CHARS
                 )));
             }
         }
         if let Some(notes) = &update.notes
-            && notes.chars().count() > crate::store::NOTES_MAX_CHARS
+            && notes.chars().count() > crate::store::WORK_NOTES_MAX_CHARS
         {
             return Err(StoreError::Internal(format!(
                 "notes tối đa {} ký tự",
-                crate::store::NOTES_MAX_CHARS
+                crate::store::WORK_NOTES_MAX_CHARS
             )));
         }
         if let Some(status) = &update.status {
-            crate::store::validate_status(status)?;
+            crate::store::validate_work_status(status)?;
         }
         if let Some(priority) = &update.priority {
-            crate::store::validate_priority(priority)?;
+            crate::store::validate_work_priority(priority)?;
         }
         let mut tasks = self.work_tasks.write().await;
         let Some(task) = tasks.iter_mut().find(|task| task.id == id) else {
@@ -229,10 +229,10 @@ impl WorkStore for MemoryStore {
 
     async fn add_work_note(&self, note: NewWorkNote) -> Result<WorkNote, StoreError> {
         let text = note.text.trim().to_string();
-        if text.is_empty() || text.chars().count() > crate::store::NOTES_MAX_CHARS {
+        if text.is_empty() || text.chars().count() > crate::store::WORK_NOTES_MAX_CHARS {
             return Err(StoreError::Internal(format!(
                 "ghi chú phải 1..={} ký tự",
-                crate::store::NOTES_MAX_CHARS
+                crate::store::WORK_NOTES_MAX_CHARS
             )));
         }
         let mut tasks = self.work_tasks.write().await;

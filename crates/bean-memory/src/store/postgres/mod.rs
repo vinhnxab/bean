@@ -11,11 +11,11 @@ use sqlx::Row;
 use tracing::info;
 
 use crate::traits::traits::*;
-use crate::{
+use crate::store::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord, NewPushSubscription,
     NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription,
     ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage, WebSessionInfo,
-    WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate, PendingConfirm,
+    WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 
 pub struct PostgresStore {
@@ -963,7 +963,7 @@ impl ConfirmLogStore for PostgresStore {
 }
 
 #[async_trait]
-impl crate::traits::traits::Store for PostgresStore {
+impl crate::store::Store for PostgresStore {
     async fn compact(
         &self,
         _session: SessionId,
