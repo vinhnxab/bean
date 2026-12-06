@@ -19,6 +19,7 @@ pub use pool::DbPool;
 use sqlx::postgres::PgPoolOptions;
 use std::time::Duration;
 
+/// Khởi tạo pool từ database URL.
 /// Connection string format: `postgresql://user:password@localhost:5432/bean`
 /// Hoặc dùng environment variable `DATABASE_URL`.
 pub async fn init_pool(database_url: &str) -> DbResult<DbPool> {
