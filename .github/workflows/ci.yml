@@ -163,11 +163,12 @@ jobs:
         with:
           version: 10
 
+      # KHÔNG dùng `cache: pnpm` ở job này: audit chỉ chạy `pnpm audit --prod`,
+      # không có `pnpm install` nên pnpm store không tồn tại — post-step của
+      # setup-node lưu cache thất bại và làm đỏ cả job dù make audit xanh.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Đọc pin toolchain từ rust-toolchain.toml (K33)
         id: rustpin-audit
