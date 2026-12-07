@@ -31,6 +31,7 @@ uuid = { version = "1.11.0", features = ["v4", "serde"] }
 pgvector.workspace = true
 
 [dev-dependencies]
-testcontainers = "0.19.0"
-testcontainers-modules = { version = "0.5.0", features = ["postgres"] }
 tokio = { workspace = true, features = ["full"] }
+# Test nối PostgreSQL cluster thật qua Unix socket (XEM docs/decisions.md mục 30);
+# testcontainers 0.19 từng được khai báo nhưng không dùng — đã xoá vì nó kéo
+# bollard 0.16 → rustls 0.22/webpki 0.102 cũ (8 advisory cargo audit).
