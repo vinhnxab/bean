@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "SQLite + FTS5 store, safe history cut, compaction, memory tools"
+description = "PostgreSQL store, safe history cut, compaction, memory tools"
 
 [lints]
 workspace = true
@@ -23,7 +23,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
-# Override workspace sqlx để bỏ sqlite (rusqlite đảm nhiệm SQLite, thấy Cargo.toml workspace)
+# Override workspace sqlx (cùng feature postgres, mặc định đã postgres-only)
 sqlx = { version = "0.9.1", features = [
   "postgres",
   "runtime-tokio",
@@ -35,8 +35,6 @@ sqlx = { version = "0.9.1", features = [
   "migrate",
 ], default-features = false }
 pgvector.workspace = true
-# SqliteStore (M32 fallback) + data cũ cho `bean migrate-sqlite`
-rusqlite.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

@@ -974,3 +974,26 @@ M31 làm nút restart kiểu Ubuntu: UI hiện banner khi có thứ chờ restar
 UI `RestartBanner.test.tsx` 5 test (ẩn/hiện + lý do, "Later" ẩn + không gọi POST,
 202 → "Restarting…" khoá nút, 409 `run_active` hiện cảnh báo). `make types` sinh
 `RestartStatusDto`/`RestartResponse`, `make check` xanh.
+
+## 30. Loại bỏ SQLite hoàn toàn — PostgreSQL là store duy nhất (D30.x — 2026-12-06, milestone M33)
+
+M32 đưa PostgreSQL (sqlx async + pgvector) vào làm store chính nhưng vẫn giữ SQLite
+làm fallback, tức `bean-memory` phải duy trì **hai** bản cài đặt trait `Store` song song.
+Việc migration 1.946 hàng sang PG (giai đoạn A) đã chạy thật và prod chuyển hẳn sang PG
+(`BEAN_PG_URL` trong `secrets.env`); SQLite fallback lúc này chỉ còn chi phí: hai bộ
+contract test, hai luật giữ đồng bộ ngữ nghĩa (K7), và crate `rusqlite`/`libsqlite3-sys`
+trong cây dependency. M33 xoá hẳn SQLite khỏi Bean.
+
+| # | Quyết định | Vì sao | Hệ quả đã chấp nhận |
+|---|-----------|--------|---------------------|
+| D30.1 | Xoá crate nội bộ `sqlite/` khỏi `bean-memory` (toàn bộ `q_*.rs`, `command.rs`, `worker.rs`, `inner.rs`, `migration.rs`); `PostgresStore` là bản cài đặt **duy nhất** của trait `Store` | Một nguồn sự thật — không còn chi phí giữ đồng bộ ngữ nghĩa hai store (K7) và không còn driver blocking trong async runtime | Không còn chế độ chạy không cần server DB — `bean serve` yêu cầu PostgreSQL từ đây (README ghi rõ) |
+| D30.2 | `rusqlite` rời khỏi dependency production (`sqlx` chỉ còn là dev-dependency của `bean` cho E2E dựng DB); `cargo tree -i libsqlite3-sys` phải **rỗng** | Lỗi K3/K4 bẩm sinh của SQLite (worker blocking, FTS chặn writer) mất theo driver; giảm bề mặt supply-chain | Test có thể cần cluster PG cục bộ (port 5434); test thiếu PG tự skip theo guard sẵn có |
+| D30.3 | Giữ nguyên cấu trúc tổ chức code như sqlite: thư mục `postgres/` cắt theo **nhóm nghiệp vụ** (`q_session`, `q_message`, `q_bw` + `q_bw_project`/`q_bw_task`/`q_bw_note`…), test kiến trúc (`tests/architecture.rs`) chấm trần 300 dòng/query file | Repo dễ nhìn như sqlite cũ — mỗi nhóm một ranh giới đọc; trần dòng buộc tách file trước khi phình | Trait impl của PG phải nằm trọn một block nên `q_bw.rs` giữ trait impl làm **facade delegation mỏng**, SQL thật nằm ở file nhóm (hàm tự do nhận `&DbPool`) |
+| D30.4 | `memory_search` của PG chỉ tìm bảng `memories` (plainto_tsquery) — **không** tìm lại lịch sử message như sqlite FTS5 cũ | messages trong PG chưa có cột/cấu hình FTS; search lịch sử từng là nguồn nhiễu K5 | K8 (chuẩn hoá per-source) không còn ý nghĩa khi chỉ còn một nguồn; vector/pgvector là hướng thay thế sau này khi có bằng chứng nhu cầu |
+| D30.5 | Khác biệt Unicode: PG `LOWER()` là Unicode-aware nên sqlite workaround `bean_lower` (K7) **không cần** bản PG; tìm "TỔNG" vẫn thấy "tổng" | Cùng ngữ nghĩa với MemoryStore mà không cần hàm scalar | — |
+| D30.6 | `scripts/wipe-history.sh` viết lại cho PG: backup `pg_dump` trước, `UPDATE scheduled_tasks SET session_id = NULL` (FK không CASCADE) trước khi DELETE messages/sessions | `scheduled_tasks.session_id` là FK **không** CASCADE — xoá sessions trực tiếp vi phạm khoá | messages + confirm_log xoá theo CASCADE |
+
+**Kiểm chứng:** `cargo check --workspace --all-targets` 0 error/0 warning; contract test
+PG 34/34 + architecture 7/7 (trần 300 dòng); `cargo tree -i libsqlite3-sys` rỗng;
+E2E `m16_e2e` chạy trên PG thật (mỗi test một DB `bean_e2e_*` riêng, tự dọn); prod
+chuyển qua PG trước đó với 1.946 hàng migrated (sessions=55, messages=1.284).

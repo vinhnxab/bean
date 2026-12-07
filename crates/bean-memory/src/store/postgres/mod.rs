@@ -1,9 +1,9 @@
 //! [`PostgresStore`] — bản cài đặt PostgreSQL + sqlx (M32), async thuần.
 //!
-//! # Vì sao là thư mục (mirror [`crate::store::sqlite`])
+//! # Vì sao là thư mục
 //!
-//! Cùng cách cắt **nhóm nghiệp vụ** với bản SQLite (`sqlite/q_*.rs`) để tra cứu
-//! hai bản cài đặt song song dễ dàng:
+//! Cắt theo **nhóm nghiệp vụ** (mỗi file `q_*.rs` một bảng/nhóm bảng) để mỗi nhóm
+//! có ranh giới đọc riêng:
 //!
 //! ```text
 //! postgres/
@@ -12,7 +12,10 @@
 //! ├─ q_message.rs       tin nhắn, lịch sử phân trang
 //! ├─ q_memory.rs        ghi nhớ dài hạn + FTS (plainto_tsquery)
 //! ├─ q_task.rs          tác vụ định kỳ: tạo/claim/trạng thái
-//! ├─ q_bw.rs            bean world: projects/tasks/notes
+//! ├─ q_bw.rs            bean world: facade + helper (trait impl delegation)
+//! │  ├─ q_bw_project.rs   projects: liệt kê/tạo/đổi trạng thái
+//! │  ├─ q_bw_task.rs      tasks: lọc/tạo/cập nhật/xoá/mở
+//! │  └─ q_bw_note.rs      notes: thêm/liệt kê theo task
 //! ├─ q_usage_web.rs     usage token + web sessions
 //! ├─ q_outbox.rs        hộp thư đi (retry chủ động)
 //! ├─ q_mcp.rs           identity MCP client
@@ -22,12 +25,13 @@
 //! └─ q_confirm.rs       log xác nhận
 //! ```
 //!
-//! Khác sqlite (rusqlite blocking + worker thread, xem `sqlite/mod.rs` — "Bất
-//! biến then chốt"): sqlx là async nên mỗi `q_*.rs` cài thẳng trait, không cần
-//! lớp `command`/`worker`. Schema/migration nằm ở `crates/bean-db/migrations/`
-//! (`sqlx::migrate!`) — tương đương `sqlite/schema.rs`.
+//! sqlx là async nên mỗi `q_*.rs` cài thẳng trait, không cần lớp `command`/`worker`
+//! trung gian. Schema/migration nằm ở `crates/bean-db/migrations/` (`sqlx::migrate!`).
 
 mod q_bw;
+mod q_bw_note;
+mod q_bw_project;
+mod q_bw_task;
 mod q_confirm;
 mod q_mcp;
 mod q_memory;
@@ -49,9 +53,7 @@ use bean_types::{Config, SessionId};
 use crate::store::StoreError;
 use crate::store::compaction::compact_via;
 
-// Tên riêng `repair_interrupted_runs_pg` để không trùng bản sqlite (store/mod.rs
-// re-export `repair_interrupted_runs` của sqlite).
-pub use q_repair::repair_interrupted_runs as repair_interrupted_runs_pg;
+pub use q_repair::repair_interrupted_runs;
 
 /// Bản cài đặt PostgreSQL của trait [`crate::store::Store`].
 pub struct PostgresStore {
@@ -67,7 +69,7 @@ impl PostgresStore {
 #[async_trait]
 impl crate::store::Store for PostgresStore {
     // Quy trình nén (đo ngân sách → ranh giới an toàn → tóm tắt → xoá) dùng chung
-    // `compact_via` qua trait — đúng cách SqliteStore/MemoryStore đã làm; bản cài
+    // `compact_via` qua trait — đúng cách MemoryStore đã làm; bản cài
     // đặt chỉ cung cấp `list_messages`/`summary`/`save_summary`/`delete_before`.
     async fn compact(
         &self,

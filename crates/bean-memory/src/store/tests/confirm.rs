@@ -1,12 +1,10 @@
 //! S4: sổ `confirm_log` — quyết định confirm phải còn dấu vết bền để thẻ duyệt
-//! hiện lại trong lịch sử phiên. Hợp đồng chung hai bản cài đặt.
+//! hiện lại trong lịch sử phiên. Hợp đồng chung các bản cài đặt.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use bean_types::SessionId;
-use tempfile::TempDir;
 
-use super::open;
 use crate::store::{ConfirmLogEntry, MemoryStore, Store};
 
 fn entry(session: SessionId, confirm_id: &str, outcome: &str) -> ConfirmLogEntry {
@@ -92,8 +90,6 @@ async fn flow(store: &dyn Store) {
 
 #[tokio::test]
 async fn confirm_log_persists_and_lists_in_both_stores() {
-    let dir = TempDir::new().unwrap();
-    flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — q_confirm.rs (ON CONFLICT DO NOTHING, first-wins).
     if let Some(pg) = super::pg::open().await {

@@ -2,14 +2,12 @@
 //! `memory.rs` để giữ đúng trần số dòng mà test kiến trúc canh cho thư mục `store/`
 //! (pattern của `memory_push.rs`).
 //!
-//! Ngữ nghĩa phải **khớp SqliteStore** (`sqlite/q_bw_task.rs`…): sort ưu tiên
+//! Ngữ nghĩa phải **khớp bản PostgreSQL** (`postgres/q_bw.rs`): sort ưu tiên
 //! priority rồi mới nhất, `done_at` đặt khi vào `done`/xoá khi rời `done`, xoá
 //! task kéo theo ghi chú. Test dùng chung trong `tests/work.rs` là ràng buộc này.
 
 use super::memory::MemoryStore;
 use super::shared::now_rfc3339;
-// M32: SQLite support deprecated
-// use super::sqlite::q_bw;
 use super::types::{
     NewWorkNote, NewWorkProject, NewWorkTask, StoreError, WorkNote, WorkProject, WorkTask,
     WorkTaskFilter, WorkTaskUpdate,

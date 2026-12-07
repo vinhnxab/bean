@@ -2,9 +2,9 @@
 //! và theo model) tách khỏi `memory.rs` để giữ đúng trần số dòng mà test kiến trúc
 //! canh cho thư mục `store/` (pattern của `memory_work.rs`, `memory_push.rs`).
 //!
-//! Ngữ nghĩa phải **khớp SqliteStore** (`q_usage_web.rs`): UPSERT theo `(day, model)`,
+//! Ngữ nghĩa phải **khớp bản PostgreSQL** (`postgres/q_usage_web.rs`): UPSERT theo `(day, model)`,
 //! đọc trả về `Usage::default()` nếu không có bản ghi nào. Test dùng chung trong
-//! `tests.rs` là ràng buộc này.
+//! `tests/` là ràng buộc này.
 
 use super::memory::MemoryStore;
 use super::types::StoreError;

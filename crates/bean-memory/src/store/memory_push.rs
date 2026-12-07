@@ -1,7 +1,7 @@
 //! `PushStore` của [`MemoryStore`] — tách khỏi `memory.rs` để giữ đúng trần số
 //! dòng mà test kiến trúc (`tests/architecture.rs`) canh cho thư mục `store/`.
 //!
-//! Ngữ nghĩa phải **khớp SqliteStore** (`sqlite/q_push.rs`): đăng ký lại là
+//! Ngữ nghĩa phải **khớp bản PostgreSQL** (`postgres/q_push.rs`): đăng ký lại là
 //! UPSERT giữ nguyên số lỗi, danh sách sắp cũ nhất trước, `record_push_outcome`
 //! thành công reset về 0. Test dùng chung trong `tests.rs` chính là ràng buộc này.
 
@@ -15,7 +15,7 @@ impl PushStore for MemoryStore {
         let mut subs = self.push_subscriptions.write().await;
         match subs.iter_mut().find(|s| s.endpoint == sub.endpoint) {
             // Đăng ký lại: cập nhật key/user-agent, giữ nguyên số lỗi đã đếm —
-            // đúng ngữ nghĩa UPSERT của SqliteStore (test dùng chung trong tests.rs).
+            // đúng ngữ nghĩa UPSERT của bản PostgreSQL (test dùng chung trong tests/).
             Some(existing) => {
                 existing.p256dh = sub.p256dh.clone();
                 existing.auth = sub.auth.clone();

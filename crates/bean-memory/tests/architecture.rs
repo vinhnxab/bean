@@ -4,7 +4,7 @@
 //! # Vì sao cần
 //!
 //! `store.rs` từng là **một** file 4879 dòng chứa ba bản của cùng một danh sách 51
-//! thao tác (khai báo trait + impl `MemoryStore` + impl `SqliteStore`) cộng ~1100 dòng
+//! thao tác (khai báo trait + impl `MemoryStore` + impl store bền) cộng ~1100 dòng
 //! SQL và 579 dòng test. Số dòng lớn **không** phải do Rust — đo thật thì comment chỉ
 //! chiếm 6,7% file.
 //!
@@ -26,8 +26,8 @@ const FILE_LINE_BUDGET: usize = 1000;
 /// Mỗi module là **một trách nhiệm đã tách**; gộp lại về một file là đi hướng ngược.
 const MIN_STORE_MODULES: usize = 8;
 
-/// Số module tối thiểu dưới `src/store/sqlite/`.
-const MIN_SQLITE_MODULES: usize = 12;
+/// Số module tối thiểu dưới `src/store/postgres/` (M33: store bền vững duy nhất).
+const MIN_POSTGRES_MODULES: usize = 13;
 
 /// Số file truy vấn (`q_*.rs`) tối thiểu — mỗi file một nhóm nghiệp vụ.
 const MIN_QUERY_GROUPS: usize = 7;
@@ -41,7 +41,7 @@ const MOD_DOC_MUST_MENTION: &[&str] = &[
     "types.rs",
     "compaction.rs",
     "memory.rs",
-    "sqlite/",
+    "postgres/",
 ];
 
 /// Thư mục gốc `src/store`.
@@ -105,17 +105,17 @@ fn store_keeps_its_extracted_modules() {
 }
 
 #[test]
-fn sqlite_keeps_its_extracted_modules() {
-    let modules = count_rs(&store_dir().join("sqlite"));
+fn postgres_keeps_its_extracted_modules() {
+    let modules = count_rs(&store_dir().join("postgres"));
     assert!(
-        modules >= MIN_SQLITE_MODULES,
-        "`src/store/sqlite/` chỉ còn {modules} module (tối thiểu {MIN_SQLITE_MODULES})."
+        modules >= MIN_POSTGRES_MODULES,
+        "`src/store/postgres/` chỉ còn {modules} module (tối thiểu {MIN_POSTGRES_MODULES})."
     );
 }
 
 #[test]
 fn queries_stay_split_by_business_domain() {
-    let entries = std::fs::read_dir(store_dir().join("sqlite")).expect("đọc `sqlite/`");
+    let entries = std::fs::read_dir(store_dir().join("postgres")).expect("đọc `postgres/`");
     let groups: Vec<String> = entries
         .filter_map(Result::ok)
         .filter_map(|entry| {
@@ -133,7 +133,7 @@ fn queries_stay_split_by_business_domain() {
 
 #[test]
 fn no_query_file_exceeds_the_line_budget() {
-    let over = over_budget(&store_dir().join("sqlite"), QUERY_LINE_BUDGET, Some("q_"));
+    let over = over_budget(&store_dir().join("postgres"), QUERY_LINE_BUDGET, Some("q_"));
     assert!(
         over.is_empty(),
         "file truy vấn vượt trần {QUERY_LINE_BUDGET} dòng: {over:?}. \
@@ -153,7 +153,7 @@ fn mod_doc_documents_the_module_tree() {
     }
 }
 
-/// `now_rfc3339` phải nằm ở `shared.rs`, **không** nhân bản trong `sqlite/`.
+/// `now_rfc3339` phải nằm ở `shared.rs`, **không** nhân bản trong `postgres/`.
 ///
 /// Nhân bản là cách hỏng âm thầm đáng sợ nhất ở đây: hai bản ghi timestamp lệch định
 /// dạng rồi so sánh chuỗi trong SQL cho kết quả sai mà không có test nào đỏ.

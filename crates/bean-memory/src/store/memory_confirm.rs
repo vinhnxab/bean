@@ -1,8 +1,8 @@
 //! `ConfirmLogStore` của [`MemoryStore`] — tách khỏi `memory.rs` để giữ đúng trần
 //! số dòng mà test kiến trúc (`tests/architecture.rs`) canh cho thư mục `store/`.
 //!
-//! Ngữ nghĩa phải **khớp SqliteStore** (`sqlite/q_confirm.rs`): `confirm_id` trùng
-//! thì bỏ qua (lần ghi đầu thắng), danh sách sắp theo thời điểm resolve tăng dần.
+//! Ngữ nghĩa phải **khớp bản PostgreSQL** (`postgres/q_confirm.rs`): `confirm_id`
+//! trùng thì bỏ qua (lần ghi đầu thắng), danh sách sắp theo thời điểm resolve tăng dần.
 //! Test dùng chung trong `tests.rs` chính là ràng buộc này.
 
 use bean_types::SessionId;

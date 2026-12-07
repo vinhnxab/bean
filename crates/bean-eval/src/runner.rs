@@ -14,13 +14,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
-use bean_core::{Decision, Incoming, Router, RouterDeps};
+use bean_core::{Decision, Incoming, Router, RouterDeps, Store};
 use bean_llm::{FakeProvider, LlmProvider};
-// Eval giữ SqliteStore (M32): mỗi run eval là một thư mục tạm hermetic — không
-// đòi máy phải có PostgreSQL để `make check`/CI chạy. Contract test hai store
-// nằm ở `bean-memory::store::tests` nên ngữ nghĩa không lệch.
-use bean_memory::SqliteStore;
-use bean_memory::traits::{MessageStore, SessionStore};
+// Eval dùng MemoryStore (M33): mỗi run eval là một tiến trình hermetic, sống hết
+// run rồi kết thúc — không cần store bền vững và không đòi máy phải có PostgreSQL
+// để `make check`/CI chạy. Contract test store nằm ở `bean-memory::store::tests`.
+use bean_memory::MemoryStore;
 use bean_security::CapWorkspace;
 use bean_skills::SkillCatalog;
 use bean_tools::ToolRegistry;
@@ -245,8 +244,6 @@ async fn run_task_inner(
     let temp = tempfile::tempdir().context("tạo thư mục tạm cho eval")?;
     let workspace_path = temp.path().join("workspace");
     std::fs::create_dir_all(&workspace_path).context("tạo workspace")?;
-    let data_dir = temp.path().join("data");
-    std::fs::create_dir_all(&data_dir).context("tạo data dir")?;
     for (path, content) in &task.setup.files {
         let rel = std::path::Path::new(path);
         if path.starts_with('/')
@@ -279,11 +276,8 @@ async fn run_task_inner(
     let model = config.llm.model.clone();
     let provider_name = recorder.name().to_string();
 
-    // 3. Store thật (SQLite trong thư mục tạm) + registry tool file Safe/Confirm.
-    let store = Arc::new(
-        SqliteStore::open(&data_dir.join("bean.db"))
-            .map_err(|error| anyhow::anyhow!("không mở được store eval: {error}"))?,
-    );
+    // 3. Store in-memory (đủ cho một tiến trình eval) + registry tool file Safe/Confirm.
+    let store: Arc<dyn Store> = Arc::new(MemoryStore::new());
     let workspace = Arc::new(
         CapWorkspace::open(workspace_path.clone())
             .map_err(|error| anyhow::anyhow!("không mở được workspace eval: {error}"))?,

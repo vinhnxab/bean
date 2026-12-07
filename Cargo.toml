@@ -203,9 +203,8 @@ rmcp = { version = "3.9.0", default-features = false, features = [
 
 # M32: PostgreSQL async driver — compile-time query checking, type-safe.
 # 0.9: sqlx tách feature runtime/tls — `runtime-tokio` + `tls-rustls-ring` thay cho
-# `runtime-tokio-rustls` cũ. Chỉ bật postgres feature — KHÔNG bật sqlite của sqlx:
-# sqlx-sqlite và rusqlite cùng link libsqlite3-sys; 0.9 là bản đầu dùng chung được
-# một version libsqlite3-sys (0.40) với rusqlite 0.43 nên dual-store khả thi.
+# `runtime-tokio-rustls` cũ. Chỉ bật postgres feature (M33: SQLite đã bị xoá khỏi
+# codebase — không bao giờ bật sqlite của sqlx hay thêm rusqlite nữa).
 sqlx = { version = "0.9.1", features = [
   "postgres",
   "runtime-tokio",
@@ -218,17 +217,6 @@ sqlx = { version = "0.9.1", features = [
 ], default-features = false }
 # pgvector: Rust support cho vector type trong PostgreSQL (khi cần embedding).
 pgvector = "0.3.0"
-# M32: sqlite driver cho SqliteStore (fallback khi chưa cấu hình PostgreSQL) và
-# tool `bean migrate-sqlite` (đọc bean.db cũ đưa sang PG). rusqlite 0.43 +
-# libsqlite3-sys 0.40: một-links duy nhất trong graph, không xung đột với sqlx
-# (0.8.x dùng libsqlite3-sys 0.30 — xung đột links là lý do M32 từng phải bỏ sqlite).
-# Tắt default của 0.43 (kéo sqlite-wasm-rs vô nghĩa trên native); `functions` cho
-# hàm `bean_lower` Unicode-aware (K7), `bundled` biên dịch libsqlite3 riêng.
-rusqlite = { version = "0.43.0", default-features = false, features = [
-  "bundled",
-  "cache",
-  "functions",
-] }
 
 [profile.release]
 lto = "thin"

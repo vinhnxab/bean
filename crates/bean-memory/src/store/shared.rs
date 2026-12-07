@@ -1,16 +1,16 @@
-//! Hàm dùng chung cho **cả hai** bản cài đặt ([`MemoryStore`](super::MemoryStore) và
-//! [`SqliteStore`](super::SqliteStore)).
+//! Hàm dùng chung cho **các** bản cài đặt ([`MemoryStore`](super::MemoryStore) và
+//! [`PostgresStore`](super::PostgresStore)).
 //!
 //! # Vì sao tách khỏi [`super`]
 //!
-//! Đây là mối duy nhất hai bản cài đặt cùng dùng: `title_from` (tên hiển thị phiên),
-//! `slice_start`/`sql_limit` (cùng một nghĩa "lấy N message cuối"), và các phép đo
-//! token cho compaction. Chúng **phải** giống nhau tuyệt đối — nếu hai bản lệch nhau
-//! thì một test chỉ chạy trên `MemoryStore` sẽ không bắt được hành vi sai của SQLite.
+//! Đây là chỗ duy nhất các bản cài đặt cùng dùng: `title_from` (tên hiển thị phiên),
+//! `slice_start`/`pg_limit` (cùng một nghĩa "lấy N message cuối"), và các phép đo
+//! token cho compaction. Chúng **phải** giống nhau tuyệt đối — nếu lệch nhau thì một
+//! test chỉ chạy trên `MemoryStore` sẽ không bắt được hành vi sai của PostgreSQL.
 //!
 //! Giữ chúng ở một chỗ khiến bất biến đó **hiện diện trong cấu trúc thư mục**: muốn
 //! sửa cách cắt lịch sử thì có đúng một file phải đọc, thay vì phải nhớ "à, còn một
-//! bản nữa ở trong file SQLite".
+//! bản nữa ở trong thư mục postgres".
 
 use bean_types::{Message, Role};
 
@@ -54,16 +54,10 @@ pub(crate) fn slice_start(upper: usize, limit: usize) -> usize {
     }
 }
 
-/// `LIMIT` cho SQLite: `0` trong API nghĩa là "không giới hạn" ⇒ `-1`.
-pub(crate) fn sql_limit(limit: usize) -> i64 {
-    if limit == 0 { -1 } else { limit as i64 }
-}
-
-/// `LIMIT` cho PostgreSQL: cùng hợp đồng `0` = "không giới hạn", nhưng PG từ chối
-/// `LIMIT` âm (khác SQLite `-1`) nên dùng cận trên của BIGINT. Bắt buộc khớp bản
-/// sqlite ở mọi câu có `LIMIT` — ví dụ `compact_via` gọi `list_messages(..., 0)`;
-/// nếu PG hiểu 0 là `LIMIT 0` thì compaction luôn thấy lịch sử rỗng và không bao
-/// giờ nén (lỗi im lặng, khó truy vết).
+/// `LIMIT` cho PostgreSQL: hợp đồng API là `0` = "không giới hạn", nhưng PG từ chối
+/// `LIMIT` âm nên dùng cận trên của BIGINT. Bắt buộc dùng ở mọi câu có `LIMIT` —
+/// ví dụ `compact_via` gọi `list_messages(..., 0)`; nếu PG hiểu 0 là `LIMIT 0` thì
+/// compaction luôn thấy lịch sử rỗng và không bao giờ nén (lỗi im lặng, khó truy vết).
 pub(crate) fn pg_limit(limit: usize) -> i64 {
     if limit == 0 { i64::MAX } else { limit as i64 }
 }
@@ -99,7 +93,7 @@ pub(crate) fn render_transcript(messages: &[Message]) -> String {
 
 /// Mốc thời gian hiện tại ở định dạng RFC3339 UTC (micro giây).
 ///
-/// Ở đây chứ không phải trong `sqlite/` vì **cả hai** bản cài đặt đều dùng, và cả hai
+/// Ở đây chứ không phải trong `postgres/` vì **cả hai** bản cài đặt đều dùng, và cả hai
 /// phải ghi cùng một định dạng — nếu mỗi bản tự định nghĩa, một bản sẽ ghi timestamp
 /// lệch định dạng và so sánh chuỗi trong SQL (`>` cho `next_attempt_at`) sẽ hỏng.
 pub(crate) fn now_rfc3339() -> String {

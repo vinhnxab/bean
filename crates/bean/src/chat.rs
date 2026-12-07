@@ -6,9 +6,9 @@
 //!   cho demo và test end-to-end không cần mạng.
 //! * **M3**: thêm agent loop + tool; **M8**: chuyển sang đi qua `Router` như một `Channel`
 //!   (`channel = "cli"`, `chat_id = "local"`), Ctrl-C trở thành `cancel` của run đang chạy.
-//! * **M5**: lịch sử hội thoại lưu bền vững vào SQLite + FTS5 (`data.dir/bean.db`).
-//!   `/new` lưu trữ phiên cũ rồi mở phiên mới; tool `memory_save`/`memory_search` được
-//!   đăng ký khi nhóm tool `memory` bật.
+//! * **M5**: lịch sử hội thoại lưu bền vững (M5: SQLite + FTS5; M33: PostgreSQL —
+//!   SQLite đã bị xoá). `/new` lưu trữ phiên cũ rồi mở phiên mới; tool
+//!   `memory_save`/`memory_search` được đăng ký khi nhóm tool `memory` bật.
 //!
 //! Hai chế độ vào:
 //! * có TTY → `rustyline` (lịch sử, sửa dòng);
@@ -20,7 +20,7 @@ use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use bean_billing::{BillingClient, billing_read_cost};
 use bean_core::{
     Channel, Decision, Incoming, PostgresStore, Router, RouterDeps, Store, SystemClock,
@@ -28,8 +28,7 @@ use bean_core::{
 };
 use bean_llm::{FakeProvider, LlmProvider};
 use bean_marketing::{PublishClient, marketing_draft, marketing_publish};
-use bean_memory::store::repair_interrupted_runs;
-use bean_memory::{SqliteStore, ToolOverride};
+use bean_memory::ToolOverride;
 use bean_qa::{SuiteCatalog, qa_test};
 use bean_scan::{ScanScope, ScannerCmd, security_scan};
 use bean_security::{
@@ -76,69 +75,42 @@ pub(crate) fn expand_tilde(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-/// Đường dẫn đến SQLite database.
-pub(crate) fn store_path(config: &Config) -> PathBuf {
-    expand_tilde(&config.data.dir).join("bean.db")
-}
-
-/// M32: mở store theo cấu hình — PostgreSQL khi `[data].postgres_url_env` resolve
-/// được URL (thứ tự ưu tiên secret chuẩn: biến môi trường > `secrets.env`),
-/// không thì fallback SQLite (`data.dir/bean.db`). `bean_db::init_pool` tự chạy
-/// migration của `crates/bean-db/migrations/`.
+/// M32/M33: mở store theo cấu hình — PostgreSQL qua `[data].postgres_url_env`
+/// (thứ tự ưu tiên secret chuẩn: biến môi trường > `secrets.env`). `bean_db::init_pool`
+/// tự chạy migration của `crates/bean-db/migrations/`. **Fail-closed** (M33): SQLite
+/// đã bị xoá, URL không resolve được là lỗi khởi động rõ ràng, không còn fallback.
 ///
-/// Log chỉ ghi backend + tên biến env, KHÔNG ghi URL (chứa mật khẩu). Fallback
-/// sqlite giữ cho headless/e2e/eval/máy chưa có PostgreSQL — ngữ nghĩa hai bản
-/// phải khớp nhau (contract test `bean-memory::store::tests`).
+/// Log chỉ ghi backend + tên biến env, KHÔNG ghi URL (chứa mật khẩu).
 pub(crate) async fn open_store(config: &Config) -> Result<Arc<dyn Store>> {
     let snapshot = secret_snapshot(&secret_store(config));
     let get_secret = bean_settings::env_first_lookup(snapshot.as_ref());
     let url_env = config.data.postgres_url_env.clone();
     let url = get_secret(&url_env).filter(|value| !value.trim().is_empty());
-    if let Some(url) = url {
-        let pool = bean_db::init_pool(&url).await.with_context(|| {
-            format!(
-                "không kết nối được PostgreSQL qua {url_env} — kiểm tra cluster (scripts/setup-db.sh) và URL trong secrets.env"
-            )
-        })?;
-        // Vá run dang dở cho PG giống nhánh sqlite: crash để lại `assistant(tool_calls)`
-        // thiếu tool result — lần gọi API kế trên phiên đó sẽ 400 (mục 22.1). Chạy NGAY
-        // sau khi mở store, trước khi Router nhận run mới nên không có tranh chấp writer.
-        let repaired = bean_memory::store::repair_interrupted_runs_pg(&pool)
-            .await
-            .map_err(|error| anyhow::anyhow!(error.to_string()))
-            .context("không khôi phục được run dang dở sau restart (postgres)")?;
-        if repaired > 0 {
-            tracing::info!(
-                repaired,
-                "đã chèn tool result tổng hợp cho tool_call bị ngắt lúc restart (postgres)"
-            );
-        }
-        tracing::info!(backend = "postgres", env = %url_env, "mở store PostgreSQL (M32)");
-        return Ok(Arc::new(PostgresStore::new(pool)));
-    }
-    let path = store_path(config);
-    let store = Arc::new(
-        SqliteStore::open(&path)
-            .map_err(|error| anyhow::anyhow!("không mở được store: {error}"))?,
-    );
+    let Some(url) = url else {
+        bail!(
+            "chưa cấu hình URL PostgreSQL — đặt biến {url_env} (mặc định đọc từ data.dir/secrets.env, xem `bean secret set {url_env}` hoặc scripts/setup-db.sh)"
+        );
+    };
+    let pool = bean_db::init_pool(&url).await.with_context(|| {
+        format!(
+            "không kết nối được PostgreSQL qua {url_env} — kiểm tra cluster (scripts/setup-db.sh) và URL trong secrets.env"
+        )
+    })?;
     // Run bị ngắt (crash/kill giữa chừng) để lại `assistant(tool_calls)` thiếu tool
     // result — lần gọi API kế trên phiên đó sẽ 400 (mục 22.1). Vá NGAY sau khi mở
     // store, trước khi Router nhận run mới nên không có tranh chấp writer.
-    let repaired = repair_interrupted_runs(&path)
+    let repaired = bean_memory::store::repair_interrupted_runs(&pool)
+        .await
         .map_err(|error| anyhow::anyhow!(error.to_string()))
-        .context("không khôi phục được run dang dở sau restart")?;
+        .context("không khôi phục được run dang dở sau restart (postgres)")?;
     if repaired > 0 {
         tracing::info!(
             repaired,
-            "đã chèn tool result tổng hợp cho tool_call bị ngắt lúc restart"
+            "đã chèn tool result tổng hợp cho tool_call bị ngắt lúc restart (postgres)"
         );
     }
-    tracing::info!(
-        backend = "sqlite",
-        db = %path.display(),
-        "mở store SQLite (fallback — chưa cấu hình postgres_url_env)"
-    );
-    Ok(store)
+    tracing::info!(backend = "postgres", env = %url_env, "mở store PostgreSQL (M33: store duy nhất)");
+    Ok(Arc::new(PostgresStore::new(pool)))
 }
 
 /// Mọi thứ CLI dựng một lần cho `chat` (REPL) lẫn `run` (one-shot): config →

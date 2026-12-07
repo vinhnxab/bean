@@ -1,11 +1,8 @@
-//! Allowlist "Luôn cho phép (project)" (D32) — cùng hợp đồng trên **cả hai** bản:
-//! UPSERT theo (project, tool), revoke idempotent, sống qua khởi động lại (SQLite).
+//! Allowlist "Luôn cho phép (project)" (D32) — cùng hợp đồng trên **các** bản:
+//! UPSERT theo (project, tool), revoke idempotent.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use tempfile::TempDir;
-
-use super::open;
 use crate::traits::ProjectAllowStore;
 use crate::{MemoryStore, Store};
 
@@ -142,50 +139,16 @@ async fn flow(store: &impl Store) {
 
 #[tokio::test]
 async fn project_allow_lifecycle_in_both_stores() {
-    // SQLite: created_at do store sinh — test so khớp tương đối qua map, không
-    // so chuỗi chính xác. Flow trên dùng placeholder created_at nên ở đây tách:
-    // kiểm tra hàng tồn tại + created_by, không ép giá trị thời gian.
-    let dir = TempDir::new().unwrap();
-    {
-        let store = open(&dir);
-        store
-            .allow_tool_for_project("default", "write_file", "web:admin")
-            .await
-            .unwrap();
-        assert!(
-            store
-                .project_tool_allowed("default", "write_file")
-                .await
-                .unwrap()
-        );
-    }
-    // Mở lại store mới cùng file: allowlist sống qua khởi động lại (D32).
-    let reopened = open(&dir);
-    assert!(
-        reopened
-            .project_tool_allowed("default", "write_file")
-            .await
-            .unwrap(),
-        "allowlist phải sống qua restart"
-    );
-    let rows = reopened.project_tool_allows().await.unwrap();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].project, "default");
-    assert_eq!(rows[0].tool, "write_file");
-    assert_eq!(rows[0].created_by, "web:admin");
-    assert!(!rows[0].created_at.is_empty(), "created_at do store sinh");
-    assert!(
-        reopened
-            .revoke_project_tool_allow("default", "write_file")
-            .await
-            .unwrap()
-    );
-
     // In-memory: cùng hợp đồng nghiệp vụ.
     flow(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — q_project_allow.rs (UPSERT (project, tool), revoke
-    // idempotent, sort ổn định).
+    // idempotent, sort ổn định, created_at do store sinh không rỗng).
     if let Some(pg) = super::pg::open().await {
         flow(&*pg).await;
+        let rows = pg.project_tool_allows().await.unwrap();
+        assert!(
+            rows.iter().all(|row| !row.created_at.is_empty()),
+            "created_at do store sinh"
+        );
     }
 }

@@ -141,12 +141,16 @@ mod smoke {
 /// Các test riêng cho ngữ nghĩa PostgreSQL không có sẵn flow ở module khác.
 #[cfg(test)]
 mod postgres_only {
-    use bean_types::{SessionId, Usage};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use bean_types::{Message, SessionId, Usage};
 
     use crate::store::NewScheduledTask;
     // Method gọi trên struct cụ thể cần sub-trait tương ứng trong scope.
-    use crate::traits::{McpClientStore, SessionStore, TaskStore, UsageStore};
+    use crate::traits::{McpClientStore, MessageStore as _, SessionStore, TaskStore, UsageStore};
 
+    use super::PostgresStore;
     use super::open;
 
     /// q_usage_web.rs: một bảng `usage` gộp 3 sổ bằng sentinel — `usage(day)` phải
@@ -379,5 +383,62 @@ mod postgres_only {
             "revoke idempotent"
         );
         assert_eq!(pg.list_mcp_clients().await.unwrap().len(), 1);
+    }
+
+    /// Bền vững qua restart (mục 20, thay thế `sqlite_persists_messages_across_restart`
+    /// đã bị xoá ở M33): dữ liệu phải sống khi đóng pool và mở lại — tức là sống qua
+    /// khởi động lại tiến trình. PHẢI dùng `bean_db::init_pool` trực tiếp 2 lần, KHÔNG
+    /// qua `open()` (nó truncate!). Tự giữ `PG_LOCK` để test khác không truncate giữa
+    /// hai lượt mở pool.
+    #[tokio::test]
+    async fn pg_messages_persist_across_pool_restart() {
+        // Không có PG ⇒ skip (giống `open()`, nhưng ở đây không có migration khi lỗi).
+        let url =
+            std::env::var("BEAN_TEST_PG_URL").unwrap_or_else(|_| super::DEFAULT_URL.to_string());
+        if tokio::time::timeout(Duration::from_secs(2), async {
+            sqlx::postgres::PgPool::connect(&url).await.is_err()
+        })
+        .await
+        .unwrap_or(true)
+        {
+            eprintln!("pg-test: không có PG — bỏ qua test bền vững");
+            return;
+        }
+
+        let guard = super::PG_LOCK
+            .get_or_init(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+            .lock_owned()
+            .await;
+
+        // Lượt 1: ghi dữ liệu rồi đóng hẳn pool (đóng mọi kết nối vật lý).
+        {
+            let pool = bean_db::init_pool(&url).await.unwrap();
+            let store = PostgresStore::new(pool);
+            let session = store.ensure_session("cli", "persist-pg", "").await.unwrap();
+            store
+                .append(session, Message::user("nhớ giúp tôi việc này"))
+                .await
+                .unwrap();
+        }
+
+        // Lượt 2: pool mới hoàn toàn — Router yêu cầu ánh xạ (channel, chat_id) →
+        // session và toàn bộ lịch sử phải sống qua khởi động lại tiến trình.
+        {
+            let pool = bean_db::init_pool(&url).await.unwrap();
+            let store = PostgresStore::new(pool);
+            let session = store.ensure_session("cli", "persist-pg", "").await.unwrap();
+            let history = store.history(session, None, 10).await.unwrap();
+            assert_eq!(history.len(), 1, "message phải sống qua khởi động lại pool");
+            assert_eq!(history[0].text.as_deref(), Some("nhớ giúp tôi việc này"));
+        }
+
+        // Dọn sạch để test PG khác không thấy rác (đang giữ PG_LOCK nên an toàn).
+        let pool = bean_db::init_pool(&url).await.unwrap();
+        sqlx::query("DELETE FROM sessions WHERE chat_id = 'persist-pg'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        drop(guard);
     }
 }

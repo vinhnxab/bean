@@ -1,4 +1,8 @@
 //! M16 smoke E2E: binary `serve --fake-llm`, auth, confirm, Stop và reconnect WebSocket.
+//!
+//! M33: serve **fail-closed** khi thiếu PostgreSQL — mỗi test tự tạo DB riêng
+//! `bean_e2e_<tên>` trên cluster test (port 5434) rồi truyền `BEAN_PG_URL` cho tiến
+//! trình serve con; máy không có PG thì test skip im lặng (như leg PG của contract test).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::net::SocketAddr;
@@ -84,11 +88,43 @@ async fn login(client: &reqwest::Client, origin: &str) -> String {
     set_cookie.split(';').next().unwrap().to_string()
 }
 
+/// M33: tạo DB riêng cho một test E2E trên cluster test và trả về URL kết nối.
+/// Tên DB cố định theo test (không có đầu vào ngoài mã nguồn — không có injection);
+/// `DROP ... WITH (FORCE)` dọn cả pool cũ kẹt từ lần chạy trước.
+async fn create_e2e_db(test_name: &str) -> Option<String> {
+    // Nối qua Unix socket (`local all all trust` trong setup-db.sh): TCP 127.0.0.1
+    // chỉ trust cho `bean_test`, còn lại scram nên nối không mật khẩu bị từ chối.
+    let base = "postgresql://bean@localhost";
+    let pool = match sqlx::postgres::PgPool::connect(&format!(
+        "{base}/postgres?host=/tmp&port=5434"
+    ))
+    .await
+    {
+        Ok(pool) => pool,
+        Err(_) => {
+            eprintln!("e2e: không có PostgreSQL — bỏ qua (serve fail-closed thiếu PG)");
+            return None;
+        }
+    };
+    let mut drop_qb =
+        sqlx::QueryBuilder::<sqlx::Postgres>::new("DROP DATABASE IF EXISTS \"bean_e2e_");
+    drop_qb.push(test_name);
+    drop_qb.push("\" WITH (FORCE)");
+    drop_qb.build().execute(&pool).await.unwrap();
+    let mut create_qb = sqlx::QueryBuilder::<sqlx::Postgres>::new("CREATE DATABASE \"bean_e2e_");
+    create_qb.push(test_name);
+    create_qb.push("\"");
+    create_qb.build().execute(&pool).await.unwrap();
+    pool.close().await;
+    Some(format!("{base}/bean_e2e_{test_name}?host=/tmp&port=5434"))
+}
+
 async fn start_server(
     config_path: &std::path::Path,
     script_path: &std::path::Path,
     addr: SocketAddr,
     current_dir: &std::path::Path,
+    pg_url: &str,
 ) -> (Child, SocketAddr) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_bean"))
         .arg("--config")
@@ -96,6 +132,7 @@ async fn start_server(
         .arg("serve")
         .arg("--fake-llm")
         .arg(script_path)
+        .env("BEAN_PG_URL", pg_url)
         .current_dir(current_dir)
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -140,9 +177,11 @@ struct E2eEnv {
     script_path: std::path::PathBuf,
     addr: SocketAddr,
     origin: String,
+    /// URL DB PostgreSQL riêng của test — truyền vào `start_server` mỗi lần spawn.
+    pg_url: String,
 }
 
-async fn setup_env(tools: &[&str], learning_enabled: bool) -> E2eEnv {
+async fn setup_env(pg_url: &str, tools: &[&str], learning_enabled: bool) -> E2eEnv {
     let temp = tempfile::tempdir().unwrap();
     let data = temp.path().join("data");
     let workspace = temp.path().join("workspace");
@@ -174,6 +213,7 @@ async fn setup_env(tools: &[&str], learning_enabled: bool) -> E2eEnv {
         script_path,
         addr,
         origin,
+        pg_url: pg_url.to_string(),
     }
 }
 
@@ -183,6 +223,9 @@ fn write_script(path: &std::path::Path, script: Value) {
 
 #[tokio::test]
 async fn m16_login_chat_confirm_stop_reconnect_and_final() {
+    let Some(pg_url) = create_e2e_db("m16-main").await else {
+        return;
+    };
     let temp = tempfile::tempdir().unwrap();
     let data = temp.path().join("data");
     let workspace = temp.path().join("workspace");
@@ -214,7 +257,8 @@ async fn m16_login_chat_confirm_stop_reconnect_and_final() {
         { "text": "xong sau reconnect", "stop": "end_turn" }
     ] });
     std::fs::write(&script_path, script.to_string()).unwrap();
-    let (mut child, addr) = start_server(&config_path, &script_path, addr, temp.path()).await;
+    let (mut child, addr) =
+        start_server(&config_path, &script_path, addr, temp.path(), &pg_url).await;
     let client = reqwest::Client::new();
     let cookie = login(&client, &origin).await;
     let response = client
@@ -339,6 +383,9 @@ async fn m16_login_chat_confirm_stop_reconnect_and_final() {
 /// test này chốt phía server của sợi dây (phía client chốt ở ws.test.ts).
 #[tokio::test]
 async fn plan_events_reach_the_ws_wire_from_real_binary() {
+    let Some(pg_url) = create_e2e_db("plan").await else {
+        return;
+    };
     let temp = tempfile::tempdir().unwrap();
     let data = temp.path().join("data");
     let workspace = temp.path().join("workspace");
@@ -386,7 +433,7 @@ async fn plan_events_reach_the_ws_wire_from_real_binary() {
         { "text": "hoàn thành cả ba bước", "stop": "end_turn" }
     ] });
     std::fs::write(&script_path, script.to_string()).unwrap();
-    let (child, addr) = start_server(&config_path, &script_path, addr, temp.path()).await;
+    let (child, addr) = start_server(&config_path, &script_path, addr, temp.path(), &pg_url).await;
     let client = reqwest::Client::new();
     let cookie = login(&client, &origin).await;
     let response = client
@@ -472,6 +519,9 @@ async fn plan_events_reach_the_ws_wire_from_real_binary() {
 /// trạng thái ngay trước khi ghi — file sinh sau checkpoint bị xoá, không còn dấu vết.
 #[tokio::test]
 async fn rollback_restores_workspace_in_real_binary() {
+    let Some(pg_url) = create_e2e_db("rollback").await else {
+        return;
+    };
     let temp = tempfile::tempdir().unwrap();
     let data = temp.path().join("data");
     let workspace = temp.path().join("workspace");
@@ -501,7 +551,7 @@ async fn rollback_restores_workspace_in_real_binary() {
         { "text": "đã hoàn tác", "stop": "end_turn" }
     ] });
     std::fs::write(&script_path, script.to_string()).unwrap();
-    let (child, addr) = start_server(&config_path, &script_path, addr, temp.path()).await;
+    let (child, addr) = start_server(&config_path, &script_path, addr, temp.path(), &pg_url).await;
     let client = reqwest::Client::new();
     let cookie = login(&client, &origin).await;
     let response = client
@@ -587,7 +637,10 @@ async fn rollback_restores_workspace_in_real_binary() {
 /// phải tìm thấy ghi nhớ — thay cho fixture script tạm trong `/tmp` trước đây.
 #[tokio::test]
 async fn memory_survives_restart_in_real_binary() {
-    let env = setup_env(&["files", "memory"], false).await;
+    let Some(pg_url) = create_e2e_db("k11-memory").await else {
+        return;
+    };
+    let env = setup_env(&pg_url, &["files", "memory"], false).await;
     write_script(
         &env.script_path,
         json!({ "responses": [
@@ -600,6 +653,7 @@ async fn memory_survives_restart_in_real_binary() {
         &env.script_path,
         env.addr,
         env.temp.path(),
+        &env.pg_url,
     )
     .await;
     let client = reqwest::Client::new();
@@ -661,8 +715,14 @@ async fn memory_survives_restart_in_real_binary() {
             { "text": "đã tìm", "stop": "end_turn" }
         ] }),
     );
-    let (mut child, addr) =
-        start_server(&env.config_path, &env.script_path, addr, env.temp.path()).await;
+    let (mut child, addr) = start_server(
+        &env.config_path,
+        &env.script_path,
+        addr,
+        env.temp.path(),
+        &env.pg_url,
+    )
+    .await;
     let cookie = login(&client, &env.origin).await;
     let sessions: Value = client
         .get(format!("{}/api/sessions", env.origin))
@@ -725,7 +785,7 @@ async fn memory_survives_restart_in_real_binary() {
         ServerMsg::Final { .. }
     ));
 
-    // REST đọc trực tiếp SQLite của tiến trình mới: ghi nhớ vẫn nằm trong DB.
+    // REST đọc trực tiếp PostgreSQL của tiến trình mới: ghi nhớ vẫn nằm trong DB.
     let memories: Value = client
         .get(format!("{}/api/memories?q=cà phê", env.origin))
         .header("Cookie", &cookie)
@@ -747,7 +807,10 @@ async fn memory_survives_restart_in_real_binary() {
 /// thấy skill → duyệt → skill xuất hiện → run kế tiếp nạp được skill.
 #[tokio::test]
 async fn learning_draft_approval_roundtrip_in_real_binary() {
-    let env = setup_env(&["files", "skills"], true).await;
+    let Some(pg_url) = create_e2e_db("k18-learning").await else {
+        return;
+    };
+    let env = setup_env(&pg_url, &["files", "skills"], true).await;
     let proposal_text = json!({
         "reusable": true,
         "proposal": {
@@ -781,6 +844,7 @@ async fn learning_draft_approval_roundtrip_in_real_binary() {
         &env.script_path,
         env.addr,
         env.temp.path(),
+        &env.pg_url,
     )
     .await;
     let client = reqwest::Client::new();

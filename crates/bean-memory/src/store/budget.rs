@@ -34,7 +34,7 @@ pub async fn ensure_daily_budget(
 
 /// Ghi usage và trả tổng mới của ngày.
 ///
-/// Việc đọc lại sau `add_usage` giữ API store đơn giản cho cả SQLite và MemoryStore;
+/// Việc đọc lại sau `add_usage` giữ API store đơn giản cho cả PostgreSQL và MemoryStore;
 /// lớp gọi LLM chỉ cần một cổng cập nhật usage duy nhất.
 pub async fn record_usage(store: &dyn Store, day: &str, usage: Usage) -> Result<Usage, StoreError> {
     store.add_usage(day, usage).await?;

@@ -14,7 +14,6 @@ mod config_cmd;
 mod doctor;
 mod eval_cmd;
 mod mcp;
-mod migrate_sqlite;
 mod oneshot;
 mod secret;
 mod serve;
@@ -49,13 +48,6 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Setup => setup::run_setup(config_path.as_deref()).await,
         Command::Model => setup::run_model(config_path.as_deref()).await,
-        Command::MigrateSqlite { dry_run, truncate } => {
-            migrate_sqlite::run(
-                &migrate_sqlite::MigrateSqliteArgs { dry_run, truncate },
-                config_path.as_deref(),
-            )
-            .await
-        }
         Command::Backup { dest, no_secrets } => {
             backup::run(
                 &backup::BackupArgs { dest, no_secrets },

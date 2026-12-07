@@ -1,13 +1,11 @@
-//! Hợp đồng chung hai bản cài đặt + ngữ nghĩa runtime: thao tác cơ bản
+//! Hợp đồng chung các bản cài đặt + ngữ nghĩa runtime: thao tác cơ bản
 //! (M3 + M5), override tool 2 chiều, ngân sách token tách theo role (M21.7),
 //! web session (K7) và outbox (K7).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use bean_types::{Message, Outbound, OutboundKind, SessionId};
-use tempfile::TempDir;
 
-use super::open;
 use crate::store::{MemorySource, MemoryStore, Store};
 // Method gọi trên struct cụ thể cần sub-trait tương ứng trong scope.
 use crate::traits::{
@@ -68,8 +66,7 @@ async fn usage_by_role_is_independent_between_roles() {
             "role chưa từng dùng thì usage rỗng"
         );
     }
-    let dir = TempDir::new().unwrap();
-    flow(&open(&dir)).await;
+    flow(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — q_usage_web.rs sentinel ('default','default') phải lọc
     // đúng để `usage(day)` không đếm 3 lần hàng by_role/by_model.
     if let Some(pg) = super::pg::open().await {
@@ -77,9 +74,9 @@ async fn usage_by_role_is_independent_between_roles() {
     }
 }
 
-/// Bản in-memory hành xử giống bản SQLite ở các thao tác cơ bản (M3 + M5).
+/// Bản in-memory hành xử đúng ở các thao tác cơ bản (M3 + M5).
 #[tokio::test]
-async fn memory_store_behaves_like_sqlite_for_basic_ops() {
+async fn memory_store_basic_ops() {
     let store = MemoryStore::new();
     let session = store.ensure_session("cli", "local", "").await.unwrap();
     assert_eq!(
@@ -122,77 +119,11 @@ async fn memory_store_behaves_like_sqlite_for_basic_ops() {
     assert!(store.summary(SessionId::new(99)).await.unwrap().is_none());
 }
 
-/// (Runtime toggle) Hai bản cài đặt phải cùng ngữ nghĩa: override **2 chiều** —
+/// (Runtime toggle) Các bản cài đặt phải cùng ngữ nghĩa: override **2 chiều** —
 /// cả bật lẫn tắt đều ghi hàng (`enabled` 0/1), thắng seed từ config; vắng mặt =
-/// theo seed; sort theo tên ổn định.
+/// theo seed; sort theo tên ổn định; UPSERT idempotent.
 #[tokio::test]
 async fn tool_override_semantics_match_between_stores() {
-    // SQLite: persist qua khởi động lại (mở lại store mới cùng file).
-    let dir = TempDir::new().unwrap();
-    {
-        let store = open(&dir);
-        store
-            .set_tool_enabled("web_fetch", false, "web:admin")
-            .await
-            .unwrap();
-        store
-            .set_tool_enabled("run_shell", false, "web:admin")
-            .await
-            .unwrap();
-        // Tắt lần nữa là idempotent (UPSERT), không lỗi, không trùng.
-        store
-            .set_tool_enabled("run_shell", false, "web:admin")
-            .await
-            .unwrap();
-        // Bật một tool khác — override 2 chiều: vẫn tạo hàng enabled = 1 (phải
-        // thắng được seed khi config khởi động tắt tool này).
-        store
-            .set_tool_enabled("read_file", true, "web:admin")
-            .await
-            .unwrap();
-    }
-    let reopened = open(&dir);
-    assert_eq!(
-        reopened.tool_overrides().await.unwrap(),
-        vec![
-            ToolOverride {
-                name: "read_file".to_string(),
-                enabled: true,
-            },
-            ToolOverride {
-                name: "run_shell".to_string(),
-                enabled: false,
-            },
-            ToolOverride {
-                name: "web_fetch".to_string(),
-                enabled: false,
-            },
-        ],
-        "sort theo tên, giữ 2 chiều qua khởi động lại"
-    );
-    reopened
-        .set_tool_enabled("web_fetch", true, "web:admin")
-        .await
-        .unwrap();
-    assert_eq!(
-        reopened.tool_overrides().await.unwrap(),
-        vec![
-            ToolOverride {
-                name: "read_file".to_string(),
-                enabled: true,
-            },
-            ToolOverride {
-                name: "run_shell".to_string(),
-                enabled: false,
-            },
-            ToolOverride {
-                name: "web_fetch".to_string(),
-                enabled: true,
-            },
-        ],
-        "bật/tắt cập nhật đúng hàng, không xoá"
-    );
-
     // In-memory: cùng ngữ nghĩa.
     let memory = MemoryStore::new();
     assert!(memory.tool_overrides().await.unwrap().is_empty());
@@ -200,12 +131,30 @@ async fn tool_override_semantics_match_between_stores() {
         .set_tool_enabled("mcp__x__y", false, "web:admin")
         .await
         .unwrap();
+    // Tắt lần nữa là idempotent (UPSERT), không lỗi, không trùng.
+    memory
+        .set_tool_enabled("mcp__x__y", false, "web:admin")
+        .await
+        .unwrap();
+    // Bật một tool khác — override 2 chiều: vẫn tạo hàng enabled = 1 (phải
+    // thắng được seed khi config khởi động tắt tool này).
+    memory
+        .set_tool_enabled("read_file", true, "web:admin")
+        .await
+        .unwrap();
     assert_eq!(
         memory.tool_overrides().await.unwrap(),
-        vec![ToolOverride {
-            name: "mcp__x__y".to_string(),
-            enabled: false,
-        }]
+        vec![
+            ToolOverride {
+                name: "mcp__x__y".to_string(),
+                enabled: false,
+            },
+            ToolOverride {
+                name: "read_file".to_string(),
+                enabled: true,
+            },
+        ],
+        "sort theo tên, override 2 chiều"
     );
     memory
         .set_tool_enabled("mcp__x__y", true, "web:admin")
@@ -213,10 +162,17 @@ async fn tool_override_semantics_match_between_stores() {
         .unwrap();
     assert_eq!(
         memory.tool_overrides().await.unwrap(),
-        vec![ToolOverride {
-            name: "mcp__x__y".to_string(),
-            enabled: true,
-        }]
+        vec![
+            ToolOverride {
+                name: "mcp__x__y".to_string(),
+                enabled: true,
+            },
+            ToolOverride {
+                name: "read_file".to_string(),
+                enabled: true,
+            },
+        ],
+        "bật/tắt cập nhật đúng hàng, không xoá"
     );
 
     // M32: PostgreSQL — q_tool.rs (UPSERT theo name, sort theo tên, idempotent).
@@ -331,10 +287,74 @@ async fn web_session_lifecycle_in_both_stores() {
                 .is_none()
         );
     }
-    let dir = TempDir::new().unwrap();
-    flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — q_usage_web.rs phần WebSessionStore (BYTEA token_hash).
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
+}
+
+/// (K9) Ký hiệu là ranh giới từ, không nối liền thành từ không tồn tại: `rust-lang`
+/// phải tìm thấy ghi nhớ chứa `rust-lang` (sanitize không được nối thành `"rustlang"`
+/// ⇒ 0 hit), `C++` tìm như `C`; chỉ còn ký hiệu ⇒ rỗng.
+#[tokio::test]
+async fn memory_search_keeps_symbols_as_word_boundaries() {
+    async fn flow(store: &impl Store) {
+        store
+            .memory_save("đọc tài liệu rust-lang chính thức", "học")
+            .await
+            .unwrap();
+        store
+            .memory_save("dự án viết bằng C++ cần biên dịch", "dev")
+            .await
+            .unwrap();
+        assert!(
+            !store
+                .memory_search("rust-lang", None)
+                .await
+                .unwrap()
+                .is_empty(),
+            "`rust-lang` phải tìm thấy ghi nhớ chứa `rust-lang`"
+        );
+        assert!(
+            !store.memory_search("C++", None).await.unwrap().is_empty(),
+            "`C++` phải tìm thấy ghi nhớ chứa `C++`"
+        );
+        assert!(store.memory_search("+++", None).await.unwrap().is_empty());
+    }
+    flow(&MemoryStore::new()).await;
+    // M33: leg PostgreSQL — plainto_tsquery tách `rust-lang` thành hai token.
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
+}
+
+/// K6: `clear` phải xoá cả summary — summary mô tả lịch sử vừa mất, giữ lại là
+/// context sai lệch.
+#[tokio::test]
+async fn clear_resets_summary_in_both_stores() {
+    async fn flow(store: &impl Store) {
+        let session = store.ensure_session("cli", "local", "").await.unwrap();
+        store
+            .append(session, Message::user("lịch sử sẽ bị xoá"))
+            .await
+            .unwrap();
+        store
+            .save_summary(session, "tóm tắt của lịch sử đã mất")
+            .await
+            .unwrap();
+        assert_eq!(
+            store.summary(session).await.unwrap().as_deref(),
+            Some("tóm tắt của lịch sử đã mất")
+        );
+        store.clear(session).await.unwrap();
+        assert!(
+            store.summary(session).await.unwrap().is_none(),
+            "summary phải bị reset cùng message (K6)"
+        );
+        assert_eq!(store.count(session).await.unwrap(), 0);
+    }
+    flow(&MemoryStore::new()).await;
     if let Some(pg) = super::pg::open().await {
         flow(&*pg).await;
     }
@@ -413,8 +433,6 @@ async fn outbox_lifecycle_in_both_stores() {
                 .all(|entry| entry.id != id_a)
         );
     }
-    let dir = TempDir::new().unwrap();
-    flow(&open(&dir)).await;
     flow(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — q_outbox.rs (due theo next_attempt_at, retry tăng
     // attempts, complete xoá).

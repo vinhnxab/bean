@@ -7,11 +7,10 @@ use std::sync::Mutex;
 
 use bean_llm::{ChatRequest, FakeProvider, LlmError, LlmProvider};
 use bean_types::{Config, LlmResponse, Message, Role};
-use tempfile::TempDir;
 
-use super::{open, tool_round};
+use super::tool_round;
 use crate::safe_cut::check_no_orphan_result;
-use crate::store::Store;
+use crate::store::{MemoryStore, Store};
 
 /// Chết 404 cho model được chỉ định, ghi lại đường gọi các model.
 #[derive(Debug)]
@@ -74,8 +73,7 @@ async fn history_honours_limit_and_paging() {
         assert_eq!(stored[0].seq, 1);
         assert_eq!(stored[4].seq, 5);
     }
-    let dir = TempDir::new().unwrap();
-    flow(&open(&dir)).await;
+    flow(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — q_message.rs (append FOR UPDATE cấp seq trong tx,
     // history/list_messages phân trang, `pg_limit(0)` = không giới hạn).
     if let Some(pg) = super::pg::open().await {
@@ -129,8 +127,7 @@ async fn compaction_keeps_tool_pairs_and_saves_summary() {
                 .is_empty()
         );
     }
-    let dir = TempDir::new().unwrap();
-    flow(&open(&dir)).await;
+    flow(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — compaction đi qua list_messages(limit=0)/summary/
     // save_summary/delete_before; nếu PG hiểu 0 là LIMIT 0 thì flow này chết ngay
     // (compaction thấy lịch sử rỗng, count vẫn 36).
@@ -143,9 +140,7 @@ async fn compaction_keeps_tool_pairs_and_saves_summary() {
 /// phải chạy trên model chính: best-effort không được biến thành mất-vĩnh-viễn.
 #[tokio::test]
 async fn compaction_survives_dead_small_model_via_main_fallback() {
-    let dir = TempDir::new().unwrap();
-    let store = open(&dir);
-    flow_dead_small_model(&store).await;
+    flow_dead_small_model(&MemoryStore::new()).await;
     // M32: leg PostgreSQL — cùng ngữ nghĩa fallback model chính khi small chết.
     if let Some(pg) = super::pg::open().await {
         flow_dead_small_model(&*pg).await;
@@ -203,8 +198,7 @@ async fn compaction_skipped_when_under_budget() {
         assert!(store.summary(session).await.unwrap().is_none());
         assert_eq!(store.count(session).await.unwrap(), 1);
     }
-    let dir = TempDir::new().unwrap();
-    flow(&open(&dir)).await;
+    flow(&MemoryStore::new()).await;
     if let Some(pg) = super::pg::open().await {
         flow(&*pg).await;
     }

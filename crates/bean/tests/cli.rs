@@ -10,6 +10,55 @@ fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_bean")
 }
 
+/// M33: store duy nhất là PostgreSQL — tiến trình `bean` con phải trỏ `BEAN_PG_URL`
+/// vào DB test riêng, không được rơi về `~/.bean` thật. Tạo đúng một lần cho cả bộ
+/// test (các test song song dùng chung — session độc lập nên không xung đột);
+/// không có cluster test (CI) thì trả `None` — test phụ thuộc store tự skip.
+fn pg_test_url() -> Option<&'static str> {
+    static URL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    URL.get_or_init(|| {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok()? // không có runtime
+            .block_on(async {
+                // Nối qua Unix socket (`local all all trust` trong setup-db.sh) — TCP
+                // 127.0.0.1 chỉ trust cho `bean_test`, còn lại scram.
+                let base = "postgresql://bean@localhost";
+                let pool = sqlx::postgres::PgPool::connect(&format!(
+                    "{base}/postgres?host=/tmp&port=5434"
+                ))
+                .await
+                .ok()?; // không có PostgreSQL test (CI)
+                sqlx::QueryBuilder::<sqlx::Postgres>::new(
+                    "DROP DATABASE IF EXISTS \"bean_cli_test\" WITH (FORCE)",
+                )
+                .build()
+                .execute(&pool)
+                .await
+                .ok()?;
+                sqlx::QueryBuilder::<sqlx::Postgres>::new("CREATE DATABASE \"bean_cli_test\"")
+                    .build()
+                    .execute(&pool)
+                    .await
+                    .ok()?;
+                pool.close().await;
+                Some(format!("{base}/bean_cli_test?host=/tmp&port=5434"))
+            })
+    })
+    .as_deref()
+}
+
+/// Skip guard cho test phụ thuộc store: không có PostgreSQL test thì bỏ qua
+/// (cùng chính sách với `m16_e2e::create_e2e_db` — serve fail-closed thiếu PG).
+fn require_pg_or_skip() -> Option<&'static str> {
+    let url = pg_test_url();
+    if url.is_none() {
+        eprintln!("bỏ qua: không có PostgreSQL test — `bean` fail-closed thiếu PG (M33)");
+    }
+    url
+}
+
 /// Config tạm với `data.dir` riêng cho một lần chạy binary — giữ `TempDir` sống tới
 /// khi caller drop. Trả `None` khi caller đã tự truyền `--config` (tự cách ly).
 fn isolate_data_dir(args: &[&str]) -> Option<(tempfile::TempDir, std::path::PathBuf)> {
@@ -45,6 +94,11 @@ fn run_with_stdin_env(args: &[&str], stdin: &str, env_remove: &[&str]) -> (i32, 
     let mut command = Command::new(bin());
     if let Some((_, config_path)) = &isolated {
         command.arg("--config").arg(config_path);
+    }
+    // M33: store duy nhất là PostgreSQL — binary con cần URL DB test (data.dir vẫn
+    // là thư mục tạm riêng; session các test độc lập nên dùng chung DB không xung đột).
+    if let Some(url) = pg_test_url() {
+        command.env("BEAN_PG_URL", url);
     }
     command.args(args);
     for variable in env_remove {
@@ -98,6 +152,11 @@ fn version_flag_works() {
 
 #[test]
 fn serve_without_auth_fails_closed_and_auth_requires_tty() {
+    // Serve kiểm tra PG (store duy nhất) trước auth — thiếu PostgreSQL test thì
+    // sai thông báo lỗi nên phải skip thay vì assert nhầm.
+    let Some(url) = require_pg_or_skip() else {
+        return;
+    };
     // M15.7: `serve` phải từ chối bật web khi chưa có `auth.toml`.
     //
     // Test phải **hermetic**: nếu dùng `data.dir` mặc định thì nó phụ thuộc máy đang
@@ -120,6 +179,7 @@ fn serve_without_auth_fails_closed_and_auth_requires_tty() {
     let serve = Command::new(bin())
         .args(["serve", &config_arg])
         .env("BEAN_TEST_KEY", "test-key-dummy")
+        .env("BEAN_PG_URL", url)
         .output()
         .expect("chạy serve thất bại");
     assert!(!serve.status.success());
@@ -167,6 +227,10 @@ async fn chat_with_openai_compat_provider_round_trip() {
     use wiremock::matchers::{body_partial_json, header, method, path};
     use wiremock::{Mock, ResponseTemplate};
 
+    let Some(pg_url) = require_pg_or_skip() else {
+        return;
+    };
+
     let server = wiremock::MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
@@ -202,6 +266,7 @@ async fn chat_with_openai_compat_provider_round_trip() {
     let mut child = Command::new(bin())
         .args(["chat", &config_arg])
         .env("BEAN_TEST_KEY", "test-key-123")
+        .env("BEAN_PG_URL", pg_url)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -232,6 +297,10 @@ async fn chat_survives_provider_error() {
     use wiremock::matchers::method;
     use wiremock::{Mock, ResponseTemplate};
 
+    let Some(pg_url) = require_pg_or_skip() else {
+        return;
+    };
+
     let server = wiremock::MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(500).set_body_string("boom"))
@@ -256,6 +325,7 @@ async fn chat_survives_provider_error() {
     let mut child = Command::new(bin())
         .args(["chat", &config_arg])
         .env("BEAN_TEST_KEY", "k")
+        .env("BEAN_PG_URL", pg_url)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -281,6 +351,9 @@ async fn chat_survives_provider_error() {
 
 #[test]
 fn chat_runs_script_from_fake_llm_file() {
+    if require_pg_or_skip().is_none() {
+        return;
+    }
     let dir = tempfile::tempdir().expect("tạo thư mục tạm thất bại");
     let script = dir.path().join("kichban.json");
     std::fs::write(
@@ -329,6 +402,9 @@ fn chat_rejects_unknown_config_file() {
 async fn chat_pipe_confirm_for_write_file_does_not_deadlock() {
     use tokio::io::AsyncWriteExt;
 
+    let Some(pg_url) = require_pg_or_skip() else {
+        return;
+    };
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("kichban.json");
     std::fs::write(
@@ -362,6 +438,7 @@ async fn chat_pipe_confirm_for_write_file_does_not_deadlock() {
             "--workspace",
             dir.path().join("ws").to_str().unwrap(),
         ])
+        .env("BEAN_PG_URL", pg_url)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -400,6 +477,9 @@ fn toml_str(value: &str) -> String {
 /// trình tool) và thoát 0. Kịch bản chỉ có text nên stdout phải sạch hoàn toàn.
 #[test]
 fn run_one_shot_prints_final_text_and_exits_zero() {
+    if require_pg_or_skip().is_none() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("kichban.json");
     std::fs::write(&script, r#"{"responses":[{"text":"Câu trả lời cuối"}]}"#).unwrap();
@@ -424,6 +504,9 @@ fn run_one_shot_prints_final_text_and_exits_zero() {
 /// final, error}` cho script parse (session_id là số, run_id khác rỗng).
 #[test]
 fn run_one_shot_json_output_is_parseable() {
+    if require_pg_or_skip().is_none() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("kichban.json");
     std::fs::write(&script, r#"{"responses":[{"text":"kết quả"}]}"#).unwrap();
@@ -457,6 +540,9 @@ fn run_one_shot_json_output_is_parseable() {
 /// thành tool result nên run vẫn kết thúc 0 với câu trả lời cuối của model.
 #[test]
 fn run_one_shot_denies_confirm_without_tty() {
+    if require_pg_or_skip().is_none() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("kichban.json");
     std::fs::write(

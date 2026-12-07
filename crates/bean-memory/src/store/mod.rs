@@ -1,8 +1,9 @@
 //! Interface lưu trữ lịch sử hội thoại (agents.md mục 8).
 //!
 //! * **M3**: bản in-memory [`MemoryStore`] — nhanh, dùng cho test vòng lặp và demo.
-//! * **M5**: bản SQLite + FTS5 [`SqliteStore`] — bền vững qua khởi động lại, tìm kiếm
-//!   BM25 (`memory_search`), compaction ở **ranh giới an toàn** (crate::safe_cut).
+//! * **M32**: bản PostgreSQL [`PostgresStore`] — bền vững qua khởi động lại, tìm kiếm
+//!   `plainto_tsquery` (`memory_search`), compaction ở **ranh giới an toàn** (crate::safe_cut).
+//!   M33: PostgreSQL là store **duy nhất** — SQLite đã bị xoá khỏi codebase.
 //!
 //! Cả hai cùng cài đặt **một** trait [`Store`], nên `agent::run_turn` không cần biết
 //! lịch sử đang nằm ở đâu.
@@ -15,10 +16,9 @@
 //! Trước đây toàn bộ tầng này nằm trong `store.rs` ~4900 dòng. Số dòng lớn **không**
 //! phải do Rust: đo thật thì comment chỉ chiếm 6,7% file. Nguyên nhân là `store.rs`
 //! chứa **ba bản của cùng một danh sách 51 thao tác** (khai báo trait + impl của
-//! `MemoryStore` + impl của `SqliteStore`) cộng ~1100 dòng truy vấn SQL và 578 dòng
-//! test.
+//! `MemoryStore` + impl của store bền) cộng ~1100 dòng truy vấn SQL và 578 dòng test.
 //!
-//! Hệ quả thực tế: sửa token client MCP bắt buộc phải mở file chứa cả schema FTS5,
+//! Hệ quả thực tế: sửa token client MCP bắt buộc phải mở file chứa cả schema,
 //! worker thread và hàng đợi task — và file đó **không có guardrail nào** canh, khác
 //! hẳn `router.rs` đã có test chặn hồi quy. Đó là loại rủi ro khó bảo trì nhất: không
 //! phải file dài, mà là **file lớn nhất lại ít được bảo vệ nhất**.
@@ -30,11 +30,11 @@
 //! ├─ trait_def.rs    trait Store — bề mặt ổn định mà lớp trên chỉ cần biết
 //! ├─ types.rs        kiểu record + StoreError (API công khai của crate)
 //! ├─ budget.rs       ngân sách token (chính sách tầng trên, phụ thuộc store)
-//! ├─ shared.rs       hàm hai bản cài đặt PHẢI dùng chung (cắt lịch sử, token)
+//! ├─ shared.rs       hàm các bản cài đặt PHẢI dùng chung (cắt lịch sử, token)
 //! ├─ compaction.rs   quy trình nén lịch sử — bất biến "không cắt đôi cặp tool"
 //! ├─ memory.rs       MemoryStore (test double)
-//! ├─ tests.rs        test dùng chung cho cả hai bản cài đặt
-//! └─ sqlite/         SqliteStore: schema, worker thread, và truy vấn theo nhóm
+//! ├─ tests.rs        test dùng chung cho các bản cài đặt
+//! └─ postgres/       PostgresStore: pool sqlx và truy vấn theo nhóm
 //! ```
 //!
 //! # Trait Segregation (ISP - Interface Segregation Principle)
@@ -69,12 +69,10 @@ mod memory_tool_override;
 mod memory_usage;
 mod memory_work;
 mod shared;
-// M32: hai bản cài đặt song song — PostgreSQL là store chính (serve chọn qua
-// `[data].postgres_url_env`), SQLite là fallback (headless, e2e `--fake-llm`,
-// eval hermetic, máy chưa có PG). Cùng cài một trait `Store`, ngữ nghĩa phải
-// khớp nhau — contract test trong `tests/` chạy trên cả hai (cộng MemoryStore).
+// M33: PostgreSQL là store bền vững duy nhất (serve fail-closed khi thiếu
+// `[data].postgres_url_env`). Cùng cài một trait `Store` với MemoryStore;
+// contract test trong `tests/` chạy trên cả hai.
 mod postgres;
-mod sqlite;
 mod trait_def;
 mod types;
 
@@ -84,7 +82,7 @@ mod tests;
 /// Hằng số chung: ngưỡng compaction, ước lượng token, giới hạn `memory_search`.
 ///
 /// Ở `mod.rs` chứ không phải module sở hữu từng hằng, vì chúng được **nhiều** module
-/// cùng đọc (`shared.rs` đo token, `compaction.rs` áp ngưỡng, `sqlite/` cắt preview):
+/// cùng đọc (`shared.rs` đo token, `compaction.rs` áp ngưỡng, `postgres/` cắt preview):
 /// đặt ở đây thì đổi một hằng chỉ sửa một chỗ và không phải săn tìm "ai đang giữ nó".
 const COMPACT_KEEP_RECENT: usize = 20;
 /// Ngưỡng kích hoạt compaction: dùng > 70% ngân sách context (agents.md mục 8.3).
@@ -107,9 +105,8 @@ pub use budget::{
     record_usage_for_model, record_usage_for_role,
 };
 pub use memory::MemoryStore;
-// M32: PostgreSQL implementation
-pub use postgres::{PostgresStore, repair_interrupted_runs_pg};
-pub use sqlite::{SqliteStore, repair_interrupted_runs};
+// M32/M33: PostgreSQL implementation — store bền vững duy nhất.
+pub use postgres::{PostgresStore, repair_interrupted_runs};
 
 // Hằng ngữ nghĩa Bean World (validate ở store, dùng chung cả hai bản cài đặt).
 pub const WORK_NOTES_MAX_CHARS: usize = 10000;

@@ -248,13 +248,6 @@ async fn roundtrip<W: WorkStore>(store: &W) {
 }
 
 #[tokio::test]
-async fn sqlite_store_work_roundtrip() {
-    let dir = tempfile::TempDir::new().unwrap();
-    let store = super::open(&dir);
-    roundtrip(&store).await;
-}
-
-#[tokio::test]
 async fn memory_store_work_roundtrip() {
     let store = crate::store::MemoryStore::new();
     roundtrip(&store).await;

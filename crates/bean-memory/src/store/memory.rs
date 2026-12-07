@@ -3,14 +3,12 @@
 //! # Vì sao tách khỏi [`super`]
 //!
 //! Đây là **test double hợp lệ**, không phải code chết: nó cho phép test vòng lặp agent
-//! chạy không cần file SQLite (nhanh, không đụng đĩa, chạy song song an toàn). Giữ nó
-//! tách riêng để người đọc `sqlite/` không phải lọc qua 900 dòng không liên quan, và để
-//! khi tối ưu hoá SQLite thì chỗ cần đọc không bị chôn vùi.
+//! chạy không cần PostgreSQL (nhanh, không đụng đĩa, chạy song song an toàn).
 //!
 //! # Bất biến
 //!
-//! * **Cùng ngữ nghĩa với SQLite** cho mọi method của [`Store`](super::Store). Hai bản
-//!   có test dùng chung (`tests.rs`) chính là để giữ ràng buộc này — đổi hành vi ở
+//! * **Cùng ngữ nghĩa với bản PostgreSQL** cho mọi method của [`Store`](super::Store).
+//!   Test dùng chung trong `tests/` chính là để giữ ràng buộc này — đổi hành vi ở
 //!   một bản mà quên bản kia sẽ làm test đỏ.
 //! * Không `unwrap`/`expect` (agents.md mục 0.8): lỗi trả về qua
 //!   [`StoreError`](super::StoreError).
@@ -83,22 +81,21 @@ pub struct MemoryStore {
     web_sessions: RwLock<Vec<(Vec<u8>, WebSessionInfo)>>,
     mcp_clients: RwLock<Vec<(String, McpClientInfo)>>,
     /// Override bật/tắt tool (runtime toggle từ UI): tên → `enabled`. Vắng mặt =
-    /// theo seed; khớp schema `tool_overrides` của SqliteStore — hai bản cài đặt
-    /// không được lệch ngữ nghĩa (test dùng chung trong `tests.rs`).
-    /// `pub(super)` vì impl trait nằm ở `memory_tool_override.rs` (tách ranh giới
-    /// nghiệp vụ, giữ `memory.rs` trong trần 1000 dòng).
+    /// theo seed; cùng ngữ nghĩa với bảng `tool_overrides` của bản PostgreSQL
+    /// (test dùng chung trong `tests/`). `pub(super)` vì impl trait nằm ở
+    /// `memory_tool_override.rs` (tách ranh giới nghiệp vụ, giữ `memory.rs`
+    /// trong trần 1000 dòng).
     pub(super) tool_overrides: RwLock<BTreeMap<String, bool>>,
     /// Allowlist tool theo project (D32): (project, tool) → (created_at, created_by).
-    /// Khớp schema `project_tool_allows` của SqliteStore — ngữ nghĩa nằm ở
-    /// `memory_project_allow.rs` (tách file cùng lý do `memory_tool_override.rs`).
+    /// Ngữ nghĩa nằm ở `memory_project_allow.rs` (tách file cùng lý do
+    /// `memory_tool_override.rs`).
     pub(super) project_tool_allows: RwLock<BTreeMap<(String, String), (String, String)>>,
-    /// Subscription Web Push (khớp schema `push_subscriptions` của SqliteStore).
-    /// `pub(super)` vì impl `PushStore` nằm ở `memory_push.rs` (tách ranh giới
-    /// nghiệp vụ, giữ trần số dòng của test kiến trúc).
+    /// Subscription Web Push. `pub(super)` vì impl `PushStore` nằm ở
+    /// `memory_push.rs` (tách ranh giới nghiệp vụ, giữ trần số dòng của test
+    /// kiến trúc).
     pub(super) push_subscriptions: RwLock<Vec<PushSubscription>>,
-    /// Lịch sử quyết định xác nhận (khớp schema `confirm_log` của SqliteStore).
-    /// `pub(super)` vì impl `ConfirmLogStore` nằm ở `memory_confirm.rs` — cùng lý
-    /// do tách file với `memory_push.rs`.
+    /// Lịch sử quyết định xác nhận. `pub(super)` vì impl `ConfirmLogStore` nằm ở
+    /// `memory_confirm.rs` — cùng lý do tách file với `memory_push.rs`.
     pub(super) confirm_log: RwLock<Vec<ConfirmLogEntry>>,
     // (Bean World) Bảng điều khiển công việc — ngữ nghĩa nằm ở `memory_work.rs`;
     // `pub(super)` vì impl `WorkStore` tách sang module anh em (như `memory_push.rs`).

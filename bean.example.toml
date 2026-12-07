@@ -26,7 +26,7 @@ allowed_users = ["web:admin", "cli:local", "telegram:123456789"]
 # "telegram:123456789" = "developer"
 
 [data]
-dir = "~/.bean"                 # sqlite, audit log, auth.toml
+dir = "~/.bean"                 # secrets.env, auth.toml, audit log
 
 [llm]
 provider = "anthropic"               # anthropic | openai_compat
@@ -495,7 +495,7 @@ inherit_env = []
 #        header `Authorization: Bearer <token>` tới `POST {public_origin}/mcp`.
 #
 # Lưu ý an toàn: token là **bí mật dài hạn** nằm trong thư mục dự án của bạn — đừng commit
-# nó. Bean chỉ lưu SHA-256 trong `data.dir/bean.db`; thu hồi bằng
+# nó. Bean chỉ lưu SHA-256 (trong PostgreSQL); thu hồi bằng
 # `bean auth mcp-token revoke <tên>`.
 [mcp_server]
 enabled = false                         # bật tường minh: đây là bề mặt tấn công mới

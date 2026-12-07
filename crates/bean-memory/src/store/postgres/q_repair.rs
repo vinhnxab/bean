@@ -1,6 +1,10 @@
-//! Khôi phục run bị ngắt cho PostgreSQL — tương đương `sqlite/repair.rs` (đọc doc
-//! comment ở đó để hiểu vì sao chỉ vá đuôi phiên). Chạy **một lần lúc boot** trong
-//! `open_store`, trước khi Router nhận run mới nên không có tranh chấp writer.
+//! Khôi phục run bị ngắt cho PostgreSQL. Chạy **một lần lúc boot** trong `open_store`,
+//! trước khi Router nhận run mới nên không có tranh chấp writer.
+//!
+//! Vì sao chỉ vá đuôi phiên: `append` ghi DB đồng bộ theo thứ tự phát sinh, nên một
+//! crash chỉ có thể cắt phần cuối. Không bao giờ tồn tại hai `assistant` dang dở phân
+//! tán trong một phiên — nếu có, đó là dữ liệu hỏng vì lý do khác và phải để nguyên
+//! để điều tra, không "vá mù".
 
 use bean_types::Message;
 use sqlx::Row;
@@ -8,10 +12,10 @@ use sqlx::Row;
 use crate::store::shared::now_rfc3339;
 use crate::store::types::StoreError;
 
-/// Nội dung tool result tổng hợp cho `tool_call` chưa kịp trả lời khi tiến trình chết.
-/// Dùng chung hằng với sqlite (`crate::store::sqlite::repair::INTERRUPTED_NOTE`) để
-/// hai backend sinh nội dung giống hệt nhau.
-use crate::store::sqlite::repair::INTERRUPTED_NOTE;
+/// Nội dung tool result tổng hợp cho `tool_call` chưa kịp trả lời khi tiến trình chết
+/// (cùng nội dung mà rule "huỷ giữa chừng ghi result tổng hợp" dùng — mục 6).
+const INTERRUPTED_NOTE: &str =
+    "[bị ngắt giữa chừng: Bean vừa khởi động lại trong lúc tool đang chạy]";
 
 /// Quét toàn bộ phiên trong DB, chèn tool result tổng hợp cho đuôi dang dở.
 ///

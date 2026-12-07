@@ -90,7 +90,7 @@ Toolchain `stable`, Cargo workspace, `tokio`.
 | JSON Schema cho tool | `schemars` (derive từ struct; doc comment thành description) |
 | HTTP client | `reqwest` (rustls, không OpenSSL), `wiremock` (test) |
 | LLM | Tự viết trên `reqwest` + `serde` cho Anthropic Messages API và OpenAI-compatible Chat Completions (kèm SSE khi làm streaming). Không phụ thuộc SDK không chính thức |
-| SQLite | `rusqlite` feature `bundled` (test xác nhận FTS5 hoạt động); thread ghi riêng hoặc `tokio-rusqlite` |
+| SQLite | ~~`rusqlite` feature `bundled` (test xác nhận FTS5 hoạt động); thread ghi riêng hoặc `tokio-rusqlite`~~ **LỖI THỜI M33 (2026-12-06): SQLite đã bị xoá hoàn toàn — store duy nhất là PostgreSQL qua `sqlx` (pool `bean-db`); xem `docs/decisions.md` mục 30** |
 | Web server | `axum` (feature `ws`), `tower`, `tower-http` (trace, compression, set-header, limit), `axum-extra` (cookie) |
 | Nhúng UI | `rust-embed` (debug đọc từ đĩa, release nhúng vào binary), feature Cargo `ui` |
 | Sinh kiểu TypeScript | `ts-rs` (derive `TS` trên kiểu API, xuất ra `web/src/api/generated/`) |
@@ -319,6 +319,11 @@ pub trait Tool: Send + Sync {
 ## 8. Bộ nhớ
 
 ### 8.1 Schema SQLite (`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`)
+
+> **⚠️ LỖI THỜI M33 (2026-12-06):** SQLite đã bị xoá hoàn toàn — schema thật nằm ở
+> `crates/bean-db/migrations/` (PostgreSQL, `sqlx::migrate!`). Schema dưới đây giữ lại
+> làm tham chiếu lịch sử; ngữ nghĩa bảng/tên cột tương đương trên PG. Xem
+> `docs/decisions.md` mục 30 (D30.x).
 
 ```sql
 CREATE TABLE sessions (

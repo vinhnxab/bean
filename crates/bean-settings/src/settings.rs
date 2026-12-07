@@ -451,8 +451,8 @@ pub static SETTINGS: &[SettingEntry] = &[
         tier: SettingTier::B,
         apply: SettingApply::Restart,
         store: SettingStore::BeanToml,
-        desc_vi: "Thư mục dữ liệu: sqlite, secrets.env, auth",
-        desc_en: "Data directory: sqlite, secrets.env, auth",
+        desc_vi: "Thư mục dữ liệu: secrets.env, auth, audit log",
+        desc_en: "Data directory: secrets.env, auth, audit log",
     },
     // ---- [security] ----
     SettingEntry {

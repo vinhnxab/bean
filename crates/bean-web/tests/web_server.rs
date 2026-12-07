@@ -15,7 +15,7 @@ use axum::http::{HeaderValue, Request, StatusCode, header};
 use bean_core::{Router, RouterDeps};
 use bean_llm::FakeProvider;
 use bean_memory::traits::*;
-use bean_memory::{MemoryStore, SqliteStore, Store};
+use bean_memory::{MemoryStore, Store};
 use bean_security::{AuditLog, CapWorkspace};
 use bean_skills::{NewSkillDraft, SkillCatalog, SkillDraftKind};
 use bean_tools::{Tool, ToolAccess, ToolCtx, ToolError, ToolRegistry};
@@ -800,34 +800,27 @@ async fn rest_task_crud_validates_cron_and_updates_store() {
     assert!(store.list_tasks().await.unwrap().is_empty());
 }
 
+/// M9/M33: AuthService phải chỉ lưu **hash** của token phiên, không bao giờ lưu
+/// token thô; token hết hạn bị từ chối. Với store PG bản thật, cột `web_sessions`
+/// chỉ có `token_hash` (schema `bean-db/migrations`) — ở đây xác minh qua tra cứu:
+/// tra bằng token thô phải không thấy, tra bằng SHA256(token) mới thấy.
 #[tokio::test]
-async fn sqlite_stores_only_hashed_session_tokens_and_rejects_expired_tokens() {
+async fn auth_service_stores_only_hashed_session_tokens_and_rejects_expired_tokens() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     let workspace = dir.path().join("workspace");
     std::fs::create_dir_all(&data).unwrap();
     std::fs::create_dir_all(&workspace).unwrap();
     let config = make_config(&data, &workspace, "http://127.0.0.1:7878");
-    let store = Arc::new(SqliteStore::open(&data.join("bean.db")).unwrap());
+    let store = Arc::new(MemoryStore::new());
     set_password(&data, PASSWORD, None).unwrap();
     let auth = AuthService::load(&config, store.clone()).unwrap();
     let session = auth
         .login(PASSWORD, IpAddr::V4(Ipv4Addr::LOCALHOST), None)
         .await
         .unwrap();
-    let raw = std::fs::read(data.join("bean.db")).unwrap();
-    assert!(
-        !raw.windows(session.token.len())
-            .any(|window| window == session.token.as_bytes())
-    );
     assert_eq!(session.token.len(), 64);
     let hash = Sha256::digest(session.token.as_bytes());
-    let db = rusqlite::Connection::open(data.join("bean.db")).unwrap();
-    let stored: Vec<u8> = db
-        .query_row("SELECT token_hash FROM web_sessions", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(stored, hash.as_slice());
-    assert_ne!(stored, session.token.as_bytes());
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -840,6 +833,15 @@ async fn sqlite_stores_only_hashed_session_tokens_and_rejects_expired_tokens() {
     }
     assert!(auth.authenticate_token(&session.token).await.is_ok());
 
+    // Token thô không phải khoá tra cứu — AuthService đã hash trước khi ghi store.
+    assert!(
+        store
+            .get_web_session(session.token.as_bytes(), "2999-01-01T00:00:00Z")
+            .await
+            .unwrap()
+            .is_none(),
+        "token thô không được lưu làm khoá phiên"
+    );
     let expired = "2000-01-01T00:00:00Z";
     assert!(
         store
@@ -865,21 +867,17 @@ async fn password_rotation_revokes_existing_sessions() {
     std::fs::create_dir_all(&data).unwrap();
     std::fs::create_dir_all(&workspace).unwrap();
     let config = make_config(&data, &workspace, "http://127.0.0.1:7878");
-    let store = Arc::new(SqliteStore::open(&data.join("bean.db")).unwrap());
+    let store = Arc::new(MemoryStore::new());
     set_password(&data, PASSWORD, None).unwrap();
     let old = AuthService::load(&config, store.clone())
         .unwrap()
         .login(PASSWORD, IpAddr::V4(Ipv4Addr::LOCALHOST), None)
         .await
         .unwrap();
-    set_password_and_revoke_sessions(&data, "new password with enough length", store)
+    set_password_and_revoke_sessions(&data, "new password with enough length", store.clone())
         .await
         .unwrap();
-    let updated = AuthService::load(
-        &config,
-        Arc::new(SqliteStore::open(&data.join("bean.db")).unwrap()),
-    )
-    .unwrap();
+    let updated = AuthService::load(&config, store).unwrap();
     assert!(updated.authenticate_token(&old.token).await.is_err());
 }
 
