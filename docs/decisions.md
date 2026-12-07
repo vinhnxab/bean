@@ -997,3 +997,33 @@ trong cây dependency. M33 xoá hẳn SQLite khỏi Bean.
 PG 34/34 + architecture 7/7 (trần 300 dòng); `cargo tree -i libsqlite3-sys` rỗng;
 E2E `m16_e2e` chạy trên PG thật (mỗi test một DB `bean_e2e_*` riêng, tự dọn); prod
 chuyển qua PG trước đó với 1.946 hàng migrated (sessions=55, messages=1.284).
+
+## 31. Hybrid search pgvector — embedding NIM + FTS (D31.x — 2026-12-07, milestone M34)
+
+Người dùng chuyển sang PostgreSQL ở M33 chính là để dùng pgvector. M34 nhúng embedding
+khi lưu ghi nhớ/tin nhắn và tìm cosine kết hợp FTS trong `memory_search`. Provider
+embedding: trong 3 profile đang dùng (OpenRouter, NVIDIA NIM, AMD tokenlab) chỉ NIM có
+endpoint `/embeddings` (kiểm chứng thật 2026-12-07); model `nvidia/nemotron-3.5-embed-1b`
+trả đúng 2048 chiều và là **asymmetric** — bắt buộc `input_type: "query"|"passage"`.
+
+| # | Quyết định | Vì sao | Hệ quả đã chấp nhận |
+|---|-----------|--------|---------------------|
+| D31.1 | `[embedding]` section riêng trong `bean.toml` (enabled/base_url/model/api_key_env/dimensions/max_text_chars/search_history), **mặc định tắt**; key đọc theo quy tắc mục 15.6 (biến env riêng, validate chặn trùng biến LLM/web_search/telegram) | Tính năng tối ưu, không phải điều kiện sống của Bean; tắt mặc định để CI/máy không pgvector không vỡ | Ai muốn dùng phải bật tường minh + có key; `bean.example.toml` ghi đủ 3 điều kiện bật |
+| D31.2 | Cột `embedding vector(2048)` cứng trong migration, `[embedding].dimensions` bị validate chặn đúng 2048; đổi model khác chiều cần migration mới | Mismatch chiều là lỗi lúc INSERT khó đọc — chặn sớm ở tầng cấu hình | Model nemotron-3.5-embed-8b (4096 chiều) không dùng được nếu không viết migration mới |
+| D31.3 | Embedding là **best-effort tuyệt đối**: probe cột qua `information_schema` cache 1 lần (fail-open khi thiếu pgvector), lỗi nhúng/sai chiều chỉ log warn — `memory_save`/`append` vẫn thành công, search tự quay về FTS thuần | Ghi nhớ không bao giờ được phụ thuộc embedder (provider chết = mất chức năng ghi nhớ là không chấp nhận); nhúng message là fire-and-forget sau commit | Hàng chưa kịp nhúng (vector NULL) chỉ tìm được qua FTS cho tới khi nhúng lại |
+| D31.4 | Điểm chuẩn hoá **per-source**: vector hit = `sim/best_sim`; FTS-only = 1.0 khi vector không có kết quả nào, 0.5 khi vector có — giữ hợp đồng `MemorySearchHit.score` ("1.0 = liên quan nhất của nguồn") | FTS của PG không có điểm liên quan (ORDER BY created_at); không chuẩn hoá thì hai nguồn không so được | Hit FTS-only (ghi nhớ chưa kịp nhúng) luôn nằm dưới vector hit khi vector chạy |
+| D31.5 | **Không** tạo index HNSW ở M34 — exact cosine (sequential scan). HNSW của pgvector chặn cột `vector` tối đa **2000 chiều** (lỗi thật khi migrate DB test), 2048 của model là yêu cầu cứng; đường nâng cấp khi dữ liệu lớn là index biểu thức `embedding::halfvec` (pgvector ≥ 0.7, tới 4000 chiều, tìm gần đúng) | Quy mô cá nhân (nghìn hàng) exact scan là đủ nhanh; tránh phụ thuộc phiên bản pgvector cho index | Search vector là full scan — nếu kho ghi nhớ lên trăm nghìn hàng sẽ chậm thấy và phải sang halfvec |
+
+**Lỗi thật bắt được khi làm M34** (đã sửa, có test): (1) migration đầu tiên tạo HNSW trên
+cột 2048 chiều — PG từ chối `column cannot have more than 2000 dimensions for hnsw
+index`, vỡ toàn bộ leg PG test; (2) `search_vector_candidates` chọn bảng theo
+`exclude_session.is_some()` — tìm messages không loại lượt thì quét nhầm bảng
+`memories`; (3) bind NULL cho `session_id = $2` trong điều kiện K5 là NULL trong logic
+ba giá trị ⇒ `NOT (NULL AND …)` = NULL ⇒ lọc mất toàn bộ hàng khi không yêu cầu loại
+lượt. Cả ba được chặn bằng test: hybrid xếp hạng theo cosine (vượt FTS recency), K5
+loại lượt đang chạy, FTS-only fallback khi embedder sập.
+
+**Kiểm chứng:** `make check` xanh (fmt, clippy `-D warnings`, workspace test, types,
+biome, tsc, vitest, build web); leg PG thật + pgvector 43/43 (gồm 5 test hybrid mới:
+FakeEmbedder deterministic 2048 chiều); test NIM thật opt-in `real_embedding` 2/2
+(`--ignored`, trả đúng 2048 chiều, thiếu key gợi ý tên biến); `make audit` sạch.

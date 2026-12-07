@@ -32,6 +32,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use bean_llm::Embedder;
+
 use crate::store::PostgresStore;
 
 /// URL mặc định của DB test — cluster user tại `127.0.0.1:5434` (5433 là PG của
@@ -58,6 +60,30 @@ impl std::ops::Deref for PgStore {
 
 /// Kết nối DB test PG (migrate nếu cần) + truncate sạch. `None` khi máy không có PG.
 pub(super) async fn open() -> Option<PgStore> {
+    let (pool, guard) = connect_locked().await?;
+    truncate_all(&pool).await;
+    Some(PgStore {
+        store: PostgresStore::new(pool),
+        _guard: guard,
+    })
+}
+
+/// [`open()`] kèm embedder giả — leg test hybrid search pgvector (M34).
+pub(super) async fn open_with_embedding(
+    embedder: Arc<dyn Embedder>,
+    search_history: bool,
+) -> Option<PgStore> {
+    let (pool, guard) = connect_locked().await?;
+    truncate_all(&pool).await;
+    Some(PgStore {
+        store: PostgresStore::new(pool).with_embedding(embedder, 2048, 4000, search_history),
+        _guard: guard,
+    })
+}
+
+/// Lấy khoá toàn cục rồi kết nối (không truncate — caller quyết định). `None` khi
+/// máy không có PG; migrate lỗi thì chết to (schema hỏng là bug thật).
+async fn connect_locked() -> Option<(bean_db::DbPool, tokio::sync::OwnedMutexGuard<()>)> {
     // Lấy khoá TRƯỚC khi đụng vào DB: lượt connect/truncate của test này không được
     // xen giữa flow của test khác.
     let guard = PG_LOCK
@@ -79,11 +105,7 @@ pub(super) async fn open() -> Option<PgStore> {
         }
         Ok(Ok(pool)) => pool,
     };
-    truncate_all(&pool).await;
-    Some(PgStore {
-        store: PostgresStore::new(pool),
-        _guard: guard,
-    })
+    Some((pool, guard))
 }
 
 /// Xoá mọi bảng public (trừ bảng bookkeeping của sqlx) — isolation giữa các test.
@@ -440,5 +462,254 @@ mod postgres_only {
             .await
             .unwrap();
         drop(guard);
+    }
+}
+
+/// Hybrid search pgvector (M34) — cần cluster có extension `vector` (cột `embedding`
+/// do migration tạo khi pgvector sẵn sàng). Thiếu pgvector ⇒ skip im lặng, giống leg
+/// không có PG.
+#[cfg(test)]
+mod hybrid {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use async_trait::async_trait;
+    use bean_llm::{EmbedKind, Embedder, LlmError};
+    use bean_types::SessionId;
+
+    // Method gọi trên struct cụ thể cần sub-trait tương ứng trong scope.
+    use crate::traits::{MemoryStore as _, MessageStore as _, SessionStore as _};
+
+    use super::{open, open_with_embedding};
+
+    const DIMS: u32 = 2048;
+
+    /// Embedder giả deterministic: mỗi token băm vào một bucket của vector 2048 chiều.
+    /// Cùng text ⇒ cùng vector; chia sẻ token ⇒ cosine cao hơn — đủ để xếp hạng ngữ
+    /// nghĩa trong test mà không gọi mạng. `fail = true` giả lập provider chết.
+    struct FakeEmbedder {
+        fail: bool,
+    }
+
+    #[async_trait]
+    impl Embedder for FakeEmbedder {
+        fn dimensions(&self) -> u32 {
+            DIMS
+        }
+
+        async fn embed(
+            &self,
+            _kind: EmbedKind,
+            texts: &[String],
+        ) -> Result<Vec<Vec<f32>>, LlmError> {
+            if self.fail {
+                return Err(LlmError::HttpStatus {
+                    status: 500,
+                    body: "fake embedder sập".into(),
+                });
+            }
+            Ok(texts
+                .iter()
+                .map(|text| {
+                    let mut vector = vec![0.0_f32; DIMS as usize];
+                    for token in text.split_whitespace() {
+                        let mut hash: u64 = 5_381;
+                        for byte in token.bytes() {
+                            hash = hash.wrapping_mul(33).wrapping_add(u64::from(byte));
+                        }
+                        vector[(hash % u64::from(DIMS)) as usize] += 1.0;
+                    }
+                    vector
+                })
+                .collect())
+        }
+    }
+
+    /// Cột `embedding` có trên DB test không? (pgvector chưa cài ⇒ skip vector test)
+    async fn embedding_columns_present() -> bool {
+        let url =
+            std::env::var("BEAN_TEST_PG_URL").unwrap_or_else(|_| super::DEFAULT_URL.to_string());
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM information_schema.columns \
+                 WHERE table_name = 'messages' AND column_name = 'embedding') \
+             AND EXISTS(SELECT 1 FROM information_schema.columns \
+                 WHERE table_name = 'memories' AND column_name = 'embedding')",
+        )
+        .fetch_one(&sqlx::PgPool::connect(&url).await.unwrap())
+        .await
+        .unwrap_or(false)
+    }
+
+    /// Test quyết định cho đường vector: FTS xếp theo `created_at DESC` (không có
+    /// điểm liên quan), vector xếp theo cosine. Ghi nhớ CŨ khớp ngữ nghĩa nhiều hơn
+    /// ghi nhớ MỚI — FTS thuần trả ghi nhớ mới trước, hybrid phải trả ghi nhớ cũ
+    /// trước. Assert "cũ trước" chứng minh cosine thật sự tham gia xếp hạng.
+    #[tokio::test]
+    async fn hybrid_search_ranks_by_semantics_beyond_fts_recency() {
+        let Some(pg) = open_with_embedding(Arc::new(FakeEmbedder { fail: false }), false).await
+        else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        if !embedding_columns_present().await {
+            eprintln!("pg-test: thiếu cột embedding (pgvector chưa cài) — bỏ qua");
+            return;
+        }
+
+        // CŨ trước: khớp 3/3 token của truy vấn.
+        pg.memory_save("postgres pgvector chỉ mục", "dev")
+            .await
+            .unwrap();
+        // MỚI sau: chỉ khớp 1/3 token — FTS thuần sẽ xếp nó TRƯỚC (created_at DESC).
+        pg.memory_save("postgres cơ bản", "dev").await.unwrap();
+
+        let hits = pg
+            .memory_search("postgres pgvector chỉ mục", None)
+            .await
+            .unwrap();
+        assert!(hits.len() >= 2, "phải thấy cả hai ghi nhớ");
+        assert!(
+            hits[0].text.contains("pgvector"),
+            "hybrid phải xếp ghi nhớ khớp ngữ nghĩa nhiều hơn lên đầu, lấy được: {:?}",
+            hits.iter()
+                .map(|hit| (hit.text.as_str(), hit.score))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    /// D31.3 — best-effort: embedder sập không được làm hỏng `memory_save`; search
+    /// quay về FTS thuần với điểm 1.0 (hợp đồng M33).
+    #[tokio::test]
+    async fn broken_embedder_falls_back_to_fts() {
+        let Some(pg) = open_with_embedding(Arc::new(FakeEmbedder { fail: true }), false).await
+        else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        pg.memory_save("học rust mỗi tối", "học").await.unwrap();
+        let hits = pg.memory_search("rust", None).await.unwrap();
+        assert_eq!(hits.len(), 1, "FTS vẫn phải tìm thấy");
+        assert_eq!(hits[0].score, 1.0, "FTS-only khi vector lỗi phải giữ 1.0");
+    }
+
+    /// K5 — `search_history = true`: truy vấn vector trên `messages` phải loại mọi
+    /// tin của lượt đang chạy (seq > seq của user cuối), tránh nhiễu hỏi-lại-vừa-ghi.
+    #[tokio::test]
+    async fn search_history_excludes_current_run_messages() {
+        let Some(pg) = open_with_embedding(Arc::new(FakeEmbedder { fail: false }), true).await
+        else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        if !embedding_columns_present().await {
+            eprintln!("pg-test: thiếu cột embedding (pgvector chưa cài) — bỏ qua");
+            return;
+        }
+
+        let session = pg.ensure_session("cli", "k5-test", "").await.unwrap();
+        pg.append(
+            session,
+            bean_types::Message::user("kể tôi nghe về postgres tổng quan"),
+        )
+        .await
+        .unwrap();
+        pg.append(
+            session,
+            bean_types::Message::assistant(
+                Some("postgres là hệ quản trị cơ sở dữ liệu".into()),
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+        pg.append(
+            session,
+            bean_types::Message::user("cho tôi chi tiết hơn về postgres đi"),
+        )
+        .await
+        .unwrap();
+        // Tin của lượt đang chạy (assistant trả lời SAU user cuối) — phải bị loại.
+        pg.append(
+            session,
+            bean_types::Message::assistant(
+                Some("chi tiết sâu về pgvector chỉ mục HNSW".into()),
+                Vec::new(),
+            ),
+        )
+        .await
+        .unwrap();
+
+        // Nhúng message chạy fire-and-forget (spawn) — chờ cả 4 tin có vector trước
+        // khi assert, tránh race "chưa nhúng xong" ra kết quả dương giả.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let hits = pg.memory_search("postgres", None).await.unwrap();
+            let in_flight_found = hits.iter().any(|hit| hit.text.contains("HNSW"));
+            if in_flight_found || tokio::time::Instant::now() >= deadline {
+                assert!(
+                    in_flight_found,
+                    "embedding fire-and-forget không xong trong 5s — bản thân spawn đã lỗi"
+                );
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+
+        // Cùng truy vấn, loại lượt đang chạy: tin HNSW phải biến mất, tin cũ còn.
+        let hits = pg
+            .memory_search("postgres", Some(SessionId::new(session.get())))
+            .await
+            .unwrap();
+        assert!(
+            !hits.iter().any(|hit| hit.text.contains("HNSW")),
+            "tin của lượt đang chạy phải bị loại (K5)"
+        );
+        assert!(
+            hits.iter().any(|hit| hit.text.contains("tổng quan")),
+            "tin của lượt trước vẫn phải được tìm thấy"
+        );
+        assert!(hits.iter().all(|hit| matches!(
+            hit.source,
+            crate::store::MemorySource::Message { session_id } if session_id == session.get()
+        )));
+    }
+
+    /// Cột `embedding` chưa có (pgvector thiếu) mà embedder vẫn bật: mọi đường vector
+    /// phải tắt im lặng (probe), save/search không lỗi.
+    #[tokio::test]
+    async fn embedder_without_pgvector_column_degrades_silently() {
+        if embedding_columns_present().await {
+            eprintln!("pg-test: pgvector đã cài — trường hợp này không tái hiện được");
+            return;
+        }
+        let Some(pg) = open_with_embedding(Arc::new(FakeEmbedder { fail: false }), false).await
+        else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        pg.memory_save("ghi nhớ không có pgvector", "")
+            .await
+            .unwrap();
+        let hits = pg.memory_search("ghi nhớ", None).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].score, 1.0, "probe tắt ⇒ FTS thuần");
+    }
+
+    /// `PostgresStore::new` không embedder: hành vi M33 nguyên vẹn (test hợp đồng
+    /// nguồn sự thật cho mọi leg khác đang chạy không embedder).
+    #[tokio::test]
+    async fn store_without_embedder_keeps_m33_behavior() {
+        let Some(pg) = open().await else {
+            eprintln!("pg-test: không có PG — bỏ qua");
+            return;
+        };
+        pg.memory_save("m33 contract", "").await.unwrap();
+        let hits = pg.memory_search("contract", None).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].score, 1.0);
+        assert!(matches!(
+            hits[0].source,
+            crate::store::MemorySource::Memories
+        ));
     }
 }

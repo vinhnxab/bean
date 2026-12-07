@@ -110,7 +110,39 @@ pub(crate) async fn open_store(config: &Config) -> Result<Arc<dyn Store>> {
         );
     }
     tracing::info!(backend = "postgres", env = %url_env, "mở store PostgreSQL (M33: store duy nhất)");
-    Ok(Arc::new(PostgresStore::new(pool)))
+    let mut store = PostgresStore::new(pool);
+    if config.embedding.enabled {
+        let embedding = &config.embedding;
+        let api_key = get_secret(&embedding.api_key_env).map(SecretString::from);
+        match bean_llm::NimEmbedder::new(
+            api_key,
+            &embedding.api_key_env,
+            &embedding.base_url,
+            &embedding.model,
+            embedding.dimensions,
+        ) {
+            Ok(embedder) => {
+                tracing::info!(
+                    model = %embedding.model,
+                    dimensions = embedding.dimensions,
+                    search_history = embedding.search_history,
+                    "hybrid search pgvector bật (M34)"
+                );
+                store = store.with_embedding(
+                    Arc::new(embedder),
+                    embedding.dimensions,
+                    embedding.max_text_chars,
+                    embedding.search_history,
+                );
+            }
+            Err(error) => {
+                // Fail-open (D31.3): lỗi dựng embedder chỉ tắt hybrid search, không
+                // chặn boot — search vẫn chạy FTS thuần.
+                tracing::warn!(%error, "không dựng được embedder — hybrid search tắt");
+            }
+        }
+    }
+    Ok(Arc::new(store))
 }
 
 /// Mọi thứ CLI dựng một lần cho `chat` (REPL) lẫn `run` (one-shot): config →

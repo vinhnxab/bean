@@ -79,6 +79,7 @@ mod secrets;
 mod settings_state;
 mod tools;
 mod validate;
+mod validate_embedding;
 mod validate_integrations;
 mod validate_voice;
 mod voice;
@@ -93,8 +94,8 @@ pub use error::ConfigError;
 pub use hooks::{DEFAULT_HOOK_TIMEOUT_SECONDS, HookEntry, HookPhase, MAX_HOOK_TIMEOUT_SECONDS};
 pub use integrations::{BrowserConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings};
 pub use llm::{
-    DEFAULT_PROFILE_NAME, LearningConfig, LlmConfig, LlmProfile, LlmProfileInvalid,
-    WebSearchConfig, default_max_tokens, validate_profile_name,
+    DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_PROFILE_NAME, EmbeddingConfig, LearningConfig, LlmConfig,
+    LlmProfile, LlmProfileInvalid, WebSearchConfig, default_max_tokens, validate_profile_name,
 };
 pub use llm_state::{LLM_STATE_FILE, LlmState, apply_persisted_llm_state, state_path};
 pub use llm_store::{remove_stored_api_keys, write_llm_providers};
@@ -215,6 +216,8 @@ pub struct Config {
     pub data: DataConfig,
     /// `[llm]`.
     pub llm: LlmConfig,
+    /// `[embedding]` — vector nhúng cho hybrid search pgvector (M34).
+    pub embedding: EmbeddingConfig,
     /// `[tools]`.
     pub tools: ToolsConfig,
     /// `[[roles]]` — bảng role của RBAC (M21.2).

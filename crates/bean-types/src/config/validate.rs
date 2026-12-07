@@ -188,6 +188,7 @@ impl Config {
         if let Some(base_url) = self.llm.base_url.as_deref() {
             validate_http_url("llm.base_url", base_url)?;
         }
+        self.validate_embedding()?;
         let mut seen_profiles = std::collections::HashSet::new();
         for profile in &self.llm.providers {
             let name = profile.name.trim();

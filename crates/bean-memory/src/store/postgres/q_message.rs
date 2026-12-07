@@ -1,4 +1,5 @@
-//! Tin nhan (`messages`): append, lich su phan trang, record day du. Mirror cua sqlite/q_message.rs.
+//! Tin nhắn (`messages`): append, lịch sử phân trang, record đầy đủ. Phần nhúng
+//! embedding tách ở `q_message_embedding.rs` (M34). Mirror của sqlite/q_message.rs.
 
 use async_trait::async_trait;
 use sqlx::Row;
@@ -8,6 +9,27 @@ use crate::store::shared::pg_limit;
 use crate::store::{MessageRecord, StoreError, StoredMessage};
 use crate::traits::traits::*;
 use bean_types::{Message, SessionId};
+
+/// Map một hàng `messages` thành [`MessageRecord`] — dùng chung cho
+/// `message_by_id` và `list_message_records` (tránh hai bản deserialize lệch nhau).
+fn record_from_row(row: sqlx::postgres::PgRow) -> MessageRecord {
+    let content_json: serde_json::Value = row.get("content_json");
+    let message = serde_json::from_value(content_json).unwrap_or_else(|_| Message {
+        role: bean_types::Role::User,
+        text: None,
+        tool_calls: vec![],
+        tool_call_id: None,
+        is_error: false,
+        image: None,
+    });
+    MessageRecord {
+        id: row.get("id"),
+        session_id: SessionId::new(row.get::<i64, _>("session_id")),
+        seq: row.get::<i64, _>("seq") as u64,
+        message,
+        created_at: row.get("created_at"),
+    }
+}
 
 #[async_trait]
 impl MessageStore for PostgresStore {
@@ -48,7 +70,7 @@ impl MessageStore for PostgresStore {
         .bind(session.get())
         .bind(role_str)
         .bind(content_json)
-        .bind(text_for_search)
+        .bind(text_for_search.as_str())
         .bind(&now)
         .fetch_one(&mut *tx)
         .await?;
@@ -68,6 +90,10 @@ impl MessageStore for PostgresStore {
         tx.commit().await?;
 
         let id: i64 = result.get("id");
+        // M34 (D31.3): nhúng best-effort — đã commit xong nên mọi thất bại nhúng
+        // chỉ là mất một vector (cột NULL), không ảnh hưởng tới run hay lịch sử.
+        self.spawn_message_embedding(id, msg.role, &text_for_search)
+            .await;
         Ok(id)
     }
 
@@ -154,25 +180,7 @@ impl MessageStore for PostgresStore {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(result.map(|row| {
-            let content_json: serde_json::Value = row.get("content_json");
-            let msg = serde_json::from_value(content_json).unwrap_or_else(|_| Message {
-                role: bean_types::Role::User,
-                text: None,
-                tool_calls: vec![],
-                tool_call_id: None,
-                is_error: false,
-                image: None,
-            });
-
-            MessageRecord {
-                id: row.get("id"),
-                session_id: SessionId::new(row.get::<i64, _>("session_id")),
-                seq: row.get::<i64, _>("seq") as u64,
-                message: msg,
-                created_at: row.get("created_at"),
-            }
-        }))
+        Ok(result.map(record_from_row))
     }
 
     async fn list_message_records(
@@ -206,28 +214,7 @@ impl MessageStore for PostgresStore {
             .await?
         };
 
-        let records = rows
-            .into_iter()
-            .map(|row| {
-                let content_json: serde_json::Value = row.get("content_json");
-                let msg = serde_json::from_value(content_json).unwrap_or_else(|_| Message {
-                    role: bean_types::Role::User,
-                    text: None,
-                    tool_calls: vec![],
-                    tool_call_id: None,
-                    is_error: false,
-                    image: None,
-                });
-
-                MessageRecord {
-                    id: row.get("id"),
-                    session_id: SessionId::new(row.get::<i64, _>("session_id")),
-                    seq: row.get::<i64, _>("seq") as u64,
-                    message: msg,
-                    created_at: row.get("created_at"),
-                }
-            })
-            .collect();
+        let records = rows.into_iter().map(record_from_row).collect();
 
         Ok(records)
     }

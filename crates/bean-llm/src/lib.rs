@@ -18,6 +18,7 @@
 
 mod anthropic;
 mod aux_model;
+mod embedding;
 mod error;
 mod factory;
 mod failover;
@@ -30,6 +31,7 @@ mod stream;
 
 pub use anthropic::AnthropicProvider;
 pub use aux_model::chat_aux_or_main;
+pub use embedding::{EmbedKind, Embedder, NimEmbedder};
 pub use error::LlmError;
 pub use factory::{build_fallback_providers, build_provider};
 pub use failover::{FailoverProvider, should_failover};

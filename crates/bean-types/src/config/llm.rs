@@ -1,4 +1,4 @@
-//! Section `[llm]`, `[tools.web_search]`, `[learning]`.
+//! Section `[llm]`, `[tools.web_search]`, `[learning]`, `[embedding]`.
 
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
@@ -391,6 +391,58 @@ impl LlmConfig {
         self.base_url = profile.base_url.clone();
         self.max_tokens = profile.max_tokens;
         self.active_profile = profile.name.clone();
+    }
+}
+
+/// Số chiều vector mặc định của `[embedding]` — khớp model mặc định
+/// `nvidia/nemotron-3.5-embed-1b` (đã kiểm chứng trả 2048 chiều qua NIM, 2026-12-07).
+///
+/// Cột DB `embedding vector(2048)` cứng ở migration `20261207_pgvector_hybrid_search.sql`,
+/// nên chiều này phải khớp chính xác; đổi model khác chiều cần migration mới (validate
+/// chặn sớm ở tầng cấu hình thay vì lỗi mơ hồ lúc INSERT).
+pub const DEFAULT_EMBEDDING_DIMENSIONS: u32 = 2048;
+
+/// `[embedding]` — vector nhúng cho hybrid search pgvector (M34, D31.x).
+///
+/// Mặc định **tắt**: khi `enabled = false` mọi đường vector tắt, search giữ nguyên
+/// hành vi FTS thuần của M33. Bật cần: pgvector cài trên cluster (extension `vector`),
+/// key embedding (mặc định `NVIDIA_KEY` — NIM là provider duy nhất trong số 3 profile
+/// hiện có hỗ trợ `/embeddings`), và model có số chiều khớp
+/// [`DEFAULT_EMBEDDING_DIMENSIONS`].
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EmbeddingConfig {
+    /// Bật hybrid search (sinh embedding khi lưu, tìm cosine khi search).
+    pub enabled: bool,
+    /// Base URL của endpoint OpenAI-compat `/embeddings` (NIM:
+    /// `https://integrate.api.nvidia.com/v1`).
+    pub base_url: String,
+    /// Model embedding (NIM asymmetric: lưu dùng `passage`, tìm dùng `query`).
+    pub model: String,
+    /// Tên biến môi trường chứa API key (**không** phải key) — theo quy tắc
+    /// mục 15.6, mỗi credential dùng biến riêng.
+    pub api_key_env: String,
+    /// Số chiều vector — phải bằng `DEFAULT_EMBEDDING_DIMENSIONS` (khớp cột DB).
+    pub dimensions: u32,
+    /// Cắt text trước khi nhúng (ký tự, ranh giới UTF-8 an toàn) — tiết kiệm token
+    /// và đủ ngữ cảnh cho một ghi nhớ/lượt chat.
+    pub max_text_chars: usize,
+    /// Nhúng và tìm cả lịch sử `messages` (mặc định tắt, bài học K5: lượt vừa ghi
+    /// thường chiếm top kết quả gây nhiễu — hỏi lại gần như luôn là hit đầu tiên).
+    pub search_history: bool,
+}
+
+impl Default for EmbeddingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            base_url: "https://integrate.api.nvidia.com/v1".to_string(),
+            model: "nvidia/nemotron-3.5-embed-1b".to_string(),
+            api_key_env: "NVIDIA_KEY".to_string(),
+            dimensions: DEFAULT_EMBEDDING_DIMENSIONS,
+            max_text_chars: 4000,
+            search_history: false,
+        }
     }
 }
 

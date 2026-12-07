@@ -91,6 +91,7 @@ Toolchain `stable`, Cargo workspace, `tokio`.
 | HTTP client | `reqwest` (rustls, không OpenSSL), `wiremock` (test) |
 | LLM | Tự viết trên `reqwest` + `serde` cho Anthropic Messages API và OpenAI-compatible Chat Completions (kèm SSE khi làm streaming). Không phụ thuộc SDK không chính thức |
 | SQLite | ~~`rusqlite` feature `bundled` (test xác nhận FTS5 hoạt động); thread ghi riêng hoặc `tokio-rusqlite`~~ **LỖI THỜI M33 (2026-12-06): SQLite đã bị xoá hoàn toàn — store duy nhất là PostgreSQL qua `sqlx` (pool `bean-db`); xem `docs/decisions.md` mục 30** |
+| Vector search | pgvector (extension PG, M34): cột `memories.embedding` / `messages.embedding` `vector(2048)`, cosine exact (không ANN index — xem D31.5); bật qua section `[embedding]` |
 | Web server | `axum` (feature `ws`), `tower`, `tower-http` (trace, compression, set-header, limit), `axum-extra` (cookie) |
 | Nhúng UI | `rust-embed` (debug đọc từ đĩa, release nhúng vào binary), feature Cargo `ui` |
 | Sinh kiểu TypeScript | `ts-rs` (derive `TS` trên kiểu API, xuất ra `web/src/api/generated/`) |
@@ -394,7 +395,7 @@ Migration đánh số bằng `user_version`, chạy tuần tự lúc khởi đ�
 
 ### 8.4 Bộ nhớ dài hạn
 
-- `memory_save(text, tags)` ghi vào `memories`; `memory_search(query)` dùng FTS5 (BM25), có tìm cả `messages_fts`. Làm sạch query đầu vào trước khi đưa vào `MATCH` để tránh lỗi cú pháp FTS.
+- `memory_save(text, tags)` ghi vào `memories`; `memory_search(query)` dùng full-text search PostgreSQL (`plainto_tsquery`, xếp hạng ts_rank) — làm sạch query đầu vào để tránh lỗi cú pháp. M34: khi `[embedding]` bật, `memory_search` chạy **hybrid** — kết hợp FTS với cosine distance pgvector trên `memories.embedding` (và `messages.embedding` khi `search_history = true`), chuẩn hoá điểm hai nguồn rồi gộp; embedder lỗi hay thiếu cột vector thì tự rơi về FTS thuần (fail-open). Mặc định `[embedding]` **tắt**: chỉ FTS, không tìm messages. Chi tiết D31 trong `docs/decisions.md`.
 - `MEMORY.md`/`USER.md` là file agent có thể sửa qua `edit_file`; người dùng cũng sửa được trong UI.
 
 ---

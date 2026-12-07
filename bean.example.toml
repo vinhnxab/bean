@@ -294,6 +294,31 @@ api_key_env = "TAVILY_API_KEY"
 # Khi provider = "searxng", uncomment và sửa endpoint tự host:
 # base_url = "http://127.0.0.1:8080"
 
+[embedding]
+# Hybrid search pgvector (M34): nhúng embedding khi lưu, tìm cosine kết hợp FTS khi
+# memory_search. MẶC ĐỊNH TẮT. Bật cần đủ 3 điều kiện:
+#   1. Cluster PostgreSQL có extension `vector` (pgvector):
+#      `sudo apt install postgresql-<phiên-bản>-pgvector` rồi restart cluster.
+#      Bean tự `CREATE EXTENSION` + thêm cột qua migration khi khởi động; thiếu
+#      pgvector thì migration bỏ qua (fail-open) và search giữ FTS thuần.
+#   2. Key cho biến `api_key_env` dưới đây (mặc định NVIDIA_KEY — NIM là provider
+#      duy nhất trong 3 profile hiện có có endpoint /embeddings).
+#   3. Model trả đúng 2048 chiều (khớp cột `vector(2048)` cứng trong migration).
+#      Đổi model khác chiều cần migration mới — validate chặn sớm lúc boot.
+# Lỗi provider (thiếu key, quá tải) KHÔNG làm Bean lỗi: ghi nhớ vẫn lưu với vector
+# NULL, search tự quay về FTS (fail-open). Số chiều phải khớp chính xác:
+# nvidia/nemotron-3.5-embed-1b = 2048, nemotron-3.5-embed-8b = 4096.
+enabled = false
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "nvidia/nemotron-3.5-embed-1b"
+api_key_env = "NVIDIA_KEY"
+dimensions = 2048
+max_text_chars = 4000
+# Nhúng và tìm cả lịch sử `messages` (mặc định tắt — lượt vừa ghi thường chiếm top
+# kết quả, hỏi lại câu cũ gần như luôn là hit đầu tiên gây nhiễu, bài học K5). Bật
+# nếu muốn tìm kiếm ngữ nghĩa trên hội thoại cũ; tốn thêm 1 call nhúng mỗi lượt chat.
+# search_history = false
+
 [security]
 daily_token_budget = 2000000
 # model_daily_token_budget = 500000    # ngân sách token/ngày RIÊNG của model đang dùng;
