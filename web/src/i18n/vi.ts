@@ -58,6 +58,7 @@ export const vi = {
   "login.subtitle": "AI cá nhân của bạn, trên máy của bạn.",
   "login.password": "Mật khẩu",
   "login.submit": "Đăng nhập",
+  "login.signingIn": "Đang đăng nhập…",
   "login.invalid": "Thông tin đăng nhập không đúng.",
   "login.rateLimited": "Bạn đã thử quá nhiều lần. Hãy chờ một lúc rồi thử lại.",
   "nav.main": "Điều hướng chính",

@@ -529,6 +529,89 @@
       animation: none;
     }
   }
+
+  /* ----------------------------------------------------------------------
+     LOGIN — hiệu ứng “hạt giống thành nút” (dot-to-button reveal) và lượt
+     thoát thẻ đăng nhập, theo tài liệu recreation. LoginPage điều khiển bằng
+     class, CSS ở đây chỉ lo chuyển động:
+     - `.login-slot.is-visible`: ô chứa nút mở ra khi mật khẩu có nội dung —
+       mở từ 0 chiều cao + mờ dần để phần còn lại của form nhường chỗ êm.
+     - `.login-button`: bắt đầu gần như một điểm tròn trong suốt, nở chậm
+       (~1.15s) thành nút full-width; nhãn (`-label`) hiện SAU khi nút đã bắt
+       đầu nở để nút đọc thành một “đốm sáng” trước khi có chữ.
+     - `.login-card-exit`: đăng nhập thành công — thẻ mờ dần, blur, trượt lên,
+       thu nhỏ trong 650ms rồi mới điều hướng (thẻ vẫn mount suốt animation).
+     Nút đăng nhập KHÔNG dùng `Button` chung: press-effect GSAP của nó ghi
+     inline `transform`, đè đúng thuộc tính mà reveal đang transition.
+     Khối reduced-motion toàn cục cuối file ép mọi duration về ~0 → nút hiện
+     ngay, nhãn đọc được ngay, thẻ thoát tức thì: trạng thái vẫn đầy đủ.
+     ---------------------------------------------------------------------- */
+  .login-slot {
+    display: grid;
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transform-origin: top center;
+    transition:
+      max-height 760ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 420ms ease;
+  }
+
+  .login-slot.is-visible {
+    max-height: 52px;
+    opacity: 1;
+  }
+
+  .login-button {
+    opacity: 0;
+    transform: scale(0.06);
+    transition:
+      opacity 1s ease,
+      transform 1.15s cubic-bezier(0.16, 1, 0.3, 1),
+      background 220ms ease,
+      box-shadow 220ms ease;
+  }
+
+  .login-slot.is-visible .login-button {
+    opacity: 1;
+    transform: scale(1);
+    transition-delay: 100ms;
+  }
+
+  /* Nút ẩn không được nhận click lách luật (pointer-events) dù nằm dưới ô input. */
+  .login-slot:not(.is-visible) .login-button {
+    pointer-events: none;
+  }
+
+  .login-button-label {
+    opacity: 0;
+    transition: opacity 420ms ease;
+  }
+
+  .login-slot.is-visible .login-button-label {
+    opacity: 1;
+    transition-delay: 560ms;
+  }
+
+  .login-card-exit {
+    pointer-events: none;
+    /* `both` giữ trạng thái cuối (opacity 0) suốt 650ms JS chờ điều hướng —
+       không cho animation enter của shadcn/card “cãi” lại animation thoát. */
+    animation: login-exit 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes login-exit {
+    from {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      filter: blur(10px);
+      transform: translateY(-14px) scale(0.88);
+    }
+  }
 }
 
 /* ==========================================================================

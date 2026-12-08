@@ -56,6 +56,7 @@ export const en: Record<MessageKey, string> = {
   "login.subtitle": "Your personal AI, on your machine.",
   "login.password": "Password",
   "login.submit": "Sign in",
+  "login.signingIn": "Signing in…",
   "login.invalid": "The sign-in information is not correct.",
   "login.rateLimited": "Too many attempts. Wait a moment and try again.",
   "nav.main": "Main navigation",
