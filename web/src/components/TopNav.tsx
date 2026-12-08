@@ -97,7 +97,9 @@ export function TopNav({
       className={
         // Đảo kính bo góc riêng: viền bao quanh định nghĩa mép trên nền tối,
         // `shrink-0` giữ nguyên 56px khi cột giữa co giãn.
-        "glass flex h-14 shrink-0 items-center justify-between gap-2 rounded-2xl border border-border px-3"
+        // `dash-anim-top` bất hoạt trừ khi tổ tiên có `.dash-enter` (ChatLayout
+        // sau khi đăng nhập) — TopNav chỉ render trong ChatLayout nên an toàn.
+        "glass dash-anim-top flex h-14 shrink-0 items-center justify-between gap-2 rounded-2xl border border-border px-3"
       }
     >
       <div className="flex min-w-0 items-center gap-1">

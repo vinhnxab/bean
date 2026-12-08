@@ -134,6 +134,43 @@ describe("ChatLayout sidebar", () => {
     expect(screen.getByRole("button", { name: "Open overview sidebar" })).toBeInTheDocument();
   }, 15000);
 
+  // Animation vào của các hòn đảo (top/left/right/main) chỉ bật khi tới từ màn
+  // đăng nhập: LoginPage truyền `state: { dashEnter: true }`. Test chốt phần
+  // logic JS — class bặt/tắt theo state; thời lượng/easing nằm trong CSS,
+  // jsdom không chạy stylesheet nên không assert được hiệu ứng pixel.
+  it("từ màn đăng nhập: khung mang dash-enter, các đảo mang class animation", () => {
+    renderManagement(
+      <Routes>
+        <Route element={<ChatLayout />}>
+          <Route path="/" element={<div>hub</div>} />
+        </Route>
+      </Routes>,
+      [{ pathname: "/", state: { dashEnter: true } }],
+    );
+
+    const frame = document.querySelector(".dash-enter");
+    expect(frame).not.toBeNull();
+    expect(frame?.querySelector(".dash-anim-top")).not.toBeNull(); // TopNav
+    expect(frame?.querySelector(".dash-anim-left")).not.toBeNull(); // sidebar trái
+    expect(frame?.querySelector(".dash-anim-right")).not.toBeNull(); // DashboardSidebar
+    expect(frame?.querySelector(".dash-anim-main")).not.toBeNull(); // đảo nội dung
+  });
+
+  it("F5 / điều hướng thường: không phát lại animation đảo", () => {
+    renderManagement(
+      <Routes>
+        <Route element={<ChatLayout />}>
+          <Route path="/" element={<div>hub</div>} />
+        </Route>
+      </Routes>,
+    );
+
+    // Class `dash-anim-*` vẫn ở trên đảo (bất hoạt khi thiếu tổ tiên), nhưng
+    // khung không được mang `.dash-enter` — không có animation nào chạy.
+    expect(document.querySelector(".dash-enter")).toBeNull();
+    expect(document.querySelector(".dash-anim-main")).not.toBeNull();
+  });
+
   // Mở bằng **bàn phím** chứ không bằng `user.click`: Radix bọc nội dung trong
   // `DismissableLayer` ở phạm vi module, nên cú click chuỗi-pointer ở test sau có
   // thể bị bỏ qua (triệu chứng: `data-state` vẫn `closed`, lỗi báo sai lệch

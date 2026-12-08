@@ -94,6 +94,18 @@ export function ChatLayout() {
   // phải là "chuyển trang" (cùng khung chat, chỉ đổi ngữ cảnh) — remount cả khung
   // sẽ phá cuộn và trạng thái phiên đang chạy, nên gộp hai pathname về một khoá.
   const routeBase = location.pathname.replace(/\/sessions\/\d+$/, "/sessions");
+  // Vào màn bằng animation chỉ khi tới từ đăng nhập: LoginPage truyền
+  // `state: { dashEnter: true }` khi điều hướng. F5 hay mở tab mới không có
+  // state này → khung hiện tạm thời (không phát lại hoạt ảnh gây mệt mắt).
+  const dashEntrance = (location.state as { dashEnter?: boolean } | null)?.dashEnter === true;
+  // Phát đúng MỘT LẦN: xóa state ngay khi đã áp dụng, vì browser giữ lại
+  // history.state qua F5. Chỉ xóa đúng field `usr` của React Router (nơi nó
+  // cất location.state), giữ nguyên `key`/`idx` mà router cần để điều hướng.
+  useEffect(() => {
+    if (!dashEntrance) return;
+    const current = window.history.state as { usr?: unknown } | null;
+    window.history.replaceState({ ...current, usr: undefined }, "");
+  }, [dashEntrance]);
   const createSession = useCreateSession();
   const [actionError, setActionError] = useState(false);
   // Gom nhóm theo mốc thời gian. `useMemo` vì `Date.now()` trả về mỗi lần
@@ -137,7 +149,11 @@ export function ChatLayout() {
     // để làm mờ" và mắt đọc được ranh giới giữa các khối. `h-svh overflow-hidden`
     // giữ khung cao đúng một màn hình. `isolate` gói `-z-10` của lớp quầng trong
     // khung này — thiếu nó, quầng trôi sau `bg-background` và biến mất.
-    <div className="relative isolate flex h-svh flex-col overflow-hidden bg-background p-2 text-foreground md:p-3">
+    // `.dash-enter` chỉ có khi tới từ màn đăng nhập (location.state.dashEnter —
+    // LoginPage truyền khi điều hướng): bật animation vào lần lượt của các đảo.
+    <div
+      className={`relative isolate flex h-svh flex-col overflow-hidden bg-background p-2 text-foreground md:p-3 ${dashEntrance ? "dash-enter" : ""}`}
+    >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="orb -left-32 -top-24 size-[26rem]" />
         {/* Quầng bên phải: tấm kính của sidebar phải cần thứ gì đó phía sau để
@@ -165,7 +181,7 @@ export function ChatLayout() {
           // Mobile: ngăn kéo trượt ép mép (viền phải là mép thị giác duy nhất).
           // Desktop: đảo kính bo góc riêng, viền bao quanh định nghĩa mép trên
           // nền tối (bóng `.glass` gần như vô hình trên nền đen).
-          className={`glass fixed inset-y-0 left-0 z-20 flex w-72 -translate-x-full flex-col border-r border-border transition-[width,transform] duration-200 md:static md:translate-x-0 md:rounded-2xl md:border ${collapsed ? "md:w-20" : "md:w-72"} ${mobileOpen ? "translate-x-0" : ""}`}
+          className={`glass dash-anim-left fixed inset-y-0 left-0 z-20 flex w-72 -translate-x-full flex-col border-r border-border transition-[width,transform] duration-200 md:static md:translate-x-0 md:rounded-2xl md:border ${collapsed ? "md:w-20" : "md:w-72"} ${mobileOpen ? "translate-x-0" : ""}`}
           aria-label={t("app.title")}
           data-testid="sidebar-shell"
         >
@@ -274,7 +290,7 @@ export function ChatLayout() {
               trên mọi màn, tự biến mất khi không còn gì chờ restart. `shrink-0`
               để nội dung (main) co lại, không phá quy tắc một màn hình. */}
           <RestartBanner />
-          <main className="glass flex min-w-0 flex-1 flex-col overflow-y-auto rounded-2xl border border-border">
+          <main className="glass dash-anim-main flex min-w-0 flex-1 flex-col overflow-y-auto rounded-2xl border border-border">
             {/* `Suspense` đặt quanh `Outlet` chứ không quanh cả `ChatLayout` (ở `App.tsx`):
               khi đang tải chunk của màn, chỉ vùng nội dung được thay bằng skeleton —
               sidebar vẫn đứng yên. Bọc ở ngoài sẽ làm cả khung giao diện biến mất rồi

@@ -83,7 +83,7 @@ export function DashboardSidebar({ open, onClose }: { open: boolean; onClose: ()
         aria-label={t("hub.sidebar.title")}
         // Mobile: ngăn kéo ép mép phải. Desktop: đảo kính bo góc riêng — cùng
         // chất liệu với sidebar trái, sidebar chat và đảo nội dung.
-        className={`glass fixed inset-y-0 right-0 z-30 flex w-72 flex-col border-l border-border transition-transform duration-200 md:static md:translate-x-0 md:rounded-2xl md:border ${open ? "translate-x-0" : "translate-x-full"}`}
+        className={`glass dash-anim-right fixed inset-y-0 right-0 z-30 flex w-72 flex-col border-l border-border transition-transform duration-200 md:static md:translate-x-0 md:rounded-2xl md:border ${open ? "translate-x-0" : "translate-x-full"}`}
       >
         {/* `h-14`: cùng chiều cao đảo TopNav nên kẻ ngang đầu ba đảo thẳng hàng. */}
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border p-3">

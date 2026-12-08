@@ -45,7 +45,8 @@ export function LoginPage() {
     setPhase("authenticating");
     try {
       await login.mutateAsync({ password });
-      // Thành công: giữ thẻ mount thêm một nhịp cho animation thoát chạy xong.
+      // Thành công: giữ thẻ mount thêm một nhịp cho animation thoát chạy xong;
+      // điều hướng do effect dưới đảm nhiệm sau khi animation kết thúc.
       setPhase("transitioning");
     } catch (error) {
       setPhase("login");
@@ -59,7 +60,12 @@ export function LoginPage() {
     // Giảm chuyển động: nhảy gần như ngay, nhưng vẫn đợi 1 tick để trạng thái
     // "đã đăng nhập" kịp đọc được (tài liệu mục accessibility).
     const wait = prefersReducedMotion() ? 50 : 650;
-    const timer = window.setTimeout(() => navigate(next, { replace: true }), wait);
+    // `state.dashEnter` bảo ChatLayout bật animation vào của các hòn đảo; cờ bị
+    // ChatLayout xóa ngay sau khi áp dụng để F5 không phát lại.
+    const timer = window.setTimeout(
+      () => navigate(next, { replace: true, state: { dashEnter: true } }),
+      wait,
+    );
     return () => window.clearTimeout(timer);
   }, [phase, navigate, next]);
 

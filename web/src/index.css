@@ -612,6 +612,95 @@
       transform: translateY(-14px) scale(0.88);
     }
   }
+
+  /* ----------------------------------------------------------------------
+     DASHBOARD ENTRANCE — các hòn đảo vào lần lượt sau khi đăng nhập thành
+     công. ChatLayout đặt `.dash-enter` trên khung gốc khi điều hướng tới từ
+     LoginPage (truyền qua location.state, xóa ngay sau khi áp dụng nên F5
+     không phát lại); các đảo mang class `dash-anim-*` bất hoạt khi không có
+     tổ tiên `.dash-enter`.
+     Keyframe animate **transform** — không đụng thuộc tính `translate` mà
+     Tailwind v4 dùng cho các class drawer (`-translate-x-full`,
+     `md:translate-x-0`), nên không xung đột ngăn kéo mobile. Chỉ chạy ở `md+`:
+     dưới md hai sidebar là ngăn kéo — không animate cái đang ẩn ngoài màn hình.
+     KHÔNG dùng filter blur trên đảo lớn: kính mờ (backdrop-filter) + blur
+     chuyển động là công thức giật frame; opacity + transform là đủ êm.
+     ---------------------------------------------------------------------- */
+  @keyframes dash-from-top {
+    from {
+      opacity: 0;
+      transform: translateY(-16px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes dash-from-left {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes dash-from-right {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes dash-from-dot {
+    from {
+      opacity: 0;
+      transform: scale(0.06);
+    }
+    60% {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .dash-enter .dash-anim-top {
+      animation: dash-from-top 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .dash-enter .dash-anim-left {
+      animation: dash-from-left 560ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+    }
+
+    .dash-enter .dash-anim-right {
+      animation: dash-from-right 560ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+    }
+
+    /* Đảo nội dung bung từ đốm nhỏ — cùng họ easing với reveal nút đăng nhập.
+       Opacity đạt 1 sớm (60%) để đốm không biến mất quá nửa chừng. */
+    .dash-enter .dash-anim-main {
+      animation: dash-from-dot 760ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dash-enter .dash-anim-top,
+    .dash-enter .dash-anim-left,
+    .dash-enter .dash-anim-right,
+    .dash-enter .dash-anim-main {
+      animation: none;
+    }
+  }
 }
 
 /* ==========================================================================
