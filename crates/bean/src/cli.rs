@@ -9,7 +9,8 @@ use clap::{Args, Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(name = "bean", version, about, long_about = None)]
 pub struct Cli {
-    /// File cấu hình TOML. Mặc định dùng `./bean.toml` nếu file này tồn tại.
+    /// File cấu hình TOML. Mặc định: `./bean.toml` nếu tồn tại, sau đó
+    /// `~/.config/bean/bean.toml` — chạy được từ thư mục bất kỳ.
     #[arg(long, global = true, env = "BEAN_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
 
@@ -316,17 +317,104 @@ pub enum McpTokenCommand {
 }
 
 impl Cli {
-    /// File cấu hình hiệu dụng: `--config`, hoặc `./bean.toml` nếu tồn tại.
+    /// File cấu hình hiệu dụng, thứ tự ưu tiên: `--config` (hoặc env
+    /// `BEAN_CONFIG`) → `./bean.toml` → `~/.config/bean/bean.toml`. Bước cuối
+    /// cho phép chạy `bean` từ thư mục bất kỳ (ví dụ `cd ~` rồi `bean chat`)
+    /// mà không đứng trong repo — `beanctl` cũng nạp env từ thư mục này (K23).
     #[must_use]
-    pub fn config_path(&self) -> Option<&Path> {
-        if let Some(path) = self.config.as_deref() {
-            return Some(path);
-        }
-        let default = Path::new(DEFAULT_CONFIG_FILE);
-        if default.is_file() {
-            Some(default)
-        } else {
-            None
-        }
+    pub fn config_path(&self) -> Option<PathBuf> {
+        resolve_config_path(
+            self.config.as_deref(),
+            Path::new(DEFAULT_CONFIG_FILE),
+            home_dir().as_deref(),
+        )
+    }
+}
+
+/// Hàm thuần để test được: `local` là ứng viên CWD (`./bean.toml` trong
+/// production, đường dẫn tuyệt đối trong test). `--config` được trả về nguyên
+/// trạng thái kể cả khi file chưa tồn tại — lỗi "không tìm thấy" do loader báo.
+fn resolve_config_path(
+    explicit: Option<&Path>,
+    local: &Path,
+    home: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(path) = explicit {
+        return Some(path.to_path_buf());
+    }
+    if local.is_file() {
+        return Some(local.to_path_buf());
+    }
+    home.map(|home| home.join(".config").join("bean").join(DEFAULT_CONFIG_FILE))
+        .filter(|candidate| candidate.is_file())
+}
+
+/// Thư mục home: `HOME` trên Unix, `USERPROFILE` trên Windows (host mode D22.x).
+fn home_dir() -> Option<PathBuf> {
+    let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(key)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    #[test]
+    fn explicit_config_thang_du_truoc_moi_ung_vien() {
+        let temp = tempfile::tempdir().unwrap();
+        let found = resolve_config_path(
+            Some(Path::new("/duong/dan/tuy-chon.toml")),
+            &temp.path().join(DEFAULT_CONFIG_FILE),
+            Some(temp.path()),
+        );
+        assert_eq!(
+            found.as_deref(),
+            Some(Path::new("/duong/dan/tuy-chon.toml"))
+        );
+    }
+
+    #[test]
+    fn bean_toml_o_thu_muc_hien_tai_uu_tien_truoc_home() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let global = home.join(".config/bean");
+        std::fs::create_dir_all(&global).unwrap();
+        std::fs::write(global.join(DEFAULT_CONFIG_FILE), "[data]\ndir='x'").unwrap();
+
+        let local = temp.path().join("local");
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::write(local.join(DEFAULT_CONFIG_FILE), "[data]\ndir='y'").unwrap();
+
+        let found = resolve_config_path(None, &local.join(DEFAULT_CONFIG_FILE), Some(&home));
+        assert_eq!(
+            found.as_deref(),
+            Some(local.join(DEFAULT_CONFIG_FILE).as_path())
+        );
+
+        // Không có file local nhưng home có → dùng home.
+        std::fs::remove_file(local.join(DEFAULT_CONFIG_FILE)).unwrap();
+        let found = resolve_config_path(None, &local.join(DEFAULT_CONFIG_FILE), Some(&home));
+        assert_eq!(
+            found.as_deref(),
+            Some(global.join(DEFAULT_CONFIG_FILE).as_path())
+        );
+    }
+
+    #[test]
+    fn khong_co_file_nao_thi_tra_none() {
+        let temp = tempfile::tempdir().unwrap();
+        let found = resolve_config_path(
+            None,
+            &temp.path().join(DEFAULT_CONFIG_FILE),
+            Some(temp.path()),
+        );
+        assert_eq!(found, None);
+        // Không có HOME cũng vậy.
+        let found = resolve_config_path(None, &temp.path().join(DEFAULT_CONFIG_FILE), None);
+        assert_eq!(found, None);
     }
 }

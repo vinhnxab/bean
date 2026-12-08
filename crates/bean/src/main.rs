@@ -29,7 +29,7 @@ async fn main() -> anyhow::Result<()> {
     init_tracing();
 
     let cli = Cli::parse();
-    let config_path = cli.config_path().map(std::path::Path::to_path_buf);
+    let config_path = cli.config_path();
 
     match cli.command {
         Command::Chat(args) => chat::run(&args, config_path.as_deref()).await,
