@@ -3,6 +3,7 @@
 use std::{
     borrow::Cow,
     fmt,
+    process::Stdio,
     sync::atomic::{AtomicU32, Ordering},
     time::Duration,
 };
@@ -14,7 +15,8 @@ use rmcp::{
     transport::TokioChildProcess,
 };
 use tokio::{
-    process::Command,
+    io::AsyncBufReadExt,
+    process::{ChildStderr, Command},
     sync::Mutex,
     time::{sleep, timeout},
 };
@@ -42,9 +44,18 @@ async fn connect_service(
         command.env(key, value);
     }
     let connecting = async {
-        let transport = TokioChildProcess::new(command).map_err(|error| {
-            McpError::server(&server.name, format!("không spawn được: {error}"))
-        })?;
+        // Bắt stderr của tiến trình con thay vì kế thừa terminal: banner/log riêng
+        // của server (Context7, GitHub, graphify…) không in thẳng ra màn hình người
+        // dùng nữa — nội dung vẫn xem được ở mức debug qua [`spawn_stderr_logger`].
+        let (transport, stderr) = TokioChildProcess::builder(command)
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                McpError::server(&server.name, format!("không spawn được: {error}"))
+            })?;
+        if let Some(stderr) = stderr {
+            spawn_stderr_logger(server.name.clone(), stderr);
+        }
         let service = ().serve(transport).await.map_err(|error| {
             McpError::server(&server.name, format!("initialize thất bại: {error}"))
         })?;
@@ -181,4 +192,27 @@ impl McpConnection {
     pub(crate) fn call_timeout(&self) -> Duration {
         self.timeouts.call
     }
+}
+
+/// Bơm stderr của tiến trình MCP con vào tracing ở mức `debug`: mặc định im lặng
+/// (filter mặc định là `warn,bean=info`), khi điều tra cấu hình MCP chạy
+/// `RUST_LOG=warn,bean=info,bean_tools=debug`. Task tự kết thúc khi pipe đóng
+/// (server thoát hoặc bị kill qua `kill_on_drop`).
+fn spawn_stderr_logger(server: String, mut stderr: ChildStderr) {
+    tokio::spawn(async move {
+        let mut reader = tokio::io::BufReader::new(&mut stderr);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let text = line.trim_end();
+                    if !text.is_empty() {
+                        tracing::debug!(server = %server, "{text}");
+                    }
+                }
+            }
+        }
+    });
 }

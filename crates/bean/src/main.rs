@@ -73,14 +73,18 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
-/// Khởi tại logging có cấu trúc; mức log lấy từ `RUST_LOG` (mặc định `info`).
+/// Khởi tại logging có cấu trúc; mức log lấy từ `RUST_LOG` (mặc định `warn,bean=info`).
 /// Log ghi ra **stderr**, không phải stdout. Đây không phải sở thích: ở `mcp serve`
 /// (stdio) thì stdout **chính là** kênh JSON-RPC — một dòng log trộn vào đó khiến client
 /// không đọc được phản hồi nào. Tương tự, stdout của `chat` là nơi hiển thị cho người
 /// dùng nên log cũng không được chen vào đó.
 fn init_tracing() {
     use tracing_subscriber::EnvFilter;
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    // Mặc định: log nội bộ Bean ở `info` (các dòng tiếng Việt ngắn khi khởi động),
+    // crate ngoài ở `warn` — rmcp in blob JSON khổng lồ, sqlx in thông báo migration;
+    // cả hai chỉ mở khi cần bằng RUST_LOG (ví dụ `RUST_LOG=warn,bean=info,rmcp=debug`).
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn,bean=info"));
     // JSON giữ field có cấu trúc của `tracing` để systemd/journalctl thu thập ổn định.
     // Secret không được ghi bằng `%Debug`/`%?`; các error đã đi qua redaction ở lớp ghi.
     let _ = tracing_subscriber::fmt()

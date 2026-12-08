@@ -648,6 +648,7 @@ Web + Telegram là bộ kênh cuối cùng. Thêm kênh chat mới phải có nh
 - Khi khởi động: kết nối, lấy danh sách tool, đăng ký vào registry với tên `mcp__<server>__<tool>`, chuyển JSON Schema của MCP thành `ToolSpec`.
 - Rủi ro mặc định `Confirm`; chỉ hạ xuống `Safe` khi `trust = true`. Kết quả tool MCP luôn bọc `<untrusted_content>`.
 - Server lỗi hoặc treo không được làm agent không khởi động: timeout, log cảnh báo, bỏ qua.
+- stderr của tiến trình MCP con được **bắt** (piped) thay vì kế thừa terminal — banner/log riêng của server (Context7, GitHub, graphify…) không in thẳng ra màn hình người dùng; nội dung được bơm vào tracing ở mức `debug`, xem khi điều tra bằng `RUST_LOG=warn,bean=info,bean_tools=debug`. Log mặc định của Bean là `warn,bean=info`: log nội bộ mức `info`, crate ngoài (rmcp, sqlx…) ở `warn`.
 - `command` có thể là lệnh `docker run ...` để bọc server không tin cậy trong container.
 
 ---
