@@ -76,11 +76,14 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
           style={{ cursor: "pointer" }}
         >
           <rect className="b" width={width} height="72" rx="10" fill="currentColor" fillOpacity="0.1" />
-          <text className="t" x="14" y="22" fontSize="13" fontWeight="600" fill="currentColor">
+          <text className="t" x="14" y="20" fontSize="12" fontWeight="600" fill="currentColor">
             {agent.role}
           </text>
-          <circle className="dot" cx="17" cy="51" r="3.5" fill="currentColor" />
-          <text className="st" x="27" y="55" fontSize="10" fill="currentColor" opacity="0.7">
+          <text className="s" x="14" y="34" fontSize="9" opacity="0.6" fill="currentColor">
+            {agent.summary || ""}
+          </text>
+          <circle className="dot" cx="17" cy="50" r="2.5" fill="currentColor" />
+          <text className="st" x="25" y="54" fontSize="9" fill="currentColor" opacity="0.7">
             {getStatusLabel(agent.status)}
           </text>
         </g>
@@ -123,7 +126,7 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
                 strokeWidth="1"
                 stroke="currentColor"
               />
-              <text className="s" x="16" y="430" fill="currentColor" fontSize="11" opacity="0.6">
+              <text className="s" x="16" y="430" fill="currentColor" fontSize="10" opacity="0.6">
                 Tầng bảo mật độc lập, không qua Bean
               </text>
             </g>
@@ -173,7 +176,7 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
                 x="70"
                 y="27"
                 textAnchor="middle"
-                fontSize="14"
+                fontSize="12"
                 fontWeight="600"
                 fill="currentColor"
               >
@@ -184,14 +187,14 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
             {/* Bean Agent Node */}
             <g className={`node ${getStatusClass("working")}`} transform="translate(290 92)">
               <rect className="b" width="180" height="72" rx="10" fill="currentColor" fillOpacity="0.1" />
-              <text className="t" x="14" y="22" fontSize="13" fontWeight="600" fill="currentColor">
+              <text className="t" x="14" y="20" fontSize="12" fontWeight="600" fill="currentColor">
                 Bean
               </text>
-              <text className="s" x="14" y="38" fontSize="11" opacity="0.7" fill="currentColor">
+              <text className="s" x="14" y="34" fontSize="9" opacity="0.6" fill="currentColor">
                 {t("hub.manager.role")}
               </text>
-              <circle className="dot" cx="17" cy="51" r="3.5" fill="currentColor" />
-              <text className="st" x="27" y="55" fontSize="10" fill="currentColor" opacity="0.7">
+              <circle className="dot" cx="17" cy="50" r="2.5" fill="currentColor" />
+              <text className="st" x="25" y="54" fontSize="9" fill="currentColor" opacity="0.7">
                 {t("hub.topology.hint")}
               </text>
             </g>
@@ -235,11 +238,14 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
                         fill="currentColor"
                         fillOpacity="0.1"
                       />
-                      <text className="t" x="14" y="22" fontSize="13" fontWeight="600" fill="currentColor">
+                      <text className="t" x="14" y="20" fontSize="12" fontWeight="600" fill="currentColor">
                         {agent.role}
                       </text>
-                      <circle className="dot" cx="17" cy="51" r="3.5" fill="currentColor" />
-                      <text className="st" x="27" y="55" fontSize="10" fill="currentColor" opacity="0.7">
+                      <text className="s" x="14" y="34" fontSize="9" opacity="0.6" fill="currentColor">
+                        {agent.summary || ""}
+                      </text>
+                      <circle className="dot" cx="17" cy="50" r="2.5" fill="currentColor" />
+                      <text className="st" x="25" y="54" fontSize="9" fill="currentColor" opacity="0.7">
                         {getStatusLabel(agent.status)}
                       </text>
                     </g>
