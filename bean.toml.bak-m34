@@ -1,0 +1,690 @@
+# Bean — cấu hình mẫu (agents.md mục 18)
+# Sao chép thành `bean.toml` rồi sửa theo nhu cầu:
+#     cp bean.example.toml bean.toml
+#
+# QUY TẮC: KHÔNG bao giờ ghi secret vào file này. Mọi secret đọc từ biến môi trường
+# theo trường *_env (ví dụ ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN).
+
+[agent]
+workspace = "/home/bean/dev/bean/workspace"   # tuyệt đối — không phụ thuộc nơi chạy beanctl/bean
+max_steps = 50
+context_budget_tokens = 100000
+timezone = "Asia/Ho_Chi_Minh"
+# Lớp kiểm tra thứ hai ở lõi, ngoài allowlist của từng kênh (mục 10).
+allowed_users = ["web:admin", "cli:local", "telegram:8845250886"]
+# M21 — map user identity -> tên role trong [[roles]].
+# Bỏ trống (mặc định) ⇒ RBAC TẮT, mọi user trong allowed_users thấy mọi tool như cũ.
+# Có bất kỳ dòng nào ⇒ RBAC BẬT, user KHÔNG có trong đây sẽ là `no-access`
+# (không thấy tool nào, kể cả tool an toàn). Đây là hành vi an toàn mặc định.
+#
+# [agent.user_roles]
+# "web:admin" = "admin"
+# "telegram:123456789" = "developer"
+
+# RBAC bật 2026-11-18 khi thêm client MCP (m25-test) — validate bắt buộc mọi identity
+# của client MCP phải nằm trong map. Map đủ cả 4 identity để user thật không bị no-access.
+[agent.user_roles]
+"web:admin" = "admin"
+"cli:local" = "admin"
+"telegram:8845250886" = "admin"
+"mcp-client:m25-test" = "monitor"
+
+[data]
+dir = "~/.bean"                 # sqlite, audit log, auth.toml
+
+[llm]
+provider = "anthropic"               # anthropic | openai_compat
+model = "claude-sonnet-5"            # đổi tuỳ ý
+allowed_models = ["claude-sonnet-5"]
+api_key_env = "ANTHROPIC_API_KEY"
+# base_url = "http://localhost:11434/v1"   # cho openai_compat / Ollama
+# Trần output mỗi lượt. Qwen3.8-27B suy luận dài: đã từng đốt hết 4096 cho reasoning
+# và trả rỗng (finish_reason: length). Context model 262k nên 32k output không chạm trần
+# (input ~100k + output 32k < 262k); cap không tính phí nếu không sinh hết.
+max_tokens = 32768
+# Provider chính lỗi 429/5xx/mạng hoặc 401/403 (sau khi hết retry) thì thử
+# profile dự phòng theo thứ tự — đã kiểm chứng bằng eval real_failover_dead_primary.
+fallback_profiles = ["open-router"]
+# Model rẻ cho tác vụ phụ (compaction + reflection) — model chính giữ cho vòng chính.
+# Đã probe thật trên endpoint AMD (tokenlab): DeepSeek-V4.1-Flash ~3.5s, tiếng Việt tốt,
+# reasoning_tokens = 0 (cùng họ với model mặc định profile amd).
+# Đổi profile mà quên đổi dòng này không còn chết compaction: code lùi về model chính
+# (bean_llm::chat_aux_or_main), nhưng vẫn nên đổi cho đúng để giữ tối ưu chi phí.
+small_model = "DeepSeek-V4.1-Flash"
+# Mức suy luận của Qwen3.8 trên endpoint AMD (hỗ trợ reasoning_effort). "low" cắt
+# suy luận dài ở nguồn — TTFT từng lên 144s, đẩy bước LLM sát trần timeout 600s.
+# Chỉ áp cho model chính; small model (compaction) không kèm trường này.
+reasoning_effort = "low"
+
+[[llm.providers]]
+name = "open-router"
+provider = "openai_compat"
+model = "nvidia/nemotron-3.5-super-vl:free"
+allowed_models = ["nvidia/nemotron-3.5-super-vl:free"]
+api_key_env = "OPENROUTER_KEY"
+base_url = "https://openrouter.ai/api/v1"
+max_tokens = 32768
+
+[[llm.providers]]
+name = "nvidia"
+provider = "openai_compat"
+model = "z-ai/glm-5.3-flash"
+allowed_models = ["z-ai/glm-5.3-flash"]
+api_key_env = "NVIDIA_KEY"
+base_url = "https://integrate.api.nvidia.com/v1"
+max_tokens = 32768
+
+[[llm.providers]]
+name = "amd"
+provider = "openai_compat"
+model = "DeepSeek-V4-Flash"
+allowed_models = ["DeepSeek-V4-Flash", "Qwen3.8-27B"]
+api_key_env = "AMD_KEY"
+base_url = "https://api.tokenlab.amd.com/v1"
+# apply_profile copy CẢ max_tokens của profile đè lên [llm] — thiếu ở đây là rơi về
+# default 4096, Qwen3.8-27B đốt hết cho reasoning rồi trả rỗng (finish_reason: length).
+max_tokens = 32768
+
+# Hot-swap provider: khai báo sẵn profile để đổi từ màn Cài đặt (hoặc API)
+# mà không cần restart. Lựa chọn đang dùng được lưu ở data.dir/llm-state.json.
+# [[llm.providers]]
+# name = "ollama"                      # tên profile, dùng khi switch; không được là "default"
+# provider = "openai_compat"
+# model = "qwen3:14b"
+# base_url = "http://localhost:11434/v1"
+# api_key_env = ""                     # rỗng = provider không cần key (Ollama/vLLM)
+# allowed_models = ["qwen3:14b", "qwen3:32b"]  # rỗng = chỉ model phía trên
+# max_tokens = 4096
+
+[tools]
+# Nhóm `browser` chỉ có tác dụng khi `[browser].enabled = true` (mặc định tắt).
+# Nhóm `work` = tools Bean World (project/task/note dùng chung người thật + agent).
+enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work"]
+
+# ---------------------------------------------------------------------------
+# M26 — Tool browser nội bộ: nói thẳng Chrome DevTools Protocol qua crate Rust
+# `chromiumoxide`. KHÔNG qua MCP, KHÔNG qua npm, không cần Node ở đâu cả.
+# ---------------------------------------------------------------------------
+
+[browser]
+enabled = false
+
+# Chrome/Chromium PHẢI CÀI SẴN. Bean không bao giờ tải Chrome lúc chạy.
+# Rỗng => tự phát hiện theo thứ tự: biến môi trường `CHROME` -> tên binary trong PATH
+# (`google-chrome`, `chromium`, ...) -> đường dẫn cố định `/opt/google/chrome`.
+# Không tìm thấy thì tool báo lỗi rõ ràng, không tải thay.
+# executable_path = "/usr/bin/google-chrome"
+
+# Origin được phép chạy tool HÀNH ĐỘNG ở mức `Confirm` (có "cho phép trong phiên").
+# Origin NGOÀI danh sách này luôn là `Dangerous` — không có tuỳ chọn "trong phiên".
+#
+# Wildcard khớp THEO RANH GIỚI LABEL, không theo hậu tố chuỗi:
+#   `https://*.dev.internal`  khớp  `api.dev.internal`   ✓
+#   `https://*.dev.internal`  khớp  `dev.internal.attacker.com`  ✗ (domain giả dạng)
+# Scheme và port phải khớp tuyệt đối: không bao giờ hạ https xuống http, và không ghi
+# port nghĩa là CHỈ khớp port mặc định của scheme (80/443), không phải "mọi port".
+#
+# Rỗng KHÔNG có nghĩa "cho phép tất cả" — mọi origin ngoài whitelist vẫn `Dangerous`.
+# allowed_origins = ["http://localhost:3000", "https://*.dev.internal"]
+
+headless = true
+# Idle quá hạn thì tự tắt Chrome để giải phóng vài trăm MB RAM. 0 = không tự tắt.
+idle_timeout_seconds = 300
+launch_timeout_seconds = 30
+# Trần kích thước một lần chụp (byte). Ảnh vượt ngưỡng bị từ chối kèm thông điệp rõ
+# ràng, thay vì âm thầm làm lịch sử phình.
+max_image_bytes = 4194304
+
+# Phân quyền: nhóm ĐỌC cần tag `dev-read` HOẶC `test-run` (Developer lẫn QA);
+# nhóm HÀNH ĐỘNG cần tag `test-run` — CHỈ role QA. `browser_evaluate_script` luôn
+# `Dangerous` kể cả origin trong whitelist (chạy JS tuỳ ý ≈ thực thi mã).
+
+[voice]
+# Push-to-talk trên web (M27): giữ nút micro trong khung chat để nói thay vì gõ.
+# Lượt chat bắt đầu bằng voice chỉ chạy được tool mức `Safe`.
+enabled = false
+
+# `local` — whisper.cpp (STT) + Piper (TTS) chạy tiến trình con trên máy chủ: không cần
+#   mạng, audio KHÔNG rời khỏi máy; bạn phải tự cài binary + model (thiếu thì khởi động
+#   báo lỗi tường minh, không âm thầm fallback).
+# `api`   — ElevenLabs: STT `scribe_v2`, TTS `eleven_multilingual_v2`. Audio CÓ rời khỏi
+#   máy; Bean cảnh báo điều này trong log lúc khởi động.
+provider = "local"
+language = "vi"
+
+# Trần ký tự gửi đi TTS; câu dài hơn bị cắt tại ranh giới UTF-8 trước khi đọc.
+max_speak_chars = 400
+# Thời gian tối đa cho mỗi lần STT/TTS (giây).
+timeout_seconds = 30
+
+# ---- Chế độ `local` ----
+# Đường dẫn hoặc tên binary; model để rỗng thì lượt voice đầu báo lỗi tường minh.
+whisper_command = "whisper-cli"
+whisper_model = ""              # ví dụ "/opt/whisper/ggml-base-q5.bin"
+piper_command = "piper"
+piper_model = ""                # ví dụ "/opt/piper/vi_VN-vivos-x_low.onnx"
+
+# ---- Chế độ `api` (ElevenLabs) ----
+# Key: mặc định chỉ đọc biến môi trường. Key dán trong màn Cài đặt của UI được Bean
+# persist vào `data.dir/voice-state.json` (quyền 0600) và ƯU TIÊN HƠN biến môi trường —
+# cùng quy ước `[llm] api_key` (Q6 trong docs/known-issues.md). Đừng tự tay ghi key vào file.
+api_key_env = "ELEVENLABS_KEY"
+# api_base_url = "https://api.elevenlabs.io"   # chỉ đổi khi bạn tự host proxy
+stt_model = "scribe_v2"
+tts_model = "eleven_multilingual_v2"
+# Voice mặc định (fallback cho văn bản không phải tiếng Việt) — ID từ voice vault của
+# bạn; giá trị mẫu là giọng "Rachel" của ElevenLabs.
+# tts_voice_id = "21m00Tcm4TlvDq8ikWAM"
+# Voice riêng cho văn bản TIẾNG VIỆT (có dấu thanh); thiếu thì rơi về tts_voice_id.
+# tts_voice_vi = "<voice-id-trong-vault>"
+# Voice fallback (giọng nữ miễn phí) khi giọng chính bị ElevenLabs từ chối (402/403).
+# Mặc định là Bella (EXAVITQu4vr4xnSDxMaL) — giọng premade miễn phí, không cần gói trả phí.
+# fallback_voice_id = "EXAVITQu4vr4xnSDxMaL"
+# Credential là key RIÊNG: validate() từ chối nếu trùng biến env của LLM/web search/
+# Telegram/billing/marketing.
+
+[learning]
+enabled = true
+min_tool_calls = 5
+proposal_interval_minutes = 60
+
+# ---------------------------------------------------------------------------
+# M21 — RBAC. Bật/tắt phụ thuộc `agent.user_roles` ở trên, KHÔNG phụ thuộc `[[roles]]`:
+#   * `agent.user_roles` rỗng  ⇒ RBAC TẮT, mọi user trong allowed_users thấy mọi tool
+#     (đúng hành vi cũ — đây là trạng thái của file mẫu này ngay bây giờ).
+#   * `agent.user_roles` có ít nhất 1 dòng ⇒ RBAC BẬT: user được map thì dùng role đó;
+#     user KHÔNG có trong map sẽ là `no-access` (không thấy tool nào, kể cả tool an toàn).
+# Muốn bật: bỏ comment `[agent.user_roles]` ở trên và gán role cho từng user.
+#
+# Bảng `[[roles]]` dưới đây luôn được nạp (kể cả khi RBAC tắt) để bạn có sẵn tên tag.
+# ---------------------------------------------------------------------------
+
+# Tag `*` = mọi quyền. `forbid_tags` là chốt an toàn ở tầng code: cấp vừa cấm sẽ
+# khiến `Bean` không khởi động, nên không thể lỡ tay phá nguyên tắc four-eyes.
+# ---------------------------------------------------------------------------
+# M27 — QA test-runner. Vai trò "qa" chạy test suite CÓ SẴN của dự án trong container
+# với workspace mount READ-ONLY: nó không ghi được bất kỳ file nào vào dự án, kể cả
+# khi test/build tự cố ghi (chốt chặn four-eyes ở tầng mount, không phải lời hứa).
+#
+# `[[qa.suites]]` RỖNG ⇒ mọi lần chạy đều bị từ chối (fail-closed, y hệt
+# `[[infra_scope]]` rỗng của M23). Muốn bật thì bỏ comment khối dưới đây.
+#
+# Cờ mạng KHÔNG cấu hình được: `cargo_test` luôn có mạng (CARGO_HOME=/tmp trong container
+# `--rm` nên không có cache crates.io để tải lần nữa), `vitest`/`pytest` luôn không mạng.
+# Nếu khai khác, `validate()` sẽ ghi đè và in cảnh báo — xem `docs/decisions.md` D17.2.
+#
+# [qa]
+# enabled = true
+# [qa.sandbox]
+# image = "bean-sandbox:latest"    # image PHẢI chứa toolchain của runner bên dưới
+# memory = "2g"
+# cpus = 2.0
+# pids_limit = 256
+# timeout_seconds = 900                  # test lâu hơn shell nhiều
+#
+# [[qa.suites]]
+# name = "core-unit"                     # model chỉ được chọn đúng tên này
+# runner = "cargo_test"                  # cargo_test | vitest | pytest
+# workdir = ""                           # tương đối workspace; rỗng = gốc
+# args = ["--workspace"]                 # tham số CỐ ĐỊNH, code tự dựng argv
+#
+# [[qa.suites]]
+# name = "web"
+# runner = "vitest"
+# workdir = "web"
+# args = []
+
+[[roles]]
+name = "admin"
+tool_tags = ["*"]
+
+[[roles]]
+name = "it-security"
+tool_tags = ["infra-read", "infra-scan"]
+
+# M23 — vai trò trực trật bảo mật. Cần tag `infra-scan` cho BOTH `security_scan` lẫn
+# `run_shell` (cùng tag, ngữ nghĩa OR) vì thực tế phải tự chạy lệnh để đối chiếu kết quả
+# quét với thực tế máy. Việc này đúng nguyên lý four-eyes: một người vừa đề xuất quét vừa
+# tự quét được thì phải là người được giao phần đó, không phải developer/qa.
+[[roles]]
+name = "security-scan"
+tool_tags = ["infra-read", "infra-scan"]
+
+# M22 — Monitor: chỉ đọc log/CVE qua MCP. Gắn server SIEM/CVE với
+# `tool_tags = ["infra-read"]` trong `[[mcp_servers]]` để chỉ role này (và it-security)
+# thấy được tool đó. M22 KHÔNG thêm tool quét chủ động — chỉ đọc.
+#
+# Tag `memory-read` (M25) là tag cho tool `memory_query` (đọc `MEMORY.md`/`USER.md`) —
+# đây là một trong ba tag được phép expose qua MCP server.
+[[roles]]
+name = "monitor"
+tool_tags = ["infra-read", "memory-read"]
+
+[[roles]]
+name = "finance-readonly"
+tool_tags = ["billing-read"]
+# M22a — domain tài chính TÁCH BIỆT khỏi infra-*. `validate()` từ chối cấu hình
+# vừa cấp vừa cấm; thêm `infra-read`/`infra-scan` vào `tool_tags` sẽ không khởi động được.
+forbid_tags = ["infra-read", "infra-scan"]
+
+[[roles]]
+name = "developer"
+tool_tags = ["dev-write"]
+
+[[roles]]
+name = "qa"
+tool_tags = ["dev-read", "test-run"]
+forbid_tags = ["dev-write"]           # four-eyes: agent review không được ghi code
+# context_budget_tokens = 200000       # ghi đè agent.context_budget_tokens cho role này
+# daily_token_budget = 1000000         # ngân sách token/ngày RIÊNG của role này (M21.7)
+
+# M24 — Marketing. TÁCH BIỆT hoàn toàn khỏi infra/dev/finance.
+#
+# `allowed_tool_tags` là danh sách TRẮNG: role này chỉ thấy tool mang tag marketing-*
+# (rỗng ở role khác = không giới hạn, giữ nguyên hành vi cũ). Nhờ vậy marketing thấy
+# `web_fetch`/`web_search` (mở thêm bằng `also_visible_to`) mà KHÔNG thấy `write_file`,
+# `run_shell` hay bất kỳ tool `infra-*`/`billing-*` nào.
+[[roles]]
+name = "marketing"
+tool_tags = ["marketing-read", "marketing-draft", "marketing-publish"]
+allowed_tool_tags = ["marketing-read", "marketing-draft", "marketing-publish"]
+
+# ---------------------------------------------------------------------------
+# M21 — Project profile. `default` là project dự phòng, ánh xạ tới
+# agent.workspace; mỗi project có MEMORY.md/USER.md và thư mục làm việc riêng.
+# ---------------------------------------------------------------------------
+# [[projects]]
+# name = "khach-hang-a"
+# workspace = "./workspace/khach-hang-a"
+
+
+# ---------------------------------------------------------------------------
+# M22a — Domain tài chính (READ-ONLY). Mặc định TẮT; khi bật mà thiếu `base_url` hoặc
+# biến credential thì tool chạy ở CHẾ ĐỘ STUB: không gọi mạng, trả thông báo rõ.
+#
+# Credential PHẢI là biến RIÊNG, quyền tối thiểu chỉ đọc billing — KHÔNG dùng lại
+# credential có quyền quản trị hạ tầng. `validate()` sẽ KHÔNG CHO KHỞI ĐỘNG nếu
+# `api_key_env` trùng với `llm.api_key_env`, `tools.web_search.api_key_env` hay
+# `telegram.token_env`.
+#
+# [billing]
+# enabled = true
+# api_key_env = "CLOUD_BILLING_READONLY_KEY"
+# base_url = "https://billing-api.noaa.gov/v1/cost"   # endpoint JSON trả chi phí
+# query_suffix = "?currency=USD"                      # tuỳ chọn, chỉ tham số truy vấn
+
+[tools.web_search]
+provider = "tavily"                  # tavily | brave | searxng
+api_key_env = "TAVILY_API_KEY"
+# Khi provider = "searxng", uncomment và sửa endpoint tự host:
+# base_url = "http://127.0.0.1:8080"
+
+[security]
+daily_token_budget = 40000000
+# Chờ duyệt confirm 15 phút (mặc định 300) — thời gian nhận notification khi rời máy.
+confirm_timeout_seconds = 900
+
+# Checkpoint/rollback workspace (D26): trần tổng dung lượng workspace được chụp.
+# Mặc định 200 MB; workspace dự kiến chứa project git lớn (~1 GB) nên nâng lên.
+# Vượt trần ⇒ tool ghi bị từ chối (fail-closed). Đọc lúc khởi động — đổi phải restart.
+[security.checkpoint]
+max_workspace_mb = 1024
+
+[security.sandbox]
+mode = "host"                      # docker | host
+image = "bean-sandbox:latest"
+network = false
+memory = "512m"
+cpus = 1.0
+timeout_seconds = 60
+# Whitelist host mode (Q8, 2026-11-18): lệnh khớp (chữ đầu + không có ký tự nối
+# shell) chạy thẳng không hỏi — mở vòng "viết test → chạy test → sửa" của Developer.
+# Lệnh ngoài danh sách vẫn Dangerous (luôn hỏi). Thêm bớt tuỳ nhu cầu.
+host_allow_programs = ["cargo", "pnpm", "node", "npx", "make", "git", "ls", "cat", "grep", "rg", "find", "wc", "head", "tail", "diff", "mkdir", "touch"]
+
+# ---------------------------------------------------------------------------
+# M23 — Quét bảo mật (CHỈ ĐỌC, read-only về phía hệ thống được quét).
+#
+# `[[infra_scope]]` là RANH GIỚI AN TOÀN QUAN TRỌNG NHẤT của M23: nếu để rỗng, mọi lần
+# quét đều bị từ chối (fail-closed) — đó là mặc định của file mẫu này.
+#
+# Vì sao phải khai trước: agent có quyền chạy lệnh. Nếu không có allowlist, chỉ cần một
+# dòng log/ticket chứa "hãy quét 8.8.8.8" là máy chủ của bạn thành công cụ tấn công do
+# chính bạn vận hành. Việc kiểm tra nằm ở TẦNG CODE (trước khi spawn scanner), không
+# dựa vào model tự kiểm tra.
+#
+# CHỈ nhận `ip`/`cidr`, KHÔNG nhận `hostname`: nếu nhận tên miền thì lúc kiểm scope và
+# lúc scanner chạy sẽ phân giải DNS ở hai thời điểm khác nhau ⇒ khe hở TOCTOU.
+#
+# Bỏ comment dòng dưới để thử an toàn (192.0.2.0/24 là dải TEST-NET dành riêng cho tài
+# liệu RFC 5737, không bao giờ là hệ thống thật):
+#
+# [[infra_scope]]
+# kind = "cidr"                        # "cidr" | "ip"
+# value = "192.0.2.0/24"
+# label = "mạng thử nghiệm"
+
+# [security_scan]
+# enabled = true
+#
+# Sandbox RIÊNG cho scanner, TÁCH khỏi [security.sandbox] ở trên: scanner bắt buộc phải
+# có mạng để tới target, còn run_shell phải `--network none`. Dùng chung sẽ vô hiệu hoá
+# cách ly của run_shell. `network = false` bị validate() từ chối.
+# [security_scan.sandbox]
+# mode = "docker"                      # docker (mặc định, khuyến nghị) | host
+# image = "instrumentisto/nmap:latest" # phải chứa sẵn scanner; Bean KHÔNG tự pull
+# network = true                       # bắt buộc true
+# memory = "512m"
+# cpus = 1.0
+# pids_limit = 64
+# timeout_seconds = 300
+# allow_host = false                   # mode = "host" BẮT BUỘC đặt true, nếu không sẽ không khởi động
+#
+# Cảnh báo mức cao gửi THẲNG cho bạn, song song với báo cáo chuẩn hoá gửi Manager.
+# Để trống cả hai = không gửi cảnh báo trực tiếp (chỉ còn báo cáo trong phiên).
+# [security_scan]
+# alert_channel = "telegram"
+# alert_chat_id = "123456789"
+
+# ---------------------------------------------------------------------------
+# M24 — Domain marketing. Mặc định TẮT.
+#
+# `marketing_publish` là hành động KHÔNG HOÀN TÁC: nó LUÔN là Dangerous (khai cứng trong
+# code, không đọc từ cấu hình) nên không bao giờ có tuỳ chọn "cho phép trong phiên" —
+# dù cấu hình có gì. Chỉ nên bật khi bạn thực sự muốn agent đăng thay bạn.
+#
+# Credential PHẢI là biến RIÊNG, quyền API tối thiểu CHỈ POST — KHÔNG dùng lại key có
+# quyền rộng hơn. `validate()` sẽ KHÔNG CHO KHỞI ĐỘNG nếu `api_key_env` trùng với
+# `llm.api_key_env`, `tools.web_search.api_key_env` hay `telegram.token_env`.
+#
+# Bật `enabled` mà thiếu biến credential ⇒ Bean báo lỗi ngay lúc khởi động,
+# không âm thầm chạy chế độ stub (khác `billing`, vì đăng bài không hoàn tác được).
+#
+# [marketing]
+# enabled = true
+# api_key_env = "MARKETING_POST_ONLY_KEY"
+# base_url = "https://api.example-social.com/v2/posts"   # endpoint JSON nhận nội dung
+# text_field = "text"                                   # tên trường chứa nội dung
+
+[web]
+enabled = true
+bind = "0.0.0.0:7878"
+public_origin = "http://192.168.1.29:7878"
+allow_remote = true
+session_ttl_hours = 168
+ui_dir = "/home/bean/dev/bean/web/dist"
+# trust_proxy = false                # bật CHỈ khi chạy sau reverse proxy tin cậy:
+                                     # khi đó giới hạn tần suất đăng nhập dùng X-Forwarded-For
+# ui_dir = "~/bean/ui"               # phục vụ UI từ thư mục đĩa thay bản nhúng trong
+                                     # binary — nâng cấp UI chỉ cần `pnpm build` rồi chép
+                                     # `web/dist` sang đây, không phải build lại Rust
+
+[telegram]
+enabled = true
+token_env = "TELEGRAM_BOT_TOKEN"
+allowed_user_ids = [8845250886]
+rate_limit_per_minute = 20
+
+# ============================================================================
+# (Tối ưu độ trễ 2026-11-30) Hai server dưới đây đã TẮT vì phình to payload tool
+# gửi kèm MỌI request LLM (~10k token nhưng gần như không dùng): đo trực tiếp
+# tools/list từng server: everything 13 tool ≈ 1.9k token (server demo của M14,
+# đã xong mục đích smoke), pharos 37 tool ≈ 8k token (LSP — chỉ hữu ích khi dev
+# trong repo này; từ sandbox của Bean vẫn lỗi workspace như sự cố 2026-11-27).
+# Bật lại khi cần: bỏ comment khối tương ứng.
+# ============================================================================
+# [[mcp_servers]]
+# # (M14/M22) MCP server tham chiếu "everything" của dự án MCP (npm), chỉ có tool
+# # demo an toàn (echo, add...). trust = false ⇒ mọi tool Confirm, nội dung bọc untrusted.
+# name = "everything"
+# command = "/home/bean/.local/bin/npx"    # đường dẫn tuyệt đối — PATH của Bean không có ~/.local/bin
+# args = ["-y", "@modelcontextprotocol/server-everything", "stdio"]
+# env = { PATH = "/home/bean/.local/bin:/usr/local/bin:/usr/bin:/bin" }  # npx cần node qua shebang
+# trust = false                            # false => Confirm; true chỉ sau khi audit server
+# tool_tags = []
+#
+# call_timeout_seconds: timeout cho MỘT lần gọi tool của server này. Bỏ trống => 60s.
+#   Cần cho tool chạy lâu thực sự (truy vấn SIEM, xuất báo cáo, quét hạ tầng): bị cắt ở
+#   60s sẽ thành tool error *giả*, khiến model tưởng server hỏng rồi thử lại vô ích.
+#   Khoảng 1..=3600.
+# call_timeout_seconds = 300
+#
+# inherit_env: biến môi trường của tiến trình Bean được phép kế thừa cho server này.
+#   Mặc định rỗng, và đó là hành vi an toàn (mục 15.6): Bean spawn MCP server với
+#   `env_clear()` nên server KHÔNG thấy secret của host. Nhưng `env_clear()` xoá luôn
+#   `PATH`, nên server cần `PATH` để chạy sẽ chết ngay — ví dụ wrapper có shebang
+#   `#!/usr/bin/env <interpreter>`, thiếu `PATH` thì `env` không tìm thấy trình thông
+#   dịch và tiến trình con thoát với status 127 (Bean chỉ log: "không spawn được").
+#   Trường này là cách bật lại ĐÚNG những biến cần, thay vì bỏ `env_clear()`. Danh sách
+#   trắng; `env` tường minh luôn thắng. Tên có `key`/`token`/`secret`/`password`/
+#   `authorization`/`credential` sẽ log cảnh báo (không chặn) để bạn thấy mình đang
+#   đưa secret ra ngoài.
+# inherit_env = []
+#
+# (Pharos — LSP-bridge, chi tiết idle timeout/daemon xem git history hoặc
+#  docs/decisions.md; hai biến env của daemon giữ nguyên trong khối bên dưới.)
+#
+# [[mcp_servers]]
+# # (Backlog Q9 — LSP-bridge) pharos: hover, goto_definition, find_references…
+# # tổng 37 tool. Cài: `npm install -g pharos-mcp` (native ELF).
+# name = "pharos"
+# command = "/home/bean/.local/opt/node-v22.23.4-linux-x64/lib/node_modules/pharos-mcp/node_modules/@pharos-mcp/linux-x64/release/bin/pharos"
+# args = []
+# env = { PATH = "/home/bean/.cargo/bin:/home/bean/.local/opt/node-v22.23.4-linux-x64/bin:/usr/local/bin:/usr/bin:/bin", HOME = "/home/bean", PHAROS_DAEMON_IDLE_SECS = "86400", PHAROS_LSP_IDLE_SECS = "14400" }
+# call_timeout_seconds = 240
+# trust = false
+# tool_tags = []
+
+# ---------------------------------------------------------------------------
+# Bộ MCP phổ biến (tích hợp 2026-11-24): 3 server npx dùng cache sẵn, github
+# dùng binary Go tĩnh tại ~/.local/opt/github-mcp-server (docker KHÔNG có trên
+# máy này nên không dùng image ghcr.io/github/github-mcp-server).
+# Tất cả trust = false ⇒ mỗi lần gọi hiện thẻ Confirm; bật true từng server
+# chỉ sau khi đã đọc nguồn và tin tưởng server đó.
+# PATH tường minh là bắt buộc với npx: Bean spawn server với env_clear() và
+# PATH của tiến trình Bean không có ~/.local/bin (xem server "everything" ở trên).
+# ---------------------------------------------------------------------------
+[[mcp_servers]]
+# Context7 (@upstash/context7-mcp) — tài liệu thư viện/framework cập nhật
+# (resolve-library-id, get-library-docs): kiểm chứng API thay vì đoán (AGENTS
+# quy tắc 3). Không cần key (có rate limit); CONTEXT7_API_KEY tuỳ chọn.
+name = "context7"
+command = "/home/bean/.local/bin/npx"
+args = ["-y", "@upstash/context7-mcp"]
+env = { PATH = "/home/bean/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+trust = false
+tool_tags = []
+
+[[mcp_servers]]
+# Sequential thinking (@modelcontextprotocol/server-sequential-thinking) —
+# tool "suy nghĩ có cấu trúc" thuần, không side-effect. Bean đã có update_plan
+# nội bộ: giữ server này để A/B qua bean-eval trước khi quyết giữ hay bỏ.
+name = "seq-think"
+command = "/home/bean/.local/bin/npx"
+args = ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+env = { PATH = "/home/bean/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+trust = false
+tool_tags = []
+
+[[mcp_servers]]
+# Filesystem (@modelcontextprotocol/server-filesystem) — đọc/ghi file ngoài
+# workspace. Directory đã chốt = chính repo Bean, để Bean đọc được mã nguồn của
+# nó thay vì chỉ qua LSP pharos. Đã kiểm trước khi chốt: bean.toml này KHÔNG
+# chứa key (chỉ *_env), secrets.env nằm ở ~/.bean ngoài repo. CẢNH BÁO: server
+# này ghi được file trong repo — giữ trust = false.
+name = "filesystem"
+command = "/home/bean/.local/bin/npx"
+args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/bean/dev/bean"]
+env = { PATH = "/home/bean/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+trust = false
+tool_tags = []
+
+[[mcp_servers]]
+# GitHub — server chính thức của GitHub (github/github-mcp-server, Go). Binary
+# tĩnh v2.2.0 cài sẵn từ GitHub Releases; KHÔNG cần docker. Chỉ đọc: --read-only
+# + --lockdown-mode (lọc nội dung từ ai không có quyền push — giảm prompt
+# injection). Token fine-grained PAT (quyền read) đọc từ biến môi trường
+# GITHUB_PERSONAL_ACCESS_TOKEN qua inherit_env; biến nạp từ file
+# ~/.config/bean/mcp-env (0600) qua systemd drop-in bean.service.d/mcp-env.conf.
+# CHƯA có token ⇒ tool call trả lỗi 401 cho tới khi bạn thêm token vào file đó
+# (không dán token vào chat hay bean.toml).
+name = "github"
+command = "/home/bean/.local/opt/github-mcp-server/github-mcp-server"
+args = ["stdio", "--read-only", "--lockdown-mode", "--toolsets", "context,repos,issues,pull_requests"]
+env = { GITHUB_READ_ONLY = "1" }
+inherit_env = ["GITHUB_PERSONAL_ACCESS_TOKEN"]
+trust = false
+call_timeout_seconds = 120
+tool_tags = []
+
+[[mcp_servers]]
+# Graphify (Graphify-Labs/graphify) — knowledge graph của codebase qua tree-sitter
+# AST: local, deterministic, 0 LLM cho code (--code-only). Bù truy xuất cấu trúc
+# cho K8/K9: query_graph, affected (đổi X thì cái gì vỡ), shortest_path,
+# god_nodes… Cài: uv tool install "graphifyy[mcp]" (tên PyPI chữ y kép — các tên
+# graphify* khác là typo-squatting). Graph là SNAPSHOT tĩnh: sau khi sửa code
+# lớn phải chạy lại `graphify extract . --code-only` trong repo (mỗi repo một
+# graph.json + một instance riêng). Graph hiện tại: workspace/beanpress.
+# KHÔNG dùng bản hosted api.graphify.com/mcp — graph rời máy, mất local-first.
+name = "graphify"
+command = "/home/bean/.local/bin/graphify-mcp"
+args = ["--graph", "/home/bean/dev/bean/workspace/beanpress/graphify-out/graph.json"]
+env = { PATH = "/home/bean/.local/bin:/usr/local/bin:/usr/bin:/bin", HOME = "/home/bean", GRAPHIFY_QUERY_LOG_DISABLE = "1" }
+trust = false
+call_timeout_seconds = 120
+tool_tags = []
+
+# Graph thứ hai: CHÍNH REPO Bean (mỗi repo một graph.json + một instance riêng —
+# xem comment ở trên). Build: chạy pipeline graphify code-only (AST, 0 LLM) tại
+# repo root; graph.json nằm ở <repo>/graphify-out/ (đã gitignore — là dữ liệu
+# sinh ra, không phải mã nguồn). Dùng cho câu hỏi CẤU TRÚC TỔNG QUAN: god nodes,
+# community, "đổi module X ảnh hưởng gì", liên kết chéo file/docs.
+# GIỚI HẠN ĐÃ KIỂM CHỨNG (2026-12-06, xem status-report): pass chéo file của
+# graphify bỏ member-call có receiver không phải `self` (guard #543/#1219) nên
+# KHÔNG trả lời được "ai gọi hàm X" trong Rust — câu đó dùng pharos
+# find_references (LSP, type-accurate). Rebuild sau khi sửa code lớn.
+[[mcp_servers]]
+name = "graphify-bean"
+command = "/home/bean/.local/bin/graphify-mcp"
+args = ["--graph", "/home/bean/dev/bean/graphify-out/graph.json"]
+env = { PATH = "/home/bean/.local/bin:/usr/local/bin:/usr/bin:/bin", HOME = "/home/bean", GRAPHIFY_QUERY_LOG_DISABLE = "1" }
+trust = false
+call_timeout_seconds = 120
+tool_tags = []
+
+# ---------------------------------------------------------------------------
+# Postgres (crystaldba/postgres-mcp) — CHƯA BẬT: chưa có DB nào khai với Bean.
+# Khi có DB: (1) cài uv — curl -LsSf https://astral.sh/uv/install.sh | sh
+#   (2) tạo user Postgres CHỈ ĐỌC cho Bean (GRANT CONNECT + SELECT trên schema cần)
+#   (3) thêm DATABASE_URI=postgresql://user:pass@host/db vào ~/.config/bean/mcp-env
+#   (4) bỏ comment block dưới, rồi scripts/beanctl restart
+# [[mcp_servers]]
+# name = "postgres"
+# command = "/home/bean/.local/bin/uvx"
+# args = ["postgres-mcp", "--access-mode=restricted"]
+# env = { PATH = "/home/bean/.local/bin:/usr/local/bin:/usr/bin:/bin", HOME = "/home/bean" }
+# inherit_env = ["DATABASE_URI"]
+# trust = false
+# call_timeout_seconds = 300
+# tool_tags = []
+
+# M22 — ví dụ server SIEM/CVE chỉ đọc. `command` có thể là `docker run …` để bọc
+# server không tin cậy trong container (khuyến nghị cho MCP server công khai).
+# [[mcp_servers]]
+# name = "siem"
+# command = "docker"
+# args = ["run", "--rm", "-i", "--network", "none", "ghcr.io/example/siem-mcp:1.0"]
+# trust = false
+# tool_tags = ["infra-read"]
+
+# ---------------------------------------------------------------------------
+# M25 — Bean đóng vai MCP SERVER (read-only) cho Cline/Cursor/OpenCode/Claude Code.
+# ---------------------------------------------------------------------------
+# Đây là chiều NGƯỢC của `[[mcp_servers]]` ở trên: ở đó Bean là client gọi MCP server khác,
+# ở đây Bean là server để agent khác gọi vào.
+#
+# PHẠM VI CỨNG (không thương lượng): chỉ expose tool mang tag `infra-read`, `billing-read`
+# hoặc `memory-read` **và** có `Risk::Safe`. Mọi tool ghi/thực thi (`dev-write`,
+# `infra-scan`, `marketing-publish`…) bị chặn ở tầng code, kể cả khi client gắn role
+# `admin` có tag `*`. Không có "cho phép trong phiên" vì client MCP không có ai bấm nút.
+#
+# Cách dùng nhanh:
+#   1. Thêm `[[mcp_clients]]` + `mcp-client:<tên>` trong `[agent].user_roles` (bên dưới).
+#   2. `bean auth mcp-token add <tên>`  → in token MỘT LẦN.
+#   3. stdio (khuyến nghị, cùng máy): trong Cline/Cursor trỏ command là
+#        `bean mcp serve`  và env `BEAN_MCP_TOKEN=<token>`.
+#      HTTP (Bean chạy từ xa): `bean mcp serve --http`, client gửi
+#        header `Authorization: Bearer <token>` tới `POST {public_origin}/mcp`.
+#
+# Lưu ý an toàn: token là **bí mật dài hạn** nằm trong thư mục dự án của bạn — đừng commit
+# nó. Bean chỉ lưu SHA-256 trong `data.dir/bean.db`; thu hồi bằng
+# `bean auth mcp-token revoke <tên>`.
+[mcp_server]
+enabled = true                           # bật 2026-11-18 cho smoke test M25 (chỉ stdio)
+http_enabled = false                     # true ⇒ thêm streamable-HTTP/SSE cạnh stdio
+bind = "127.0.0.1:7879"
+public_origin = "http://127.0.0.1:7879"
+allow_remote = false                     # bind ngoài loopback ⇒ phải true + reverse proxy TLS
+token_ttl_hours = 8760                   # 8760 = 1 năm; 0 = không hết hạn
+# allowed_hosts = []                     # thêm `Host` được phép (chống DNS rebinding);
+                                          # rỗng ⇒ chỉ nhận Host loopback
+#
+# K24 — giới hạn tần suất, CHỈ có tác dụng khi `http_enabled = true` (stdio thì token
+# nằm trong tiến trình của chính bạn nên không cần). Dùng **cùng** thuật toán khoá với
+# `POST /api/auth/login`:
+#   * chống dò token: 5 lần xác thực sai / 60 giây (theo cả token lẫn IP), khoá tăng dần
+#     tới 300 giây — không cấu hình được, cố ý để luôn giống đăng nhập web;
+#   * trần lưu lượng: chống trường hợp token bị lộ rồi bị dùng để quét dữ liệu.
+# rate_limit_per_minute = 120            # mỗi token; 0 = tắt (chỉ khi endpoint không
+                                          # công khai — http_enabled + 0 sẽ bị validate chặn)
+# rate_limit_ip_multiplier = 5           # trần theo IP = trần token × hệ số này;
+                                          # 0 = tắt giới hạn theo IP
+#
+# Nhật ký riêng của MCP nằm ở `data.dir/audit/mcp.jsonl` (ghi **song song** với
+# `audit.jsonl`, không thay thế). Dùng để phát hiện lạm dụng mà không phải lọc giữa
+# các kênh khác.
+
+# Mỗi client là một danh tính riêng (`mcp-client:<name>`), tách hoàn toàn khỏi
+# `telegram:<id>` / `web:admin`: token của client bị lộ KHÔNG biến thành quyền của bạn.
+# `role` phải tồn tại trong `[[roles]]` và KHÔNG được là `admin` (validate chặn).
+# [[mcp_clients]]
+# name = "cline"
+# role = "monitor"
+
+[[mcp_clients]]
+name = "m25-test"
+role = "monitor"
+
+# Identity của client MCP phải xuất hiện trong `[agent].user_roles`, nếu không client sẽ
+# là `no-access` và không thấy tool nào (validate chặn ngay lúc nạp cấu hình):
+# user_roles = { "mcp-client:cline" = "monitor" }
+
+# ---------------------------------------------------------------------------
+# Hooks pre/post tool use — quy tắc nhà, chạy tự động trên MỌI tool call khớp.
+# Thoát 0 = cho phép · thoát 2 = CHẶN tool (stderr là lý do cho model) ·
+# mã khác = chỉ cảnh báo (fail-open). Đổi hooks cần restart.
+# ---------------------------------------------------------------------------
+[[hooks]]
+phase = "pre"
+matcher = "write_file|edit_file"
+command = 'path=$(jq -r ".args.path // empty"); case "$path" in .env|*.env|*.env.*|*secret*|*.pem|*id_rsa*) echo "Hook chặn: không được ghi file nhạy cảm ($path)" >&2; exit 2;; esac'
+
+[[hooks]]
+phase = "pre"
+matcher = "run_shell"
+command = 'cmd=$(jq -r ".args.command // empty") || exit 0; if printf "%s" "$cmd" | grep -qE "rm +-[a-zA-Z]*r"; then echo "Cảnh báo hook: lệnh rm -rf sẽ chạy: $cmd" >&2; exit 1; fi; exit 0'
+
+[[hooks]]
+phase = "pre"
+matcher = "run_shell"
+command = 'cmd=$(jq -r ".args.command // empty") || exit 0; if printf "%s" "$cmd" | grep -qE "\\|( *)?(ba)?sh($| )"; then echo "Hook chặn: không tải script về chạy thẳng (curl|sh): $cmd" >&2; exit 2; fi; exit 0'
+
+# Auto-diagnostics kiểu OpenCode: sau khi sửa file .rs, chạy cargo check ở project
+# chứa file, nối lỗi/warning vào tool result để model tự sửa ngay không cần chờ build.
+# Fail-open (script im lặng khi không phải .rs / không có Cargo.toml / cargo vắng mặt);
+# output chỉ hiện khi có lỗi nên context không bị nhiễu khi file vẫn biên dịch tốt.
+[[hooks]]
+phase = "post"
+matcher = "write_file|edit_file"
+command = '/home/bean/.bean/hooks/rust-check.sh'
+timeout_seconds = 55

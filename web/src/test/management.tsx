@@ -7,9 +7,7 @@ import { I18nProvider } from "@/i18n";
 import { ThemeProvider } from "@/lib/theme";
 
 /** Mục nhập router: chuỗi path hoặc object kèm `state` (vd `{ dashEnter: true }`). */
-type InitialEntry = NonNullable<
-  ComponentProps<typeof MemoryRouter>["initialEntries"]
->[number];
+type InitialEntry = NonNullable<ComponentProps<typeof MemoryRouter>["initialEntries"]>[number];
 
 /**
  * Bọc đúng các provider mà app thật dùng, theo cùng thứ tự với `main.tsx`.

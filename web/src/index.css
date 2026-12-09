@@ -629,7 +629,13 @@
   @keyframes dash-from-top {
     from {
       opacity: 0;
-      transform: translateY(-16px);
+      transform: translateY(-48px) scale(0.985);
+    }
+    45% {
+      opacity: 1;
+    }
+    78% {
+      transform: translateY(3px) scale(1);
     }
     to {
       opacity: 1;
@@ -640,7 +646,13 @@
   @keyframes dash-from-left {
     from {
       opacity: 0;
-      transform: translateX(-24px);
+      transform: translateX(-52px) scale(0.985);
+    }
+    45% {
+      opacity: 1;
+    }
+    78% {
+      transform: translateX(4px) scale(1);
     }
     to {
       opacity: 1;
@@ -651,7 +663,13 @@
   @keyframes dash-from-right {
     from {
       opacity: 0;
-      transform: translateX(24px);
+      transform: translateX(52px) scale(0.985);
+    }
+    45% {
+      opacity: 1;
+    }
+    78% {
+      transform: translateX(-4px) scale(1);
     }
     to {
       opacity: 1;
@@ -664,8 +682,11 @@
       opacity: 0;
       transform: scale(0.06);
     }
-    60% {
+    55% {
       opacity: 1;
+    }
+    82% {
+      transform: scale(1.035);
     }
     to {
       opacity: 1;
@@ -673,23 +694,27 @@
     }
   }
 
+  /* Lắp ráp robot: mỗi mảnh bay từ xa về vị trí (mờ dần hiện rõ), vượt đích
+     một nhịp rồi khớp lại — cảm giác "kịch" vào chỗ. Overshoot đặt trong
+     keyframe (78%/82%) thay vì easing nảy để từng đoạn đều khống chế được.
+     4 nhịp cách đều ~180ms: nav rơi → mảnh trái → mảnh phải → hạt nhân main
+     chốt cuối. Chỉ transform + opacity — an toàn cho kính mờ (không blur
+     chuyển động); scale 0.985 ở from tạo chiều sâu "mảnh từ xa bay tới". */
   @media (min-width: 768px) {
     .dash-enter .dash-anim-top {
       animation: dash-from-top 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .dash-enter .dash-anim-left {
-      animation: dash-from-left 560ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+      animation: dash-from-left 540ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
     }
 
     .dash-enter .dash-anim-right {
-      animation: dash-from-right 560ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+      animation: dash-from-right 540ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both;
     }
 
-    /* Đảo nội dung bung từ đốm nhỏ — cùng họ easing với reveal nút đăng nhập.
-       Opacity đạt 1 sớm (60%) để đốm không biến mất quá nửa chừng. */
     .dash-enter .dash-anim-main {
-      animation: dash-from-dot 760ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both;
+      animation: dash-from-dot 780ms cubic-bezier(0.16, 1, 0.3, 1) 540ms both;
     }
   }
 
