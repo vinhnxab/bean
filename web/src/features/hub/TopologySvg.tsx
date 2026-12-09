@@ -115,7 +115,7 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
             className="min-w-full"
             style={{ minHeight: "400px" }}
           >
-            {/* Legend */}
+            {/* Legend - Security Layer */}
             <g>
               <line
                 className="sep"
@@ -126,8 +126,8 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
                 strokeWidth="1"
                 stroke="currentColor"
               />
-              <text className="s" x="16" y="430" fill="currentColor" fontSize="10" opacity="0.6">
-                Tầng bảo mật độc lập, không qua Bean
+              <text className="s" x="16" y="430" fill="currentColor" fontSize="9" opacity="0.6">
+                Tầng bảo mật độc lập, không qua Bean (Independent security layer, not via Bean)
               </text>
             </g>
 
@@ -257,19 +257,19 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
           </svg>
         </div>
 
-        {/* Legend */}
-        <div className="mt-4 flex flex-wrap gap-4 text-xs text-ink-muted">
+        {/* Legend - Status Indicators */}
+        <div className="mt-4 flex flex-wrap gap-6 text-xs text-ink">
           <div className="flex items-center gap-2">
             <div className="h-3 w-3 rounded-full bg-live" />
-            <span>{t("hub.status.idle")}</span>
+            <span>{t("hub.status.idle")} (Rảnh / Idle)</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="h-3 w-3 rounded-full bg-need" />
-            <span>{t("hub.status.working")}</span>
+            <span>{t("hub.status.working")} (Đang xử lý / Processing)</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="h-3 w-3 rounded-full bg-alert" />
-            <span>{t("hub.status.awaiting_you")}</span>
+            <span>{t("hub.status.awaiting_you")} (Chờ bạn / Awaiting)</span>
           </div>
         </div>
 
