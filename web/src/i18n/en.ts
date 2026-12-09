@@ -9,7 +9,7 @@ export const en: Record<MessageKey, string> = {
   "hub.manager.name": "Bean",
   "hub.manager.role": "Coordinator",
   "hub.topology.title": "Agent system",
-  "hub.topology.hint": "Solid = coordinated, double = two-way review, dashed = alert straight to you.",
+  "hub.topology.hint": "",
   "hub.reviews.note": "Two-way review — no agent approves its own work.",
   "hub.alerts.note": "High-severity alerts reach you directly, bypassing the Manager.",
   "hub.alerts.target": "You",

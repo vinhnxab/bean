@@ -10,8 +10,7 @@ export const vi = {
   "hub.manager.name": "Bean",
   "hub.manager.role": "Điều phối",
   "hub.topology.title": "Hệ thống agent",
-  "hub.topology.hint":
-    "Nét liền là điều phối, nét đôi là review hai chiều, nét đứt là cảnh báo thẳng tới bạn.",
+  "hub.topology.hint": "",
   "hub.reviews.note": "Review hai chiều — không agent nào tự duyệt việc của chính nó.",
   "hub.alerts.note": "Cảnh báo mức cao đi thẳng tới bạn, không qua Manager.",
   "hub.alerts.target": "Bạn",
