@@ -4,7 +4,7 @@ import { useI18n } from "@/i18n";
 
 /**
  * SVG-based topology diagram showing agent relationships and hierarchy.
- * Displays manager, managed agents, reviewers, and security watchmen with tooltips.
+ * Displays manager, managed agents, reviewers, and security watchmen with clear line styles.
  */
 export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
   const { t } = useI18n();
@@ -60,7 +60,7 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
     agent,
     xPos,
     yPos,
-    width = 130,
+    width = 140,
   }: {
     agent: AgentReportDto;
     xPos: number;
@@ -75,15 +75,15 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
           transform={`translate(${xPos} ${yPos})`}
           style={{ cursor: "pointer" }}
         >
-          <rect className="b" width={width} height="72" rx="10" fill="currentColor" fillOpacity="0.1" />
-          <text className="t" x="14" y="20" fontSize="12" fontWeight="600" fill="currentColor">
+          <rect className="b" width={width} height="80" rx="8" fill="currentColor" fillOpacity="0.1" />
+          <text className="t" x="12" y="22" fontSize="13" fontWeight="600" fill="currentColor">
             {agent.role}
           </text>
-          <text className="s" x="14" y="34" fontSize="9" opacity="0.6" fill="currentColor">
+          <text className="s" x="12" y="38" fontSize="10" opacity="0.6" fill="currentColor">
             {agent.summary || ""}
           </text>
-          <circle className="dot" cx="17" cy="50" r="2.5" fill="currentColor" />
-          <text className="st" x="25" y="54" fontSize="9" fill="currentColor" opacity="0.7">
+          <circle className="dot" cx="18" cy="58" r="3" fill="currentColor" />
+          <text className="st" x="28" y="62" fontSize="10" fill="currentColor" opacity="0.7">
             {getStatusLabel(agent.status)}
           </text>
         </g>
@@ -106,77 +106,53 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
           <p className="text-xs text-ink-muted">{t("hub.topology.hint")}</p>
         </div>
 
+        {/* Legend */}
+        <div className="mt-4 mb-6 flex flex-wrap gap-6 text-xs text-ink">
+          <div className="flex items-center gap-2">
+            <div className="h-0.5 w-6 bg-current" />
+            <span>Điều phối (Coordination)</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <svg width="24" height="4" className="text-current" aria-label="Solid line">
+              <line x1="0" y1="2" x2="24" y2="2" stroke="currentColor" strokeWidth="2" />
+              <line x1="0" y1="2" x2="24" y2="2" stroke="currentColor" strokeWidth="2" />
+            </svg>
+            <span>Duyệt hai chiều (Two-way review)</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <svg width="24" height="4" className="text-current" aria-label="Dashed line">
+              <line
+                x1="0"
+                y1="2"
+                x2="24"
+                y2="2"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeDasharray="4,4"
+              />
+            </svg>
+            <span>Cảnh báo thẳng đến bạn (Alert)</span>
+          </div>
+        </div>
+
         <div className="mt-6 overflow-x-auto">
           <svg
             id="g"
-            viewBox="0 0 760 580"
+            viewBox="0 0 1000 700"
             role="img"
             aria-label="Sơ đồ hệ thống agent đang chạy"
             className="min-w-full"
-            style={{ minHeight: "400px" }}
+            style={{ minHeight: "500px" }}
           >
-            {/* Legend - Security Layer */}
-            <g>
-              <line
-                className="sep"
-                x1="16"
-                x2="744"
-                y1="438"
-                y2="438"
-                strokeWidth="1"
-                stroke="currentColor"
-              />
-              <text className="s" x="16" y="430" fill="currentColor" fontSize="9" opacity="0.6">
-                Tầng bảo mật độc lập, không qua Bean (Independent security layer, not via Bean)
-              </text>
-            </g>
-
-            {/* Connection Paths */}
-            <g strokeWidth="2" fill="none" stroke="currentColor" opacity="0.5">
-              {/* Manager to managed agents */}
-              {managed.length > 0 && (
-                <>
-                  <line x1="380" y1="58" x2="380" y2="92" />
-                  <line x1="380" y1="164" x2="380" y2="192" />
-                </>
-              )}
-
-              {/* Manager to reviewers */}
-              {reviewers.length > 0 && (
-                <>
-                  <line x1="380" y1="164" x2="380" y2="192" />
-                  <line x1="380" y1="294" x2="380" y2="346" />
-                </>
-              )}
-
-              {/* Security alerts */}
-              {security.length > 0 && (
-                <>
-                  <path
-                    d="M230 472V456H742V36H450"
-                    strokeDasharray="5,5"
-                    stroke="currentColor"
-                    opacity="0.6"
-                  />
-                  <path
-                    d="M530 472V456H742V36H450"
-                    strokeDasharray="5,5"
-                    stroke="currentColor"
-                    opacity="0.6"
-                  />
-                </>
-              )}
-            </g>
-
-            {/* Manager Node */}
-            <g className={`node ${getStatusClass("idle")}`} transform="translate(310 14)">
-              <rect className="b" width="140" height="44" rx="10" fill="currentColor" fillOpacity="0.1" />
+            {/* Manager Node at top */}
+            <g className="node s-idle" transform="translate(430 20)">
+              <rect className="b" width="140" height="60" rx="8" fill="currentColor" fillOpacity="0.1" />
               <text
                 className="t"
                 x="70"
-                y="27"
+                y="38"
                 textAnchor="middle"
-                fontSize="12"
+                fontSize="14"
                 fontWeight="600"
                 fill="currentColor"
               >
@@ -184,103 +160,177 @@ export function TopologySvg({ agents }: { agents: AgentReportDto[] }) {
               </text>
             </g>
 
-            {/* Bean Agent Node */}
-            <g className={`node ${getStatusClass("working")}`} transform="translate(290 92)">
-              <rect className="b" width="180" height="72" rx="10" fill="currentColor" fillOpacity="0.1" />
-              <text className="t" x="14" y="20" fontSize="12" fontWeight="600" fill="currentColor">
-                Bean
-              </text>
-              <text className="s" x="14" y="34" fontSize="9" opacity="0.6" fill="currentColor">
-                {t("hub.manager.role")}
-              </text>
-              <circle className="dot" cx="17" cy="50" r="2.5" fill="currentColor" />
-              <text className="st" x="25" y="54" fontSize="9" fill="currentColor" opacity="0.7">
-                {t("hub.topology.hint")}
-              </text>
+            {/* Vertical line from Manager down */}
+            <line x1="500" y1="80" x2="500" y2="130" stroke="currentColor" strokeWidth="2" opacity="0.4" />
+
+            {/* Managed Agents - Row 1 */}
+            <g>
+              {/* Horizontal line across managed agents */}
+              <line
+                x1="80"
+                y1="160"
+                x2="920"
+                y2="160"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                opacity="0.3"
+              />
+
+              {/* Connections from manager to each managed agent */}
+              {managed.map((agent, idx) => {
+                const totalWidth = managed.length > 0 ? (managed.length - 1) * 180 : 0;
+                const startX = 500 - totalWidth / 2 + 90;
+                const xPos = startX + idx * 180;
+                return (
+                  <line
+                    key={`line-managed-${agent.role}`}
+                    x1="500"
+                    y1="160"
+                    x2={xPos}
+                    y2="180"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    opacity="0.3"
+                  />
+                );
+              })}
+
+              {/* Managed agent nodes */}
+              {managed.map((agent, idx) => {
+                const totalWidth = managed.length > 0 ? (managed.length - 1) * 180 : 0;
+                const startX = 500 - totalWidth / 2;
+                const xPos = startX + idx * 180;
+                return <NodeWithTooltip key={`managed-${agent.role}`} agent={agent} xPos={xPos} yPos={180} />;
+              })}
             </g>
 
-            {/* Managed Agents */}
-            {managed.map((agent, idx) => {
-              const xPos = 50 + idx * 120;
-              return <NodeWithTooltip key={`managed-${agent.role}`} agent={agent} xPos={xPos} yPos={222} />;
-            })}
+            {/* Reviewers - Row 2 */}
+            <g>
+              {/* Horizontal line across reviewers */}
+              <line
+                x1="80"
+                y1="340"
+                x2="920"
+                y2="340"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                opacity="0.3"
+              />
 
-            {/* Reviewers */}
-            {reviewers.map((agent, idx) => {
-              const xPos = 290 + idx * 150;
-              return (
-                <NodeWithTooltip
-                  key={`reviewer-${agent.role}`}
-                  agent={agent}
-                  xPos={xPos}
-                  yPos={346}
-                  width={180}
-                />
-              );
-            })}
+              {/* Double line connections from managed to reviewers */}
+              {reviewers.map((agent, idx) => {
+                const totalWidth = reviewers.length > 0 ? (reviewers.length - 1) * 200 : 0;
+                const startX = 500 - totalWidth / 2 + 100;
+                const xPos = startX + idx * 200;
+                return (
+                  <g key={`double-line-${agent.role}`}>
+                    <line
+                      x1="500"
+                      y1="260"
+                      x2={xPos}
+                      y2="340"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      opacity="0.4"
+                    />
+                    <line
+                      x1="510"
+                      y1="260"
+                      x2={xPos + 10}
+                      y2="340"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      opacity="0.4"
+                    />
+                  </g>
+                );
+              })}
 
-            {/* Security Watchmen */}
-            {security.map((agent, idx) => {
-              const xPos = 150 + idx * 300;
-              return (
-                <Tooltip key={`security-${agent.role}`}>
-                  <TooltipTrigger asChild>
-                    <g
-                      className="node s-idle sec"
-                      transform={`translate(${xPos} 472)`}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <rect
-                        className="b"
-                        width="160"
-                        height="72"
-                        rx="10"
-                        fill="currentColor"
-                        fillOpacity="0.1"
-                      />
-                      <text className="t" x="14" y="20" fontSize="12" fontWeight="600" fill="currentColor">
-                        {agent.role}
-                      </text>
-                      <text className="s" x="14" y="34" fontSize="9" opacity="0.6" fill="currentColor">
-                        {agent.summary || ""}
-                      </text>
-                      <circle className="dot" cx="17" cy="50" r="2.5" fill="currentColor" />
-                      <text className="st" x="25" y="54" fontSize="9" fill="currentColor" opacity="0.7">
-                        {getStatusLabel(agent.status)}
-                      </text>
-                    </g>
-                  </TooltipTrigger>
-                  <TooltipContent>{agent.summary || agent.role}</TooltipContent>
-                </Tooltip>
-              );
-            })}
+              {/* Reviewer nodes */}
+              {reviewers.map((agent, idx) => {
+                const totalWidth = reviewers.length > 0 ? (reviewers.length - 1) * 200 : 0;
+                const startX = 500 - totalWidth / 2;
+                const xPos = startX + idx * 200;
+                return (
+                  <NodeWithTooltip
+                    key={`reviewer-${agent.role}`}
+                    agent={agent}
+                    xPos={xPos}
+                    yPos={360}
+                    width={160}
+                  />
+                );
+              })}
+            </g>
+
+            {/* Security Watchmen - Row 3 */}
+            <g>
+              {/* Dashed lines from reviewers/managed to security layer */}
+              {security.map((agent, idx) => {
+                const xPos = 150 + idx * 350;
+                return (
+                  <line
+                    key={`dashed-line-${agent.role}`}
+                    x1="500"
+                    y1="440"
+                    x2={xPos + 100}
+                    y2="560"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeDasharray="6,4"
+                    opacity="0.5"
+                  />
+                );
+              })}
+
+              {/* Security watchmen nodes */}
+              {security.map((agent, idx) => {
+                const xPos = 100 + idx * 350;
+                return (
+                  <Tooltip key={`security-${agent.role}`}>
+                    <TooltipTrigger asChild>
+                      <g
+                        className="node s-idle sec"
+                        transform={`translate(${xPos} 560)`}
+                        style={{ cursor: "pointer" }}
+                      >
+                        <rect
+                          className="b"
+                          width="160"
+                          height="80"
+                          rx="8"
+                          fill="currentColor"
+                          fillOpacity="0.1"
+                        />
+                        <text className="t" x="12" y="22" fontSize="13" fontWeight="600" fill="currentColor">
+                          {agent.role}
+                        </text>
+                        <text className="s" x="12" y="38" fontSize="10" opacity="0.6" fill="currentColor">
+                          {agent.summary || ""}
+                        </text>
+                        <circle className="dot" cx="18" cy="58" r="3" fill="currentColor" />
+                        <text className="st" x="28" y="62" fontSize="10" fill="currentColor" opacity="0.7">
+                          {getStatusLabel(agent.status)}
+                        </text>
+                      </g>
+                    </TooltipTrigger>
+                    <TooltipContent>{agent.summary || agent.role}</TooltipContent>
+                  </Tooltip>
+                );
+              })}
+            </g>
+
+            {/* Security layer label */}
+            <text x="16" y="690" fill="currentColor" fontSize="10" opacity="0.6">
+              Tầng bảo mật độc lập, không qua Bean (Independent security layer, not via Bean)
+            </text>
           </svg>
-        </div>
-
-        {/* Legend - Status Indicators */}
-        <div className="mt-4 flex flex-wrap gap-6 text-xs text-ink">
-          <div className="flex items-center gap-2">
-            <div className="h-3 w-3 rounded-full bg-live" />
-            <span>{t("hub.status.idle")} (Rảnh / Idle)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="h-3 w-3 rounded-full bg-need" />
-            <span>{t("hub.status.working")} (Đang xử lý / Processing)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="h-3 w-3 rounded-full bg-alert" />
-            <span>{t("hub.status.awaiting_you")} (Chờ bạn / Awaiting)</span>
-          </div>
         </div>
 
         <style>{`
           #g line,
           #g path {
             stroke: var(--acc);
-          }
-          #g .sep {
-            stroke: var(--mut);
-            opacity: 0.3;
           }
           #g .node.s-idle .b {
             fill: rgba(99, 102, 241, 0.05);
