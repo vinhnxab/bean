@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ErrorState } from "@/components/ui/Page";
 import { ConfirmQueue } from "@/features/hub/ConfirmQueue";
 import { useAgents } from "@/features/hub/queries";
-import { Topology } from "@/features/hub/Topology";
+import { TopologySvg } from "@/features/hub/TopologySvg";
 import { useI18n } from "@/i18n";
 
 /**
@@ -118,7 +118,7 @@ export function HubPage() {
           <>
             {/* Topology */}
             <div className="space-y-4">
-              <Topology agents={agents.data?.agents ?? []} />
+              <TopologySvg agents={agents.data?.agents ?? []} />
               <ConfirmQueue />
             </div>
 
