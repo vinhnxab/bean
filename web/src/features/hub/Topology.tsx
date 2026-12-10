@@ -1,294 +1,279 @@
-import type { AgentReportDto } from "@/api/bindings";
-import { BeanAvatar } from "@/components/brand/BeanAvatar";
-import { HelpHint } from "@/components/HelpHint";
-import { Badge, StatusDot } from "@/components/ui/badge";
-import { statusTone } from "@/features/hub/queries";
-import { useI18n } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import type { AgentReportDto, AgentStatusDto } from "@/api/bindings";
+import { api } from "@/api/client";
+import { queryKeys } from "@/features/auth/queries";
+import { type Translate, useI18n } from "@/i18n";
+import { roleName } from "@/lib/roles";
 
 /**
- * Node agent trong sơ đồ.
+ * Topology — sơ đồ tổ chức agent của Dashboard (hub), dữ liệu **thật**.
  *
- * Trạng thái nằm **trong chính node** (chấm + nhãn), không phải badge nhỏ ở góc:
- * "agent nào đang chờ bạn" là thông tin cần thấy ngay nhất màn hình.
+ * Nguồn dữ liệu duy nhất: `/api/agents` — backend suy quan hệ kiến trúc
+ * (`manages`/`reviews`/`alerts_directly`) từ tag RBAC của từng `[[roles]]`, nên
+ * thêm/bớt/đổi tên agent là thay đổi cấu hình, không phải sửa code UI. Trạng
+ * thái ô (rảnh/đang làm/chờ bạn duyệt) là trạng thái sống của tiến trình, poll
+ * 10 giây một lần. Không có dữ liệu cấy: API trả gì, sơ đồ vẽ đó — danh sách
+ * rỗng thì hiện trạng thái trống, không tự bịa hoạt động.
  *
- * Nhận `animationIndex` để tính animation delay; không có index = không animation.
+ * Node "Bạn" và "Bean" là cấu trúc cố định của kiến trúc (không phải dữ liệu);
+ * trạng thái của Bean suy từ số agent đang làm — vẫn là số liệu thật, chỉ khác
+ * chỗ tổng hợp.
  */
-function AgentNode({
-  report,
-  highlighted,
-  animationIndex,
-}: {
-  report: AgentReportDto;
-  highlighted: boolean;
-  animationIndex?: number;
-}) {
-  const { t } = useI18n();
-  const tone = statusTone(report.status);
 
-  // Staggered animation delay (100ms per index)
-  const animationDelay = animationIndex !== undefined ? `${animationIndex * 100}ms` : undefined;
+const VIEW_W = 760;
+const MARGIN = 24;
 
-  // Determine animation type by relation
-  const getAnimationName = () => {
-    switch (report.relation) {
-      case "manages":
-        return "agent-float";
-      case "reviews":
-        return "agent-pulse-scale";
-      case "alerts_directly":
-        return "agent-bounce-alert";
-      default:
-        return undefined;
-    }
-  };
+/** Hàng: 5 slot thực thi (y=222), qa duyệt (y=346), bảo mật (y=472) — như spec gốc. */
+const ROW_Y = { exec: 222, review: 346, sec: 472 } as const;
+const EXEC_W = 130;
+const SEC_W = 160;
+const NODE_H = 72;
 
-  const animationName = getAnimationName();
+type RowKind = "exec" | "review" | "sec";
 
+type AgentRow = {
+  agent: AgentReportDto;
+  kind: RowKind;
+  x: number;
+  y: number;
+  w: number;
+};
+
+const STATUS_CLASS: Record<AgentStatusDto, string> = {
+  idle: "s-idle",
+  working: "s-working",
+  awaiting_you: "s-await",
+};
+
+/** Xếp `count` ô cùng cỡ thành một hàng căn giữa trong viewBox, giãn cách ≤ 64. */
+const rowXs = (count: number, w: number): number[] => {
+  if (count === 0) return [];
+  const gap = count > 1 ? Math.min(64, (VIEW_W - 2 * MARGIN - w * count) / (count - 1)) : 0;
+  const total = w * count + gap * (count - 1);
+  const start = (VIEW_W - total) / 2;
+  return Array.from({ length: count }, (_, i) => start + i * (w + gap));
+};
+
+const placeRow = (list: AgentReportDto[], w: number, y: number, kind: RowKind): AgentRow[] => {
+  const xs = rowXs(list.length, w);
+  return list.map((agent, i) => ({ agent, kind, x: xs[i] ?? 0, y, w }));
+};
+
+const centerX = (row: AgentRow) => row.x + row.w / 2;
+
+/** Đường nối gấp khúc vuông góc — hình học kiến trúc, không phụ thuộc dữ liệu. */
+const ROOT_PATH = "M380 58V92";
+const beanToAgent = (cx: number) => `M380 164V192H${cx}V222`;
+const execToReview = (execCx: number, reviewCx: number) => `M${execCx} 294V320H${reviewCx}V346`;
+/** Hành lang đỏ dọc bên phải: x=752 chừa 16 cho mép phải hàng agent (x≤736)
+ *  — bằng khoảng giãn giữa các agent (~15,5) thay vì 742 (chỉ 6, sát ô ngoài cùng). */
+const secToUser = (cx: number) => `M${cx} 472V456H752V36H450`;
+
+/**
+ * Chống tràn ô: chữ dài hơn khung thì nén khoảng cách chữ (chỉ `spacing`, giữ
+ * nguyên hình glyph — nén cả glyph làm chữ biến dạng, nhìn như font khác).
+ */
+const fitProps = (text: string, maxW: number, size: number, weight = 400) => {
+  const est = text.length * size * (weight >= 600 ? 0.58 : 0.53);
+  return est > maxW ? { textLength: maxW, lengthAdjust: "spacing" as const } : {};
+};
+
+/** Ô agent: chỉ tên hiển thị gọn (roleName) — trạng thái mang bằng màu viền ô,
+ *  chú giải màu nằm ở cuối sơ đồ (bớt chữ trong ô, sơ đồ đỡ nhiễu trên màn nhỏ). */
+function AgentNode({ row, t }: { row: AgentRow; t: Translate }) {
+  const { agent, kind, x, y, w } = row;
+  const label = roleName(t, agent.role);
   return (
-    <div
-      data-testid={`agent-node-${report.role}`}
-      data-status={report.status}
-      data-relation={report.relation}
-      className={cn(
-        "flex min-w-0 flex-col gap-1 rounded-md border bg-surface-raised px-3 py-2",
-        highlighted ? "border-need" : "border-rule",
-      )}
-      style={
-        animationName && animationDelay
-          ? ({
-              animation: `${animationName} var(--agent-animation-duration, 2s) ease-in-out infinite`,
-              animationDelay,
-            } as React.CSSProperties)
-          : undefined
-      }
+    <g
+      data-testid={`topo-node-${agent.role}`}
+      data-sec={kind === "sec" ? "true" : undefined}
+      className={`topo-node ${STATUS_CLASS[agent.status]}${kind === "sec" ? " topo-sec" : ""}`}
     >
-      <div className="flex items-center gap-2">
-        <StatusDot tone={tone} />
-        <span className="truncate text-sm font-medium">{report.role}</span>
-        {report.summary ? (
-          <HelpHint
-            title={report.role}
-            text={report.summary}
-            label={t("hub.agent.helpAria", { role: report.role })}
-            testId={`help-hint-${report.role}`}
-          />
-        ) : null}
-      </div>
-      <Badge tone={tone} className="self-start">
-        {t(`hub.status.${report.status}`)}
-      </Badge>
-    </div>
+      <rect x={x} y={y} width={w} height={NODE_H} rx={10} className="topo-box" />
+      <text
+        x={x + w / 2}
+        y={y + 40}
+        textAnchor="middle"
+        className="topo-name"
+        {...fitProps(label, w - 12, 12, 600)}
+      >
+        {label}
+      </text>
+    </g>
   );
 }
 
-/**
- * Sơ đồ quan hệ giữa các agent — bố cục dọc (vertical stack) + flex-wrapped agents + staggered animations.
- *
- * # Cấu trúc từ trên xuống:
- *
- * * Manager ở trên
- * * Đường nối (line)
- * * Managed agents (flex-wrapped, animation: float)
- * * Mũi tên review (nếu có)
- * * Reviewers (flex-wrapped, animation: pulse-scale)
- * * Đường cảnh báo (nếu có)
- * * Watchmen (flex-wrapped, animation: bounce-alert)
- * * Đường cảnh báo
- * * You (target, animation: glow-pulse)
- */
-export function Topology({ agents }: { agents: AgentReportDto[] }) {
+export function Topology() {
   const { t } = useI18n();
-  const managed = agents.filter((agent) => agent.relation === "manages");
-  const reviewers = agents.filter((agent) => agent.relation === "reviews");
-  const watchmen = agents.filter((agent) => agent.relation === "alerts_directly");
-  const _hasWork = agents.some((agent) => agent.status !== "idle");
+  const agentsQuery = useQuery({
+    queryKey: queryKeys.agents,
+    queryFn: ({ signal }) => api.listAgents(signal),
+    // Trạng thái agent đổi theo run/confirm; 10 giây là đủ nhạy cho việc theo dõi
+    // mà không dội API. `awaiting_you` còn có ConfirmQueue báo tức thời qua WS.
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true,
+  });
 
-  const grid =
-    agents.length === 0 ? null : (
-      <div className="mt-6 flex flex-col gap-8">
-        {/* Manager ở trên */}
-        <div className="flex justify-center">
-          <div className="max-w-xs rounded-md border border-rule px-4 py-3">
-            <div className="flex items-center gap-2">
-              <BeanAvatar size={28} title={t("hub.manager.name")} />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{t("hub.manager.name")}</p>
-                <p className="truncate text-xs text-ink-muted">{t("hub.manager.role")}</p>
-              </div>
-            </div>
-          </div>
-        </div>
+  const agents = agentsQuery.data?.agents ?? [];
+  const manages = agents.filter((a) => a.relation === "manages");
+  const reviews = agents.filter((a) => a.relation === "reviews");
+  const alerts = agents.filter((a) => a.relation === "alerts_directly");
 
-        {/* Lớp 1: Managed agents */}
-        {managed.length > 0 && (
-          <>
-            <div className="flex justify-center">
-              <div className="h-6 w-px bg-live opacity-50" />
-            </div>
-            <div className="flex flex-wrap justify-center gap-3 min-[900px]:gap-6">
-              {managed.map((agent, idx) => (
-                <AgentNode
-                  key={agent.role}
-                  report={agent}
-                  highlighted={agent.status === "awaiting_you"}
-                  animationIndex={idx}
-                />
-              ))}
-            </div>
-          </>
-        )}
+  // Trạng thái Bean suy từ số agent thật đang làm — không phải dữ liệu cấy.
+  const workingCount = agents.filter((a) => a.status === "working").length;
+  const beanWorking = workingCount > 0;
 
-        {/* Lớp 2: Reviewers */}
-        {reviewers.length > 0 && (
-          <>
-            <div className="flex justify-center gap-2">
-              <span aria-hidden className="flex flex-col items-center">
-                <span className="h-0 w-0 border-x-4 border-b-[5px] border-x-transparent border-b-ink-muted" />
-                <span className="h-3 w-px bg-ink-muted" />
-                <span className="h-0 w-0 border-x-4 border-t-[5px] border-x-transparent border-t-ink-muted" />
-              </span>
-              <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">
-                {t("hub.reviews.note")}
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-3 min-[900px]:gap-6">
-              {reviewers.map((agent, idx) => (
-                <AgentNode
-                  key={agent.role}
-                  report={agent}
-                  highlighted={agent.status === "awaiting_you"}
-                  animationIndex={idx}
-                />
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* Lớp 3: Watchmen + You */}
-        {watchmen.length > 0 && (
-          <>
-            <div className="flex justify-center border-t border-dashed border-alert pt-6">
-              <div
-                className="h-6 w-px"
-                style={{
-                  backgroundImage:
-                    "repeating-linear-gradient(to bottom, var(--alert) 0 4px, transparent 4px 8px)",
-                }}
-              />
-            </div>
-            <div className="flex flex-wrap justify-center gap-3 min-[900px]:gap-6">
-              {watchmen.map((agent, idx) => (
-                <AgentNode
-                  key={agent.role}
-                  report={agent}
-                  highlighted={agent.status === "awaiting_you"}
-                  animationIndex={idx}
-                />
-              ))}
-            </div>
-            <div className="flex justify-center">
-              <div
-                className="h-6 w-px"
-                style={{
-                  backgroundImage:
-                    "repeating-linear-gradient(to bottom, var(--alert) 0 4px, transparent 4px 8px)",
-                }}
-              />
-            </div>
-            <div
-              className="flex justify-center"
-              style={{
-                animation: "agent-glow-pulse 2s ease-in-out infinite",
-                animationDelay: `${watchmen.length * 100 + 100}ms`,
-              }}
-            >
-              <div
-                data-testid="hub-alert-target"
-                className="flex flex-col items-center gap-1 rounded-md border border-alert bg-alert/5 px-4 py-2"
-              >
-                <p className="text-sm font-semibold text-alert">{t("hub.alerts.target")}</p>
-                <p className="text-center text-xs text-ink-muted">{t("hub.alerts.note")}</p>
-              </div>
-            </div>
-          </>
-        )}
-
-        {/* Keyframe animations */}
-        <style>{`
-          @keyframes agent-float {
-            0%, 100% {
-              transform: translateY(0px);
-              opacity: 1;
-            }
-            50% {
-              transform: translateY(-8px);
-              opacity: 0.95;
-            }
-          }
-
-          @keyframes agent-pulse-scale {
-            0%, 100% {
-              transform: scale(1);
-              opacity: 1;
-            }
-            50% {
-              transform: scale(1.05);
-              opacity: 0.9;
-            }
-          }
-
-          @keyframes agent-bounce-alert {
-            0%, 100% {
-              transform: translateX(0px);
-              opacity: 1;
-            }
-            25% {
-              transform: translateX(-6px);
-            }
-            75% {
-              transform: translateX(6px);
-            }
-          }
-
-          @keyframes agent-glow-pulse {
-            0%, 100% {
-              box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
-            }
-            50% {
-              box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
-            }
-          }
-        `}</style>
-      </div>
-    );
+  const execNodes = placeRow(manages, EXEC_W, ROW_Y.exec, "exec");
+  const reviewNodes = placeRow(reviews, EXEC_W, ROW_Y.review, "review");
+  const secNodes = placeRow(alerts, SEC_W, ROW_Y.sec, "sec");
+  const hasReviewLine = execNodes.length > 0 && reviewNodes.length > 0;
 
   return (
     <section
-      aria-labelledby="hub-topology-title"
       data-testid="hub-topology"
+      aria-label={t("hub.topology.title")}
       className="holo-panel rounded-md p-4 sm:p-5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="hub-topology-title" className="text-sm font-semibold">
-          {t("hub.topology.title")}
-        </h2>
-        <p className="text-xs text-ink-muted">{t("hub.topology.hint")}</p>
+      <div>
+        <h2 className="text-sm font-semibold">{t("hub.topology.title")}</h2>
+        <p className="text-xs text-ink-muted">{t("hub.topo.subtitle")}</p>
       </div>
-      {grid}
-      {agents.length === 0 ? <TopologyEmpty /> : null}
-    </section>
-  );
-}
 
-/** Trạng thái rỗng là lời mời hành động, kèm mascot — không phải một dòng xám. */
-function TopologyEmpty() {
-  const { t } = useI18n();
-  return (
-    <div className="mt-4 flex flex-col items-center gap-2 py-6 text-center">
-      <BeanAvatar size={56} />
-      <p className="text-sm font-medium">{t("hub.empty.title")}</p>
-      <p className="max-w-sm text-xs text-ink-muted">{t("hub.empty.description")}</p>
-    </div>
+      {agentsQuery.isPending ? (
+        <p className="mt-4 text-xs text-ink-muted" role="status">
+          {t("common.loading")}
+        </p>
+      ) : agentsQuery.isError ? (
+        <p className="mt-4 text-xs text-alert" role="alert">
+          {t("common.error")}
+        </p>
+      ) : agents.length === 0 ? (
+        <div className="mt-4">
+          <p className="text-sm font-medium">{t("hub.empty.title")}</p>
+          <p className="mt-1 text-xs text-ink-muted">{t("hub.empty.description")}</p>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <div className="min-w-0">
+            <div className="overflow-x-auto">
+              <svg
+                viewBox="0 0 760 580"
+                role="img"
+                aria-label={t("hub.topo.svgAria")}
+                className="topo-board min-w-[680px]"
+              >
+                {/* Đường nối vẽ trước để ô agent đè lên đầu nét. */}
+                <path d={ROOT_PATH} className="topo-conn topo-teal" />
+                {execNodes.map((row) => (
+                  <path
+                    key={`bean-${row.agent.role}`}
+                    d={beanToAgent(centerX(row))}
+                    className="topo-conn topo-teal"
+                  />
+                ))}
+                {hasReviewLine
+                  ? execNodes.flatMap((exec) =>
+                      reviewNodes.map((review) => (
+                        <g key={`review-${exec.agent.role}-${review.agent.role}`}>
+                          {/* Đường đôi: viền dày vẽ trước, lõi màu nền đè lên sau. */}
+                          <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-outer" />
+                          <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-inner" />
+                        </g>
+                      )),
+                    )
+                  : null}
+                {secNodes.map((row) => (
+                  <path
+                    key={`sec-${row.agent.role}`}
+                    d={secToUser(centerX(row))}
+                    className="topo-alert-line"
+                  />
+                ))}
+
+                {/* Node cấu trúc: Bạn và Bean — luôn có mặt trong kiến trúc. */}
+                <g data-testid="topo-node-user" className="topo-node s-idle">
+                  <rect x="310" y="14" width="140" height="44" rx="10" className="topo-box" />
+                  <text x="380" y="40" textAnchor="middle" className="topo-name">
+                    {t("hub.user.name")}
+                  </text>
+                </g>
+                <g
+                  data-testid="topo-node-bean"
+                  className={`topo-node ${beanWorking ? "s-working" : "s-idle"}`}
+                >
+                  <rect x="290" y="92" width="180" height="72" rx="10" className="topo-box" />
+                  <text
+                    x="380"
+                    y="132"
+                    textAnchor="middle"
+                    className="topo-name"
+                    {...fitProps(t("hub.manager.name"), 168, 12, 600)}
+                  >
+                    {t("hub.manager.name")}
+                  </text>
+                </g>
+
+                {/* Node agent: thẳng từ /api/agents, xếp hàng theo relation. */}
+                {execNodes.map((row) => (
+                  <AgentNode key={row.agent.role} row={row} t={t} />
+                ))}
+                {reviewNodes.map((row) => (
+                  <AgentNode key={row.agent.role} row={row} t={t} />
+                ))}
+                {secNodes.map((row) => (
+                  <AgentNode key={row.agent.role} row={row} t={t} />
+                ))}
+              </svg>
+            </div>
+            {/* Hàng chú giải dưới sơ đồ: loại đường nối (trái) — trạng thái theo
+                màu (phải). Trạng thái không còn viết trong ô node; màu viền ô
+                và chip ở đây mang nghĩa thay. */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-ink-muted">
+              <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {execNodes.length > 0 ? (
+                  <li className="flex items-center gap-1.5">
+                    <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                      <line x1="1" y1="4" x2="27" y2="4" className="topo-conn topo-teal" />
+                    </svg>
+                    {t("hub.legend.dispatch")}
+                  </li>
+                ) : null}
+                {hasReviewLine ? (
+                  <li className="flex items-center gap-1.5">
+                    <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                      <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-outer" />
+                      <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-inner" />
+                    </svg>
+                    {t("hub.legend.review")}
+                  </li>
+                ) : null}
+                {secNodes.length > 0 ? (
+                  <li className="flex items-center gap-1.5">
+                    <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                      <line x1="1" y1="4" x2="27" y2="4" className="topo-alert-line" />
+                    </svg>
+                    {t("hub.legend.alert")}
+                  </li>
+                ) : null}
+              </ul>
+              <ul className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+                <li className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="topo-chip" />
+                  {t("hub.status.idle")}
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="topo-chip topo-chip-working" />
+                  {t("hub.status.working")}
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="topo-chip topo-chip-await" />
+                  {t("hub.status.awaiting_you")}
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

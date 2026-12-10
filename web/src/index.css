@@ -758,6 +758,118 @@
   }
 }
 
+/* ==========================================================================
+   TOPOLOGY — sơ đồ tổ chức agent của Dashboard (hub), dữ liệu thật từ
+   `/api/agents`. Render thuần từ props react-query: class trạng thái
+   (`s-idle`/`s-working`/`s-await`) tính từ AgentStatusDto, không JS ghi đè.
+   Màu đi qua token theme nên tự theo sáng/tối; animation chỉ là hiệu ứng
+   trạng thái, mọi chuyển động nằm trong @media reduced-motion bên dưới.
+   ========================================================================== */
+.topo-board {
+  display: block;
+  width: 100%;
+  /* viewBox rộng 760 — chặn tỉ lệ phóng quá 1:1, nếu không chữ 12px bị
+     upscale theo chiều rộng panel và to hơn chữ hệ thống. */
+  max-width: 760px;
+  height: auto;
+  margin-inline: auto; /* căn giữa khi panel rộng hơn sơ đồ */
+}
+.topo-board text {
+  /* Font khai báo tường minh theo token hệ thống — không phụ thuộc chuỗi
+     inherit qua SVG (điểm khác fonts gì cũng thấy ngay). */
+  font-family: var(--font-sans);
+}
+.topo-node .topo-box {
+  /* Cùng chất liệu với panel holo: nền bán trong suốt + viền holo-dim.
+     `--surface-raised` đặc #1c1c1e tạo ô đen đứng trên nền kính — sai chất liệu. */
+  fill: var(--holo-panel);
+  stroke: var(--holo-dim);
+  stroke-width: 1.5;
+}
+.topo-node .topo-name {
+  /* Thang chữ của app: 12px = `text-xs`, 600 = `font-semibold` (holo-label). */
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.topo-node.s-working .topo-box {
+  stroke: var(--live);
+}
+/* Chờ bạn duyệt: cam --need — cùng ngôn ngữ màu "cần hành động" như nơi khác. */
+.topo-node.s-await .topo-box {
+  stroke: var(--need);
+}
+/* Chip chú giải trạng thái (cuối sơ đồ, bên phải): viền màu giống viền ô
+   node ở trạng thái tương ứng — idle là --holo-dim mặc định của ô. */
+.topo-chip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--holo-dim);
+}
+.topo-chip-working {
+  background: var(--live);
+}
+.topo-chip-await {
+  background: var(--need);
+}
+/* Ô bảo mật: viền nét đứt — tầng độc lập, không qua Bean. */
+.topo-node.topo-sec .topo-box {
+  stroke-dasharray: 5 4;
+}
+
+.topo-conn {
+  fill: none;
+  stroke-width: 2;
+  opacity: 0.55;
+}
+.topo-teal {
+  stroke: var(--live);
+}
+.topo-alert-line {
+  /* Bắt buộc `fill: none`: path gấp khúc không đóng, thiếu fill:none sẽ tự
+     khép thành polygon đặc màu đen mặc định của SVG — dáng hình thang trải
+     ngang sơ đồ (các đường nối khác đều có sẵn fill: none). */
+  fill: none;
+  stroke: var(--alert);
+  opacity: 0.7;
+  stroke-dasharray: 6 5;
+}
+/* Đường đôi duyệt hai chiều: viền dày + lõi màu nền đè lên. */
+.topo-qa-outer {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 5;
+  opacity: 0.9;
+}
+.topo-qa-inner {
+  fill: none;
+  /* Lõi "đường đôi" phải giả làm NỀN PANEL để tạo cảm giác bị cắt đôi —
+     đổi theo theme cùng `--holo-panel`, không dùng nền đặc. */
+  stroke: var(--holo-panel);
+  stroke-width: 2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .topo-node.s-working .topo-box {
+    animation: topo-workblink 1.6s ease-in-out infinite;
+  }
+  .topo-node.s-await .topo-box {
+    animation: topo-awaitblink 1.2s ease-in-out infinite;
+  }
+}
+@keyframes topo-workblink {
+  50% {
+    stroke-opacity: 0.5;
+  }
+}
+@keyframes topo-awaitblink {
+  50% {
+    stroke-opacity: 0.35;
+  }
+}
+
 /* Tôn trọng `prefers-reduced-motion`: tắt mọi animation không thiết yếu.
    Đặt ở cuối để đè lên mọi rule animation của shadcn/Tailwind. */
 @media (prefers-reduced-motion: reduce) {

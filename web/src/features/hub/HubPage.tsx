@@ -1,15 +1,16 @@
-import { ErrorState } from "@/components/ui/Page";
 import { ConfirmQueue } from "@/features/hub/ConfirmQueue";
-import { useAgents } from "@/features/hub/queries";
-import { TopologySvg } from "@/features/hub/TopologySvg";
+import { Topology } from "@/features/hub/Topology";
 import { useI18n } from "@/i18n";
 
 /**
- * Trang chủ — Dashboard với sơ đồ tô pô agent và hàng đợi xác nhận.
+ * Trang chủ — Dashboard: sơ đồ tổ chức agent + hàng đợi xác nhận.
+ *
+ * Topology đọc dữ liệu thật từ `/api/agents` (status/relation do backend suy
+ * từ RBAC); số liệu đo lường nằm ở `DashboardSidebar` — không widget nào trên
+ * trang này bịa dữ liệu.
  */
 export function HubPage() {
   const { t } = useI18n();
-  const agents = useAgents();
 
   return (
     <div className="relative mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 md:pb-10">
@@ -20,14 +21,10 @@ export function HubPage() {
         <h1 className="sr-only">{t("hub.title")}</h1>
 
         {/* Main Content */}
-        {agents.isError ? (
-          <ErrorState onRetry={() => void agents.refetch()} />
-        ) : (
-          <div className="space-y-4">
-            <TopologySvg agents={agents.data?.agents ?? []} />
-            <ConfirmQueue />
-          </div>
-        )}
+        <div className="space-y-4">
+          <Topology />
+          <ConfirmQueue />
+        </div>
       </div>
     </div>
   );

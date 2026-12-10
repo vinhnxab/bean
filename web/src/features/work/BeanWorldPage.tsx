@@ -18,6 +18,7 @@ import {
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
 import { formatDateTime } from "@/lib/format";
+import { roleName } from "@/lib/roles";
 
 /** Role subagent có thể giao việc — khớp các role trong `[[roles]]` của config. */
 const ASSIGNEE_ROLES = [
@@ -324,7 +325,7 @@ function AddTaskForm({ projects }: { projects: WorkProjectDto[] }) {
           <option value="">{t("work.assigneeNone")}</option>
           {ASSIGNEE_ROLES.map((role) => (
             <option key={role} value={role}>
-              {role}
+              {roleName(t, role)}
             </option>
           ))}
         </select>
@@ -411,7 +412,7 @@ function TaskCard({ task, projectName }: { task: WorkTaskDto; projectName: strin
         {task.assignee ? (
           <div>
             <dt className="inline font-medium">{t("work.assignee")}: </dt>
-            <dd className="inline">{task.assignee}</dd>
+            <dd className="inline">{roleName(t, task.assignee)}</dd>
           </div>
         ) : null}
         <div>
