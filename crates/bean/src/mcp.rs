@@ -129,6 +129,8 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
 
         checkpoints: None,
     }));
+    // Nguồn provider/model runtime của tool `system_status` trỏ vào Router vừa dựng.
+    let _ = built.router_slot.set(Arc::clone(&router));
     Ok(ServeContext {
         auth: Arc::new(McpAuth::new(store)),
         router,

@@ -228,6 +228,8 @@ pub(crate) async fn build_core(
         speech: None, // CLI không cần voice
         checkpoints: built.checkpoints,
     }));
+    // Nguồn provider/model runtime của tool `system_status` trỏ vào Router vừa dựng.
+    let _ = built.router_slot.set(Arc::clone(&router));
     router
         .start_outbox_worker()
         .context("không khởi động được worker outbox")?;
@@ -376,6 +378,9 @@ pub(crate) struct BuiltRegistry {
     /// Kho checkpoint workspace (D26); `None` khi `[security.checkpoint].enabled = false`.
     /// Router cầm để truyền vào mỗi lượt; tool `rollback_workspace` đọc qua `ToolCtx`.
     pub(crate) checkpoints: Option<Arc<bean_security::checkpoint::CheckpointStore>>,
+    /// Slot lấp `Router` sau khi dựng xong — nguồn provider/model runtime của tool
+    /// `system_status`. Caller (`chat`/`serve`/`mcp`) set ngay sau khi tạo Router.
+    pub(crate) router_slot: Arc<std::sync::OnceLock<Arc<Router>>>,
 }
 
 /// Xây registry tool từ cấu hình — tự tạo `agent.workspace` nếu chưa tồn tại (mục 4).
@@ -570,6 +575,21 @@ pub(crate) async fn build_registry(
         &mut seed_disabled,
         "scheduler",
     )?;
+    // (D-new) `system_status` — snapshot trạng thái của chính Bean (uptime/token/kênh),
+    // đăng ký **vô điều kiện** như update_plan: Safe, chỉ đọc, không chạm tài nguyên;
+    // ai thấy tool do RBAC tag `infra-read` quyết định (M22). Router dựng SAU registry
+    // nên truyền qua slot, caller lấp ngay khi có Router.
+    let router_slot: Arc<std::sync::OnceLock<Arc<Router>>> = Arc::new(std::sync::OnceLock::new());
+    let status_source = crate::status_source::system_status_source(
+        store.clone(),
+        config,
+        std::time::Instant::now(),
+        Arc::clone(&router_slot),
+    );
+    registry
+        .register(bean_tools::system_status(status_source))
+        .context("đăng ký tool system_status thất bại")?;
+
     // (M22a) Domain tài chính read-only. Chỉ đăng ký khi `billing.enabled` **và** nhóm tool
     // `billing` bật; credential đọc từ biến môi trường riêng (validate đã chặn dùng chung).
     if config.billing.enabled && config.tools.enabled.iter().any(|g| g == "billing") {
@@ -713,6 +733,7 @@ pub(crate) async fn build_registry(
         mcp,
         browser: browser_session,
         checkpoints,
+        router_slot,
     })
 }
 

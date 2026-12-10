@@ -18,6 +18,8 @@ mod oneshot;
 mod secret;
 mod serve;
 mod setup;
+// Nguồn snapshot thật cho tool `system_status` — cần Store + Router nên nằm ở bin.
+mod status_source;
 mod update;
 
 use clap::Parser;

@@ -182,6 +182,8 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
             ..bean_core::RouterOptions::default()
         },
     ));
+    // Nguồn provider/model runtime của tool `system_status` trỏ vào Router vừa dựng.
+    let _ = built.router_slot.set(Arc::clone(&router));
     let scheduler = Arc::new(
         Scheduler::new(
             store_dyn.clone(),

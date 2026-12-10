@@ -1027,3 +1027,23 @@ loại lượt đang chạy, FTS-only fallback khi embedder sập.
 biome, tsc, vitest, build web); leg PG thật + pgvector 43/43 (gồm 5 test hybrid mới:
 FakeEmbedder deterministic 2048 chiều); test NIM thật opt-in `real_embedding` 2/2
 (`--ignored`, trả đúng 2048 chiều, thiếu key gợi ý tên biến); `make audit` sạch.
+
+## 32. Tool `system_status` — snapshot trạng thái Bean cho agent con (D32.x — 2026-12-09, M22)
+
+Diễn tập đa agent cho thấy role `monitor`/`it-security` không có đường đọc dữ liệu nội bộ
+(uptime, token hôm nay, kênh đang chạy) — `/api/status` là REST của UI, agent con không gọi
+được. Thêm tool `system_status`:
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D32.1 | Tag `infra-read`, `Risk::Safe`, đăng ký **vô điều kiện** (như `update_plan`); ai thấy tool do RBAC quyết | Chỉ đọc snapshot; quyền xem dữ liệu vận hành là chuyện của role, không phải xác nhận thủ công | Role không có tag không thấy tool — đúng fail-closed M21 |
+| D32.2 | Dữ liệu **nội bộ lõi** nên KHÔNG bọc `<untrusted_content>`, không bật `untrusted_seen` (khác billing/marketing) | Số liệu của chính Bean không phải nội dung ngoài lõi (mục 15.4); bật cờ sẽ vô hiệu hoá "cho phép trong phiên" vô nghĩa | Tool trả nội dung ngoài lõi sau này phải bọc riêng — test hồi quy `marks_untrusted` chặn |
+| D32.3 | Nguồn dữ liệu tách trait `SystemStatusSource` (DIP); bản thật ở bin `bean` (`status_source.rs`) | Test không cần store/Router thật; tool crate không phụ thuộc bean-core | Trait thêm một lớp nhỏ — trọn giá với 3 test stub |
+| D32.4 | Provider/model đọc qua `Router::llm_config()` tại **`OnceLock` slot** trong `BuiltRegistry`; cả 3 đường dựng Router (`chat`/`serve`/`mcp`) set ngay sau khi tạo; khoảng hở lúc boot fallback config tĩnh | Router dựng SAU registry; snapshot phải luôn dựng được, không fail cứng | Trước khi slot lấp, tool có thể báo provider cũ (chỉ trong tích tắc khởi động) |
+| D32.5 | Tham số rỗng `deny_unknown_fields` — không có đường nào biến thành đọc file/URL; lỗi usage/store trả `ToolError::Internal` rõ ràng | Bề mặt tool nhỏ nhất có thể | Không truy vấn được theo ngày khác — đủ cho nhu cầu báo cáo hôm nay |
+
+**Kiểm chứng:** 3 test tool pass (render đúng, chặn tham số thừa, tag/risk đúng);
+`make build` + `beanctl restart` — bean chạy lại, web trả 200/401 chuẩn. `make check-rust`
+fail ở leg `bean --test cli` vì môi trường máy (PostgreSQL 18 `plpgsql.so` lệch phiên bản
+`heap_datum_update_type` — lỗi hệ điều hành, không phải code): xác chứng bằng `git stash`
+rồi chạy lại test trên cây không sửa — fail y hệt.

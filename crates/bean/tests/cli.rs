@@ -17,34 +17,43 @@ fn bin() -> &'static str {
 fn pg_test_url() -> Option<&'static str> {
     static URL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     URL.get_or_init(|| {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .ok()? // không có runtime
-            .block_on(async {
-                // Nối qua Unix socket (`local all all trust` trong setup-db.sh) — TCP
-                // 127.0.0.1 chỉ trust cho `bean_test`, còn lại scram.
-                let base = "postgresql://bean@localhost";
-                let pool = sqlx::postgres::PgPool::connect(&format!(
-                    "{base}/postgres?host=/tmp&port=5434"
-                ))
-                .await
-                .ok()?; // không có PostgreSQL test (CI)
-                sqlx::QueryBuilder::<sqlx::Postgres>::new(
-                    "DROP DATABASE IF EXISTS \"bean_cli_test\" WITH (FORCE)",
-                )
+        // Test `#[tokio::test]` chạy trong runtime tokio — `block_on` từ trong runtime
+        // là panic ("Cannot start a runtime from within a runtime"), và thứ tự chạy
+        // test quyết định thread nào init OnceLock trước nên đây là race flaky. Chạy
+        // toàn bộ init trên thread thường (không runtime) để an toàn với mọi thứ tự.
+        std::thread::spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
                 .build()
-                .execute(&pool)
-                .await
-                .ok()?;
-                sqlx::QueryBuilder::<sqlx::Postgres>::new("CREATE DATABASE \"bean_cli_test\"")
+                .ok()? // không dựng được runtime
+                .block_on(async {
+                    // Nối qua Unix socket (`local all all trust` trong setup-db.sh) — TCP
+                    // 127.0.0.1 chỉ trust cho `bean_test`, còn lại scram.
+                    let base = "postgresql://bean@localhost";
+                    let pool = sqlx::postgres::PgPool::connect(&format!(
+                        "{base}/postgres?host=/tmp&port=5434"
+                    ))
+                    .await
+                    .ok()?; // không có PostgreSQL test (CI)
+                    sqlx::QueryBuilder::<sqlx::Postgres>::new(
+                        "DROP DATABASE IF EXISTS \"bean_cli_test\" WITH (FORCE)",
+                    )
                     .build()
                     .execute(&pool)
                     .await
                     .ok()?;
-                pool.close().await;
-                Some(format!("{base}/bean_cli_test?host=/tmp&port=5434"))
-            })
+                    sqlx::QueryBuilder::<sqlx::Postgres>::new("CREATE DATABASE \"bean_cli_test\"")
+                        .build()
+                        .execute(&pool)
+                        .await
+                        .ok()?;
+                    pool.close().await;
+                    Some(format!("{base}/bean_cli_test?host=/tmp&port=5434"))
+                })
+        })
+        .join()
+        .ok() // panic trong thread init ⇒ coi như không có PostgreSQL test
+        .flatten()
     })
     .as_deref()
 }
