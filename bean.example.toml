@@ -130,6 +130,10 @@ max_image_bytes = 4194304
 # Cần cả "streamer" trong `[tools].enabled` mới thực sự đăng ký tool.
 [streamer]
 enabled = true
+# Địa chỉ HTTP của relay bean-streamer dạng `host:port` (D33.8). Trang Camera
+# trong UI forward SDP offer tới http://{http}/api/offer — giữ mặc định khi
+# relay chạy cùng máy; relay ở máy khác trong LAN thì đổi host tương ứng.
+http = "127.0.0.1:8765"
 # Đường dẫn tới script điều khiển (spawn trực tiếp, không qua shell). Tương đối
 # nghĩa là theo thư mục chạy bean — production chạy với CWD = repo.
 ctl = "scripts/streamerctl"

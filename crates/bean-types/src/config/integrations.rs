@@ -191,6 +191,14 @@ impl Default for BrowserConfig {
 pub struct StreamerConfig {
     /// Bật nhóm tool streamer (còn phải có "streamer" trong `[tools].enabled`).
     pub enabled: bool,
+    /// Địa chỉ HTTP của relay bean-streamer dạng `host:port` (D33.8).
+    ///
+    /// `POST /api/streamer/offer` của bean-web forward SDP offer tới
+    /// `http://{http}/api/offer` — proxy cùng nguồn gốc để cookie phiên của Bean
+    /// là hàng rào duy nhất trước cổng relay không-auth. Route này tồn tại bất kể
+    /// `enabled` (UI Camera không phụ thuộc nhóm tool), nên `http` được validate
+    /// cả khi tắt. Host có thể là tên máy LAN — relay không nhất thiết cùng máy.
+    pub http: String,
     /// Đường dẫn tới script `streamerctl` (tuyệt đối hoặc tương đối với thư mục
     /// chạy bean — production chạy với CWD = repo qua beanctl).
     ///
@@ -208,6 +216,7 @@ impl Default for StreamerConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            http: "127.0.0.1:8765".to_string(),
             ctl: "scripts/streamerctl".to_string(),
             timeout_seconds: 30,
             logs_tail_lines: 40,

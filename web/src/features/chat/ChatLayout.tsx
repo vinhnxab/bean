@@ -13,6 +13,7 @@ import {
   ScrollTextIcon,
   SettingsIcon,
   SparklesIcon,
+  VideoIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
@@ -56,6 +57,7 @@ const NAV_ITEMS: { to: string; labelKey: MessageKey; icon: LucideIcon; end?: boo
   { to: "/skills", labelKey: "nav.skills", icon: SparklesIcon },
   { to: "/tasks", labelKey: "nav.tasks", icon: CalendarClockIcon },
   { to: "/work", labelKey: "nav.work", icon: FolderKanbanIcon },
+  { to: "/camera", labelKey: "nav.camera", icon: VideoIcon },
   { to: "/tools", labelKey: "nav.tools", icon: WrenchIcon },
   { to: "/mcp", labelKey: "nav.mcp", icon: PlugIcon },
   { to: "/audit", labelKey: "nav.audit", icon: ScrollTextIcon },

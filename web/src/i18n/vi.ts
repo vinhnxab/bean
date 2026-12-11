@@ -81,6 +81,7 @@ export const vi = {
   "nav.skills": "Skills",
   "nav.tasks": "Tác vụ định kỳ",
   "nav.work": "Bean World",
+  "nav.camera": "Camera",
   "nav.audit": "Nhật ký audit",
   "nav.status": "Trạng thái",
   "nav.docs": "Tài liệu",
@@ -271,6 +272,29 @@ export const vi = {
   "tasks.enable": "Bật",
   "tasks.deleteTitle": "Xoá tác vụ?",
   "tasks.deleteMessage": "Tác vụ sẽ bị xoá khỏi danh sách.",
+  // --- Camera (xem camera qua proxy signaling, D33.8) ----------------------
+  "camera.title": "Camera",
+  "camera.description":
+    "Xem camera nhà qua Bean Streamer (RTSP → WebRTC). Chỉ đường tín hiệu (signaling) đi qua Bean để dùng đúng phiên đăng nhập; hình ảnh nối trực tiếp relay trong mạng LAN nên không tốn băng thông qua máy Bean. Relay chỉ hỗ trợ một người xem cùng lúc.",
+  "camera.watch": "Xem camera",
+  "camera.stop": "Ngắt",
+  "camera.retry": "Thử lại",
+  "camera.connecting": "Đang kết nối…",
+  "camera.live": "Đang phát",
+  "camera.idle": "Chưa kết nối",
+  "camera.errorTitle": "Không xem được",
+  "camera.hintOnePeer":
+    "Đang chiếm slot xem duy nhất của relay — bấm Ngắt trước khi chuyển sang thiết bị khác.",
+  "camera.errorBusy":
+    "Đã có người xem — relay chỉ hỗ trợ một peer. Ngắt bên kia (hoặc chờ ~45 giây relay tự dọn) rồi thử lại.",
+  "camera.errorNotConfigured":
+    "Relay chưa cấu hình camera (thiếu --rtsp-url). Nhắn bean để kiểm tra streamer_status.",
+  "camera.errorRelayDown":
+    "Dịch vụ streamer không phản hồi — nhắn bean để khởi động (streamer_control start). Lưu ý: từ ngoài mạng LAN (instabox) sẽ không xem được hình.",
+  "camera.errorInvalidOffer": "Không tạo được phiên xem (offer không hợp lệ) — thử tải lại trang.",
+  "camera.errorConnectionLost":
+    "Kết nối tới camera bị gián đoạn — chờ vài giây cho relay dọn phiên rồi bấm Thử lại.",
+  "camera.errorGeneric": "Không xem được camera — thử lại hoặc nhắn bean để kiểm tra dịch vụ.",
   "work.title": "Bean World",
   "work.description":
     "Bảng công việc chung giữa bạn và agent: project → task → ghi chú. Agent đọc/cập nhật qua tool work_* ở cùng một nguồn sự thật, nên việc agent đang làm luôn khớp với bảng này.",

@@ -1,5 +1,10 @@
 [Unit]
 Description=Bean Streamer — RTSP H.264 to WebRTC relay (one camera, one peer)
+# 5 lần khởi động thất bại liên tiếp trong 5 phút → dừng thay vì restart vô hạn
+# (env hỏng, port bị chiếm… nổi lên rõ ràng). Restart tay không cộng vào giới hạn.
+# Hai khoá này thuộc [Unit] — đặt trong [Service] sẽ bị systemd bỏ qua im lặng.
+StartLimitIntervalSec=300
+StartLimitBurst=5
 After=network-online.target
 Wants=network-online.target
 
@@ -13,20 +18,18 @@ ExecStart=/bin/sh -c 'exec /home/bean/dev/bean/target/release/bean-streamer --rt
 Restart=on-failure
 RestartSec=3
 
-# Hardening: relay chỉ cần network + đọc binary; không ghi file nào (log vào journald).
+# Hardening: cùng tập đã chứng minh chạy được với bean.service trên máy này.
+# KHÔNG dùng PrivateTmp/ProtectSystem=strict/ProtectHome/RestrictAddressFamilies/
+# RestrictNamespaces/ProtectKernel*: systemd --user trên host này bị cấm setup
+# namespace + capabilities lúc spawn (`Failed to drop capabilities: Operation
+# not permitted` → unit chết 218/CAPABILITIES, restart vô hạn). Đây là tradeoff
+# chấp nhận được cho service cá nhân chạy bằng chính user vận hành; relay không
+# ghi file nào (log vào journald) và không cần đặc quyền gì.
 UMask=0077
 NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectSystem=strict
-ProtectHome=read-only
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-RestrictNamespaces=yes
+RestrictRealtime=yes
 LockPersonality=yes
+RestrictSUIDSGID=yes
 
 [Install]
 WantedBy=default.target

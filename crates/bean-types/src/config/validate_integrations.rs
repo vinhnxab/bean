@@ -226,11 +226,41 @@ impl Config {
 impl Config {
     /// Kiểm tra `[streamer]` (M35).
     ///
-    /// Tắt thì bỏ qua (người dùng có thể đang soạn cấu hình). Bật mà cấu hình hỏng
-    /// phải báo NGAY lúc nạp — spawn đường dẫn sai lúc tool được gọi chỉ cho lỗi mờ
-    /// nhạt và model không có cách nào tự sửa.
+    /// `http` được validate **bất kể `enabled`**: khác `ctl` (chỉ tool khi bật mới
+    /// dùng), route proxy signaling `/api/streamer/offer` (D33.8) tồn tại luôn trong
+    /// bean-web — địa chỉ hỏng sẽ chỉ nổi lên dưới dạng 500 mơ hồ lúc người dùng bấm
+    /// "Xem camera" nếu để trượt tới tầng chạy. Bật mà cấu hình hỏng phải báo NGAY
+    /// lúc nạp — spawn đường dẫn sai lúc tool được gọi chỉ cho lỗi mờ nhạt và model
+    /// không có cách nào tự sửa.
     pub(super) fn validate_streamer(&self) -> Result<(), ConfigError> {
         let streamer = &self.streamer;
+        let http = streamer.http.trim();
+        if http.is_empty() {
+            return Err(invalid(
+                "[streamer].http không được để trống; đặt dạng `host:port` (mặc định 127.0.0.1:8765)",
+            ));
+        }
+        if http.contains('\0') || http.contains(char::is_whitespace) {
+            return Err(invalid(
+                "[streamer].http chứa ký tự NUL hoặc khoảng trắng; đặt dạng `host:port` (IPv6 phải bọc `[]`)",
+            ));
+        }
+        if http.contains("://") {
+            return Err(invalid(
+                "[streamer].http chỉ là `host:port`, không kèm scheme — handler tự ghép `http://` phía trước",
+            ));
+        }
+        if let Some((host, port)) = http.rsplit_once(':') {
+            if host.is_empty() || port.parse::<u16>().is_err() {
+                return Err(invalid(format!(
+                    "[streamer].http = `{http}` không phải `host:port` hợp lệ (port 1..=65535)"
+                )));
+            }
+        } else {
+            return Err(invalid(format!(
+                "[streamer].http = `{http}` thiếu port; đặt dạng `host:port` (mặc định 127.0.0.1:8765)"
+            )));
+        }
         if !streamer.enabled {
             return Ok(());
         }

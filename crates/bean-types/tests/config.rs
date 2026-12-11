@@ -158,6 +158,22 @@ fn invalid_semantic_values_are_rejected() {
         ),
         ("[[mcp_servers]]\nname = \"a b\"\ncommand = \"x\"\n", "name"),
         ("[[mcp_servers]]\nname = \"s\"\ncommand = \"\"\n", "command"),
+        // `[streamer].http` được validate cả khi tắt — route proxy signaling (D33.8)
+        // đọc nó bất kể `enabled`, lỗi địa chỉ phải nổi lên lúc nạp.
+        ("[streamer]\nhttp = \"\"\n", "[streamer].http"),
+        ("[streamer]\nhttp = \"127.0.0.1\"\n", "[streamer].http"),
+        (
+            "[streamer]\nhttp = \"127.0.0.1:9dbd5\"\n",
+            "[streamer].http",
+        ),
+        (
+            "[streamer]\nhttp = \"http://127.0.0.1:8765\"\n",
+            "[streamer].http",
+        ),
+        (
+            "[streamer]\nhttp = \"127.0.0 .1:8765\"\n",
+            "[streamer].http",
+        ),
     ];
     for (body, needle) in cases {
         let (_dir, path) = write_config(body);
@@ -171,6 +187,18 @@ fn invalid_semantic_values_are_rejected() {
             }
             other => panic!("body {body} phải là Invalid, nhận {other:?}"),
         }
+    }
+}
+
+#[test]
+fn streamer_http_host_port_is_accepted_even_when_disabled() {
+    for address in ["127.0.0.1:8765", "camera-no:8765", "[::1]:8765"] {
+        // Tắt vẫn parse được — địa chỉ hợp lệ không được bị chặn oan.
+        let body = format!("[streamer]\nhttp = \"{address}\"\n");
+        let (dir, path) = write_config(&body);
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.streamer.http, address);
+        drop(dir);
     }
 }
 

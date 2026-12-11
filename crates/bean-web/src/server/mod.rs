@@ -78,6 +78,7 @@ mod rest_restart;
 mod rest_sessions;
 mod rest_settings;
 mod rest_skills;
+mod rest_streamer;
 mod rest_tasks;
 mod rest_update;
 mod rest_usage_system;

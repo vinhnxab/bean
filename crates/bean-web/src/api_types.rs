@@ -1886,3 +1886,33 @@ pub struct PushTestResponse {
     /// Số subscription đã chết (404/410) và bị xoá khỏi store.
     pub removed: u32,
 }
+
+// ---------------------------------------------------------------------------
+// Bean Streamer — proxy signaling cho trang Camera (D33.8)
+// ---------------------------------------------------------------------------
+
+/// SDP offer do trình duyệt sinh, forward nguyên văn tới relay
+/// `POST http://{streamer.http}/api/offer`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct StreamerOfferRequest {
+    /// Luôn `"offer"` — giá trị khác bị từ chối 400 ngay tại Bean, không rờ relay.
+    #[serde(rename = "type")]
+    #[ts(rename = "type")]
+    pub kind: String,
+    /// Nội dung SDP offer (văn bản).
+    pub sdp: String,
+}
+
+/// SDP answer relay trả về sau khi nối camera; client đặt làm remote description.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StreamerAnswerResponse {
+    /// Luôn `"answer"` khi thành công.
+    #[serde(rename = "type")]
+    #[ts(rename = "type")]
+    pub kind: String,
+    /// Nội dung SDP answer (văn bản, kèm candidate của relay).
+    pub sdp: String,
+}

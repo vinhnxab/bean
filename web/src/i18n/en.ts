@@ -80,6 +80,7 @@ export const en: Record<MessageKey, string> = {
   "nav.skills": "Skills",
   "nav.tasks": "Scheduled tasks",
   "nav.work": "Bean World",
+  "nav.camera": "Camera",
   "nav.audit": "Audit log",
   "nav.status": "Status",
   "nav.docs": "Docs",
@@ -265,6 +266,29 @@ export const en: Record<MessageKey, string> = {
   "tasks.enable": "Enable",
   "tasks.deleteTitle": "Delete task?",
   "tasks.deleteMessage": "The task will be removed from the list.",
+  // --- Camera (view via signaling proxy, D33.8) ----------------------------
+  "camera.title": "Camera",
+  "camera.description":
+    "Watch your home camera through Bean Streamer (RTSP → WebRTC). Only signaling goes through Bean so your login session is the gate; the video itself connects directly to the relay on the LAN, so it does not consume Bean's bandwidth. The relay supports a single viewer at a time.",
+  "camera.watch": "Watch camera",
+  "camera.stop": "Stop",
+  "camera.retry": "Retry",
+  "camera.connecting": "Connecting…",
+  "camera.live": "Live",
+  "camera.idle": "Not connected",
+  "camera.errorTitle": "Cannot watch",
+  "camera.hintOnePeer":
+    "You are using the relay's single viewing slot — press Stop before switching to another device.",
+  "camera.errorBusy":
+    "Someone is already watching — the relay supports one peer. Stop the other viewer (or wait ~45 seconds for cleanup) and retry.",
+  "camera.errorNotConfigured":
+    "The relay has no camera configured (missing --rtsp-url). Ask bean to check streamer_status.",
+  "camera.errorRelayDown":
+    "The streamer service is not responding — ask bean to start it (streamer_control start). Note: video cannot be viewed from outside the LAN (instabox).",
+  "camera.errorInvalidOffer": "Could not start a viewing session (invalid offer) — try reloading the page.",
+  "camera.errorConnectionLost":
+    "The camera connection dropped — wait a few seconds for the relay to clean up, then press Retry.",
+  "camera.errorGeneric": "Cannot watch the camera — retry, or ask bean to check the service.",
   "work.title": "Bean World",
   "work.description":
     "A shared task board for you and the agent: project → task → notes. The agent reads and updates it via the work_* tools against the same source of truth, so what it is doing always matches this board.",

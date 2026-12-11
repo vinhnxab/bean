@@ -74,7 +74,7 @@ Bật chạy cùng phiên đăng nhập (user service tắt khi logout nếu kh�
 loginctl enable-linger
 ```
 
-Unit đã hardening: `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome=read-only`, `RestrictAddressFamilies` chỉ AF_INET/6/UNIX — relay không ghi file nào (log vào journald), chỉ cần network.
+Unit hardening: `NoNewPrivileges`, `RestrictRealtime`, `LockPersonality`, `RestrictSUIDSGID`, `UMask=0077` — cùng tập đã chứng minh chạy được với `bean.service`. **Không** dùng PrivateTmp/ProtectSystem=strict/ProtectHome/RestrictNamespaces/ProtectKernel*: systemd --user trên máy này bị cấm setup namespace + capabilities lúc spawn — unit chết `218/CAPABILITIES` và restart vô hạn. Relay không ghi file nào (log vào journald) nên không cần thêm.
 
 ### Cho agent bean (it-security, security-scan) kiểm soát
 
@@ -139,4 +139,4 @@ ba đường: candidate IP thật, offer `.local` (nối qua prflx), và prflx-o
 - Test phủ: parse URL/guardrail IP, RTP header (padding/extension/CSRC), phân loại NAL/FU-A, ráp FU-A + ranh giới frame + chèn SPS/PPS + seq gap, Digest auth khớp ví dụ RFC 2617, Basic base64, parse challenge quote/unquote, parse SDP (control `*`/relative/absolute, chọn PT H264), parse response head.
 - **Loopback WebRTC** (`tests/ice_loopback.rs`): webrtc-rs peer nối được `handle_offer` qua 3 đường — candidate IP thật, mDNS `.local` (QueryAndGather), và **prflx-only** (offer bị strip hết candidate). Fixa `tests/fixtures/chrome_offer.sdp` là offer thật do headless Chrome sinh ra; `tests/chrome_offer.rs` khẳng định answer không reject m-line, không lộ `.local`, còn H264.
 - E2E với Chrome thật qua probe (mục Debug ở trên): connected + zombie recovery đã xác minh.
-- **Chưa xác minh với camera thật** (không có credential của camera trong môi trường dev): luồng RTP thật, auth thật, và việc browser decode video cần kiểm tra trên thiết bị có camera trước khi coi là hoàn tất.
+- **Đã xác minh với camera thật** (2026-12-11): probe Chrome headless nối `rtsp://192.168.1.16:554/live` (Digest auth bằng mật khẩu trong env file, 0600) — `ice:connected · conn:connected` ngay lần đầu. Luồng RTP thật + auth thật + browser decode video đều OK.

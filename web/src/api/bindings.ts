@@ -81,6 +81,8 @@ export type { SkillDraftDto } from "./generated/SkillDraftDto";
 export type { SkillDraftListResponse } from "./generated/SkillDraftListResponse";
 export type { SkillListResponse } from "./generated/SkillListResponse";
 export type { SkillSummary } from "./generated/SkillSummary";
+export type { StreamerAnswerResponse } from "./generated/StreamerAnswerResponse";
+export type { StreamerOfferRequest } from "./generated/StreamerOfferRequest";
 export type { StatusResponse } from "./generated/StatusResponse";
 export type { SystemResponse } from "./generated/SystemResponse";
 export type { JsonValue } from "./generated/serde_json/JsonValue";

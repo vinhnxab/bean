@@ -49,6 +49,8 @@ import type {
   SkillDraftListResponse,
   SkillListResponse,
   StatusResponse,
+  StreamerAnswerResponse,
+  StreamerOfferRequest,
   SystemResponse,
   TaskDto,
   TaskListResponse,
@@ -548,6 +550,19 @@ export const api = {
   /** Gửi thông báo thử tới mọi thiết bị — xác nhận ngay điện thoại có nhận không. */
   pushTest: () => requestJson<PushTestResponse>("/api/push/test", { method: "POST", body: {} }),
 
+  // --- Camera (proxy signaling Bean Streamer, D33.8) ------------------------
+
+  /**
+   * Trao đổi SDP: gửi offer của trình duyệt, nhận answer của relay. Bean giữ
+   * nguyên mã HTTP của relay — 409 đã có người xem, 501 chưa cấu hình camera,
+   * 502 relay không chạy (401/400 do Bean tự kiểm trước khi forward).
+   */
+  streamerOffer: (request: StreamerOfferRequest) =>
+    requestJson<StreamerAnswerResponse>("/api/streamer/offer", {
+      method: "POST",
+      body: request,
+    }),
+
   /**
    * Secret slot: **không bao giờ** có giá trị — chỉ `set`/`source` và cờ bị env che.
    */
@@ -578,6 +593,7 @@ export const api = {
     requestJson<SettingsTestResponse>(`/api/settings/test/${encodeURIComponent(target)}`, {
       method: "POST",
       body: {},
+    }),
     }),
 };
 

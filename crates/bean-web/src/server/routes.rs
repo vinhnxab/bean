@@ -42,6 +42,7 @@ use super::rest_settings::{
 use super::rest_skills::{
     approve_skill_draft, get_skill, list_skill_drafts, list_skills, reject_skill_draft,
 };
+use super::rest_streamer::streamer_offer;
 use super::rest_tasks::{create_task, delete_task, list_tasks, update_task};
 use super::rest_update::update_check;
 use super::rest_usage_system::{system_info, usage_history};
@@ -94,6 +95,9 @@ pub fn build_router(state: WebState) -> AxumRouter {
         .route("/push/subscribe", post(push_subscribe))
         .route("/push/unsubscribe", post(push_unsubscribe))
         .route("/push/test", post(push_test))
+        // D33.8: proxy signaling cho trang Camera — SDP offer đi qua Bean để cookie
+        // phiên là hàng rào duy nhất trước relay không-auth; media vẫn P2P qua LAN.
+        .route("/streamer/offer", post(streamer_offer))
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))
         // WAV 16 kHz nặng ~32 KB/giây (base64 ~43 KB/s) — nới riêng trần body cho
