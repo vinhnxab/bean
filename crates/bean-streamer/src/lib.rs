@@ -9,6 +9,7 @@
 //!   systemd --user (xem `scripts/streamerctl`); bean không nhúng server media vào
 //!   tiến trình chính.
 
+pub mod audio;
 pub mod h264;
 pub mod rtp_h264;
 pub mod rtsp;

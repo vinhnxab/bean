@@ -18,7 +18,8 @@ const ICE_GATHERING_TIMEOUT_MS = 3_000;
  * # Giao thức (D33.8)
  *
  * 1. `RTCPeerConnection` không ICE server (mọi thứ trong LAN).
- * 2. Thêm transceiver video `recvonly` — trình duyệt chỉ nhận, không gửi.
+ * 2. Thêm transceiver video + audio `recvonly` — trình duyệt chỉ nhận, không gửi
+ *    (camera không có audio thì track audio im lặng, SDP vẫn hợp lệ — D33.9).
  * 3. `createOffer` + đợi gathering xong (hoặc 3s) rồi POST qua proxy của Bean;
  *    relay trả answer kèm candidate `192.168.x` của nó.
  * 4. `setRemoteDescription(answer)` → media nối P2P, signaling không chạm lại.
@@ -66,6 +67,7 @@ export function useCameraStream(videoRef: RefObject<HTMLVideoElement | null>) {
     const peer = new RTCPeerConnection({ iceServers: [] });
     peerRef.current = peer;
     peer.addTransceiver("video", { direction: "recvonly" });
+    peer.addTransceiver("audio", { direction: "recvonly" });
     peer.ontrack = (event) => {
       const video = videoRef.current;
       if (video) video.srcObject = event.streams[0] ?? null;

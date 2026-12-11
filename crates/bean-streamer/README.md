@@ -1,22 +1,24 @@
 # Bean Streamer
 
-Project Rust độc lập, một trường hợp hẹp duy nhất: relay **một camera RTSP H.264 được ủy quyền** tới trình duyệt qua WebRTC. Đây không phải bản tái tạo GStreamer và không nhằm hỗ trợ mọi giao thức, codec hay pipeline media.
+Project Rust độc lập, một trường hợp hẹp duy nhất: relay **một camera RTSP (H.264 + audio khi camera có)** tới trình duyệt qua WebRTC. Đây không phải bản tái tạo GStreamer và không nhằm hỗ trợ mọi giao thức, codec hay pipeline media.
 
-Phạm vi MVP (cứng): 1 camera, 1 peer, RTP interleaved TCP, chỉ video H.264. Không gồm audio, PTZ, cấu hình camera, transcoding, ghi hình, nhiều người xem, TURN, rtsps/TLS hay relay ra Internet.
+Phạm vi MVP (cứng): 1 camera, 1 peer, RTP interleaved TCP, video H.264 + audio G.711/Opus pass-through hoặc AAC→PCMA transcode (D33.9). Không gồm PTZ, cấu hình camera, ghi hình, nhiều người xem, TURN, rtsps/TLS hay relay ra Internet.
 
 ## Kiến trúc
 
 ```
 Camera RTSP ──TCP──▶ rtsp_client ──RTP──▶ h264 (depacketize → Annex-B) ──▶ session pump ──▶ webrtc track ──▶ Browser
+                                   └──RTP──▶ audio (AAC→PCMA / pass-through) ──┘
 ```
 
 - `src/main.rs`: HTTP server Axum cổng 8765 (mặc định `127.0.0.1`). `POST /api/offer` nhận SDP offer, trả SDP answer; khóa **một session duy nhất** (session thứ hai nhận `409 session_active`). Không có `--rtsp-url` ⇒ endpoint trả `501` fail-closed.
 - `src/rtsp.rs`: parse URL `rtsp://` (từ chối `rtsps://` và URL có username/password) + guardrail IP private/loopback.
-- `src/rtsp_client.rs`: RTSP 1.0 async — `OPTIONS → DESCRIBE (SDP) → SETUP (RTP/AVP/TCP;interleaved=0-1) → PLAY`; đọc frame interleaved `$<ch:1><len:2>` cùng socket; **Digest MD5 (qop=auth) và Basic auth**; credential qua `CredentialSource` — chuẩn bị sẵn lúc startup (`--password-env`) hoặc prompt ẩn per-challenge; tách reader task riêng **không bao giờ bị cancel giữa chừng frame** (tránh desync stream).
+- `src/rtsp_client.rs`: RTSP 1.0 async — `OPTIONS → DESCRIBE (SDP) → SETUP video (interleaved=0-1) → SETUP audio (interleaved=2-3, best-effort — lỗi chỉ giảm về video-only) → PLAY`; đọc frame interleaved `$<ch:1><len:2>` cùng socket; **Digest MD5 (qop=auth) và Basic auth**; credential qua `CredentialSource` — chuẩn bị sẵn lúc startup (`--password-env`) hoặc prompt ẩn per-challenge; tách reader task riêng **không bao giờ bị cancel giữa chừng frame** (tránh desync stream).
 - `src/rtp_h264.rs`: parser RTP v2 (CSRC/extension/padding) + phân loại H.264 single-NAL/FU-A.
+- `src/audio.rs`: parser `m=audio` của SDP camera (ưu tiên **Opus > PCMA > PCMU** pass-through; **AAC/MPEG4-GENERIC** transcode) + ingest audio: AAC decode **thuần Rust** bằng symphonia (AU RFC 3640) → downmix mono → linear resample về 8 kHz → a-law G.711 (bảng đối chiếu Sun g711.c). Audio **best-effort**: mọi lỗi chỉ warn + drop packet, không bao giờ làm chết stream video.
 - `src/h264.rs`: depacketizer stateful per-SSRC — ráp FU-A, gom access unit theo timestamp/marker, cache SPS/PPS và chèn trước IDR khi thiếu (output Annex-B, tương thích `H264Payloader` của webrtc-rs); seq gap ⇒ bỏ fragment/frame dở.
-- `src/webrtc.rs`: tạo peer connection + track `video/h264 clock 90000`, answer non-trickle (đợi ICE gathering xong mới trả SDP); **mDNS tắt hẳn** (`MulticastDnsMode::Disabled` — server không resolve candidate `.local` của Chrome, connection đi qua prflx; resolve qua mDNS nội bộ từng làm ICE agent kẹt vòng lặp `discard success message` vì source-IP lệch); **watchdog 45s** — peer chưa Connected thì đóng pc, nhả slot và log ICE state cuối (tránh pc zombie giữ slot vĩnh viễn khi browser biến mất mà không có pair nào để ICE chuyển Failed).
-- `src/session.rs`: pump RTP → depacketize → `write_sample` (duration từ delta timestamp 90kHz), keepalive RTSP theo `timeout` của camera (mặc định 25s), teardown khi browser ngắt.
+- `src/webrtc.rs`: tạo peer connection + track `video/h264 clock 90000` + track audio (PCMA/PCMU/Opus) **luôn có khi browser offer m=audio** — camera không có audio thì track im lặng, SDP vẫn hợp lệ; answer non-trickle (đợi ICE gathering xong mới trả SDP); **mDNS tắt hẳn** (`MulticastDnsMode::Disabled` — server không resolve candidate `.local` của Chrome, connection đi qua prflx; resolve qua mDNS nội bộ từng làm ICE agent kẹt vòng lặp `discard success message` vì source-IP lệch); **watchdog 45s** — peer chưa Connected thì đóng pc, nhả slot và log ICE state cuối (tránh pc zombie giữ slot vĩnh viễn khi browser biến mất mà không có pair nào để ICE chuyển Failed).
+- `src/session.rs`: pump RTP → depacketize → `write_sample` (duration từ delta timestamp 90kHz); audio qua `AudioPump` (duration = 125 µs/byte PCMA hoặc delta timestamp theo clock rate của camera), keepalive RTSP theo `timeout` của camera (mặc định 25s), teardown khi browser ngắt.
 - `web/index.html`: trang tạo offer bằng RTCPeerConnection của browser, POST lên server, hiển thị trạng thái/lỗi.
 
 ## Chạy
@@ -135,8 +137,8 @@ ba đường: candidate IP thật, offer `.local` (nối qua prflx), và prflx-o
 
 ## Kiểm thử và xác minh
 
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` — **đã chạy, 27/27 test pass** (23 unit + 3 loopback ICE + 1 đọc offer thật của Chrome).
-- Test phủ: parse URL/guardrail IP, RTP header (padding/extension/CSRC), phân loại NAL/FU-A, ráp FU-A + ranh giới frame + chèn SPS/PPS + seq gap, Digest auth khớp ví dụ RFC 2617, Basic base64, parse challenge quote/unquote, parse SDP (control `*`/relative/absolute, chọn PT H264), parse response head.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` — **đã chạy, 40/40 test pass** (36 unit — gồm 12 test audio — + 3 loopback ICE + 1 đọc offer thật của Chrome).
+- Test phủ: parse URL/guardrail IP, RTP header (padding/extension/CSRC), phân loại NAL/FU-A, ráp FU-A + ranh giới frame + chèn SPS/PPS + seq gap, Digest auth khớp ví dụ RFC 2617, Basic base64, parse challenge quote/unquote, parse SDP (control `*`/relative/absolute, chọn PT H264), parse response head; audio — parse SDP audio + thứ tự ưu tiên codec + fmtp AAC, AU RFC 3640 (kể cả payload lỗi), anchor a-law + ranh giới segment, resampler (hằng số đúng qua chunk, đúng tỉ lệ 44.1k→8k).
 - **Loopback WebRTC** (`tests/ice_loopback.rs`): webrtc-rs peer nối được `handle_offer` qua 3 đường — candidate IP thật, mDNS `.local` (QueryAndGather), và **prflx-only** (offer bị strip hết candidate). Fixa `tests/fixtures/chrome_offer.sdp` là offer thật do headless Chrome sinh ra; `tests/chrome_offer.rs` khẳng định answer không reject m-line, không lộ `.local`, còn H264.
 - E2E với Chrome thật qua probe (mục Debug ở trên): connected + zombie recovery đã xác minh.
 - **Đã xác minh với camera thật** (2026-12-11): probe Chrome headless nối `rtsp://192.168.1.16:554/live` (Digest auth bằng mật khẩu trong env file, 0600) — `ice:connected · conn:connected` ngay lần đầu. Luồng RTP thật + auth thật + browser decode video đều OK.

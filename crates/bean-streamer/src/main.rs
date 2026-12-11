@@ -15,10 +15,11 @@ use clap::Parser;
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
+use bean_streamer::audio::{AudioIngest, SdpAudioCodec, ingest_for_codec};
 use bean_streamer::rtsp::{RtspEndpoint, parse_endpoint};
 use bean_streamer::rtsp_client::{CredentialSource, Credentials, RtspClient};
-use bean_streamer::session;
-use bean_streamer::webrtc::handle_offer;
+use bean_streamer::session::{self, AudioPump};
+use bean_streamer::webrtc::{AudioTrackKind, handle_offer};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const CAMERA_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -194,10 +195,10 @@ async fn start_session(
     offer_sdp: &str,
     run_id: &str,
 ) -> Result<String, StartError> {
-    let answer = handle_offer(offer_sdp)
-        .await
-        .map_err(|e| StartError::Offer(format!("could not process the SDP offer: {e}")))?;
-
+    // Camera first: the negotiated audio codec decides what the WebRTC answer
+    // announces, so the RTSP handshake must happen before the offer is applied.
+    // (On an offer error after this point the TCP connection is simply dropped;
+    // the camera times the session out on its own.)
     let source: Box<dyn CredentialSource> = match (&camera.username, &camera.password) {
         (Some(username), Some(password)) => Box::new(PreparedCredentialSource {
             username: username.clone(),
@@ -214,29 +215,64 @@ async fn start_session(
     .await;
     let mut client = match connect {
         Ok(Ok(client)) => client,
-        Ok(Err(e)) => {
-            let _ = answer.pc.close().await;
-            return Err(StartError::Camera(format!("camera connection failed: {e}")));
-        }
-        Err(_) => {
-            let _ = answer.pc.close().await;
-            return Err(StartError::Camera("camera connection timed out".to_owned()));
-        }
+        Ok(Err(e)) => return Err(StartError::Camera(format!("camera connection failed: {e}"))),
+        Err(_) => return Err(StartError::Camera("camera connection timed out".to_owned())),
     };
 
-    if let Err(e) = client.handshake(&*source).await {
-        let _ = answer.pc.close().await;
-        return Err(StartError::Camera(format!("camera handshake failed: {e}")));
-    }
+    let negotiated = match client.handshake(&*source).await {
+        Ok(negotiated) => negotiated,
+        Err(e) => return Err(StartError::Camera(format!("camera handshake failed: {e}"))),
+    };
 
-    let (stream, reader_task) = client.into_play_stream();
+    // What the camera speaks maps onto what the answer announces; AAC is
+    // transcoded to PCMA below, so it announces PCMA too.
+    let audio_kind =
+        negotiated
+            .audio
+            .as_ref()
+            .map(|negotiated_audio| match negotiated_audio.track.codec {
+                SdpAudioCodec::Pcmu => AudioTrackKind::Pcmu,
+                SdpAudioCodec::Pcma | SdpAudioCodec::Aac { .. } => AudioTrackKind::Pcma,
+                SdpAudioCodec::Opus => AudioTrackKind::Opus,
+            });
+
+    let answer = handle_offer(offer_sdp, audio_kind)
+        .await
+        .map_err(|e| StartError::Offer(format!("could not process the SDP offer: {e}")))?;
+
+    // The audio pump exists only when both sides agreed on an audio track; if
+    // the ingest cannot be built the session continues video-only.
+    let audio_pump = match (&negotiated.audio, &answer.audio_track) {
+        (Some(negotiated_audio), Some(audio_track)) => {
+            match ingest_for_codec(&negotiated_audio.track.codec) {
+                Ok(ingest) => Some(AudioPump::new(
+                    audio_track.clone(),
+                    ingest.unwrap_or(AudioIngest::PassThrough),
+                    negotiated_audio.track.payload_type,
+                    negotiated_audio.track.clock_rate,
+                    matches!(negotiated_audio.track.codec, SdpAudioCodec::Opus),
+                )),
+                Err(e) => {
+                    warn!("audio ingest unavailable, continuing video-only: {e}");
+                    None
+                }
+            }
+        }
+        _ => None,
+    };
+
+    let audio_channel = negotiated
+        .audio
+        .as_ref()
+        .map(|negotiated_audio| negotiated_audio.rtp_channel);
+    let (stream, reader_task) = client.into_play_stream(audio_channel);
     let pc = answer.pc.clone();
     let track = answer.track.clone();
     let closed = answer.closed.clone();
     let active = state.active.clone();
     let cleanup_run_id = run_id.to_owned();
     tokio::spawn(async move {
-        session::pump(stream, track, pc.clone(), closed).await;
+        session::pump(stream, track, audio_pump, pc.clone(), closed).await;
         let _ = pc.close().await;
         let mut active = active.lock().await;
         if active.as_deref() == Some(cleanup_run_id.as_str()) {

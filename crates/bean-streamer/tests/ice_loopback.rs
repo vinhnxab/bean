@@ -94,7 +94,7 @@ async fn ice_loopback_connects_without_camera() {
     );
 
     // --- server side under test ---------------------------------------------
-    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&offer_sdp))
+    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&offer_sdp, None))
         .await
         .expect("handle_offer must return (gathering must not hang)")
         .expect("server handle_offer");
@@ -212,7 +212,7 @@ async fn ice_loopback_connects_with_mdns_candidates() {
         offer_candidates.join("\n")
     );
 
-    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&offer_sdp))
+    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&offer_sdp, None))
         .await
         .expect("handle_offer must return (gathering must not hang)")
         .expect("server handle_offer");
@@ -281,7 +281,7 @@ async fn ice_loopback_connects_without_any_remote_candidates() {
         .collect();
     assert!(candidate_lines(&stripped_offer).is_empty());
 
-    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&stripped_offer))
+    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&stripped_offer, None))
         .await
         .expect("handle_offer must return (gathering must not hang)")
         .expect("server handle_offer");

@@ -31,6 +31,8 @@ env_logger = "0.11"
 hex = "0.4"
 log = "0.4"
 md-5 = "0.10"
+# Decode AAC-LC (audio track RTSP) thành PCM — pure Rust, chọn đúng codec cần.
+symphonia = { version = "0.5", default-features = false, features = ["aac"] }
 rpassword.workspace = true
 # Cùng feature-set với webrtc-dtls (std + ring). Build workspace hợp nhất feature
 # nên graph có thể bật cả ring lẫn aws-lc-rs trên cùng rustls 0.23 — khi đó

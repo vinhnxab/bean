@@ -10,12 +10,14 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use base64::Engine as _;
+use log::warn;
 use md5::{Digest as _, Md5};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpStream, lookup_host};
 use tokio::sync::mpsc;
 
+use crate::audio::SdpAudioTrack;
 use crate::rtsp::{RtspEndpoint, is_private_or_loopback_ip};
 
 const MAX_LINE_BYTES: usize = 8 * 1024;
@@ -288,7 +290,9 @@ pub fn parse_sdp_video_track(sdp: &str, describe_url: &str) -> Result<SdpVideoTr
     })
 }
 
-fn resolve_control_url(describe_url: &str, control: &str) -> String {
+/// Resolves an SDP control URL against the DESCRIBE URL. Shared with
+/// `crate::audio::parse_sdp_audio_track`, which resolves the audio track the same way.
+pub(crate) fn resolve_control_url(describe_url: &str, control: &str) -> String {
     if control == "*" || control.is_empty() {
         return describe_url.to_owned();
     }
@@ -310,6 +314,20 @@ fn resolve_control_url(describe_url: &str, control: &str) -> String {
     } else {
         format!("{base}/{control}")
     }
+}
+
+/// Audio side settled during handshake: the SDP track plus the interleaved TCP
+/// channel the camera actually assigned (it may reassign what we asked for).
+pub struct NegotiatedAudio {
+    pub track: SdpAudioTrack,
+    pub rtp_channel: u8,
+}
+
+/// Everything the handshake settled: the video track and, when the camera
+/// offers audio, the audio track with its interleaved channel.
+pub struct Negotiated {
+    pub video: SdpVideoTrack,
+    pub audio: Option<NegotiatedAudio>,
 }
 
 #[derive(Debug, Clone)]
@@ -375,6 +393,7 @@ enum Incoming {
 
 pub enum RtspMessage {
     VideoRtp(Vec<u8>),
+    AudioRtp(Vec<u8>),
     Response(RtspResponse),
 }
 
@@ -619,12 +638,12 @@ impl RtspClient {
         self.expect_success(second)
     }
 
-    /// OPTIONS -> DESCRIBE (auth) -> SETUP (TCP interleaved) -> PLAY (auth).
-    /// Returns the negotiated video track; afterwards use [`RtspClient::into_play_stream`].
+    /// OPTIONS -> DESCRIBE (auth) -> SETUP video (+ audio, best-effort) -> PLAY.
+    /// Returns both negotiated tracks; afterwards use [`RtspClient::into_play_stream`].
     pub async fn handshake(
         &mut self,
         source: &dyn CredentialSource,
-    ) -> Result<SdpVideoTrack, RtspError> {
+    ) -> Result<Negotiated, RtspError> {
         // Borrowed locals instead of `&self.core.*`: async fn calls capture the
         // receiver exclusively, so arguments must not borrow from `self`.
         let base_uri = self.core.base_uri.clone();
@@ -673,22 +692,82 @@ impl RtspClient {
             self.core.keepalive_secs = (seconds / 2).clamp(5, 30);
         }
 
+        // Audio is best-effort: parsed from the same DESCRIBE SDP, and any SETUP
+        // failure here only degrades the session to video-only.
+        let audio = match crate::audio::parse_sdp_audio_track(&sdp, &self.core.base_uri) {
+            Some(audio_track) => match self.setup_audio(&audio_track, source).await {
+                Ok(settled) => Some(settled),
+                Err(error) => {
+                    warn!("audio SETUP failed, continuing video-only: {error}");
+                    None
+                }
+            },
+            None => None,
+        };
+
         self.authenticated_request("PLAY", &base_uri, &[], source)
             .await?;
-        Ok(track)
+        Ok(Negotiated {
+            video: track,
+            audio,
+        })
+    }
+
+    /// SETUP for the audio track on interleaved channels 2-3. The camera may
+    /// reassign the channels; the response `Transport` header is authoritative
+    /// (defaults to our requested RTP channel 2 when it stays silent).
+    async fn setup_audio(
+        &mut self,
+        audio_track: &SdpAudioTrack,
+        source: &dyn CredentialSource,
+    ) -> Result<NegotiatedAudio, RtspError> {
+        let setup = self
+            .authenticated_request(
+                "SETUP",
+                &audio_track.control_url,
+                &[("Transport", "RTP/AVP/TCP;interleaved=2-3")],
+                source,
+            )
+            .await?;
+        let rtp_channel = setup
+            .header("Transport")
+            .and_then(|transport| {
+                transport
+                    .split(';')
+                    .find_map(|part| part.trim().strip_prefix("interleaved="))
+            })
+            .and_then(|pair| pair.split('-').next())
+            .and_then(|value| value.trim().parse::<u8>().ok())
+            .unwrap_or(2);
+        Ok(NegotiatedAudio {
+            track: audio_track.clone(),
+            rtp_channel,
+        })
     }
 
     /// Splits the connection for the streaming phase: a dedicated reader task that
     /// is never cancelled mid-frame, plus an owned writer for keepalive/teardown.
-    pub fn into_play_stream(self) -> (RtspStream, tokio::task::JoinHandle<()>) {
+    /// `audio_channel` is the interleaved channel carrying audio RTP (None = no
+    /// audio was negotiated); channel 0 stays video and 1 stays RTCP (dropped).
+    pub fn into_play_stream(
+        self,
+        audio_channel: Option<u8>,
+    ) -> (RtspStream, tokio::task::JoinHandle<()>) {
         let (tx, rx) = mpsc::channel(64);
         let mut reader = self.reader;
         let task = tokio::spawn(async move {
             loop {
                 match read_incoming(&mut reader).await {
                     Ok(Incoming::Interleaved { channel, data }) => {
-                        // channel 1 is RTCP; not needed for this MVP, dropped.
-                        if channel == 0 && tx.send(Ok(RtspMessage::VideoRtp(data))).await.is_err() {
+                        // channel 0 is video RTP, 1 is RTCP (dropped); the audio
+                        // channel — when negotiated — never overlaps those two.
+                        if channel == 0 {
+                            if tx.send(Ok(RtspMessage::VideoRtp(data))).await.is_err() {
+                                break;
+                            }
+                        } else if Some(channel) == audio_channel
+                            && tx.send(Ok(RtspMessage::AudioRtp(data))).await.is_err()
+                        {
                             break;
                         }
                     }

@@ -32,6 +32,7 @@
         status.textContent = 'Đang tạo WebRTC offer…';
         peer = new RTCPeerConnection({ iceServers: [] });
         peer.addTransceiver('video', { direction: 'recvonly' });
+        peer.addTransceiver('audio', { direction: 'recvonly' });
         peer.ontrack = event => { video.srcObject = event.streams[0]; };
         const showStates = () => {
           if (peer) status.textContent = `ICE: ${peer.iceConnectionState} · kết nối: ${peer.connectionState}`;

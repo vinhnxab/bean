@@ -17,7 +17,7 @@ async fn chrome_offer_produces_usable_answer() {
     ))
     .expect("read chrome_offer.sdp fixture");
 
-    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&offer_sdp))
+    let answer = tokio::time::timeout(Duration::from_secs(15), handle_offer(&offer_sdp, None))
         .await
         .expect("handle_offer must return (gathering must not hang)")
         .expect("server handle_offer");

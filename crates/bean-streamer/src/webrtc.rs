@@ -1,4 +1,5 @@
-//! Browser-facing WebRTC side: one H.264 send track, one peer per process (MVP).
+//! Browser-facing WebRTC side: one H.264 video send track plus, when the browser
+//! offers audio, one audio send track. One peer per process (MVP).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,8 +22,36 @@ use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSampl
 pub struct WebRtcAnswer {
     pub pc: Arc<RTCPeerConnection>,
     pub track: Arc<TrackLocalStaticSample>,
+    /// Present whenever the browser offered an `m=audio` section (silent when
+    /// the camera has no usable audio).
+    pub audio_track: Option<Arc<TrackLocalStaticSample>>,
     pub answer_sdp: String,
     pub closed: watch::Receiver<bool>,
+}
+
+/// The audio codec announced in the answer. `register_default_codecs()` already
+/// ships PCMA/PCMU/Opus, so only the capability parameters differ per kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioTrackKind {
+    Pcma,
+    Pcmu,
+    Opus,
+}
+
+impl AudioTrackKind {
+    fn capability(self) -> RTCRtpCodecCapability {
+        let (mime_type, clock_rate, channels) = match self {
+            Self::Pcma => ("audio/PCMA", 8_000, 1),
+            Self::Pcmu => ("audio/PCMU", 8_000, 1),
+            Self::Opus => ("audio/opus", 48_000, 2),
+        };
+        RTCRtpCodecCapability {
+            mime_type: mime_type.to_owned(),
+            clock_rate,
+            channels,
+            ..Default::default()
+        }
+    }
 }
 
 /// If ICE has not connected this long after the answer was produced, the peer
@@ -30,7 +59,10 @@ pub struct WebRtcAnswer {
 /// without teardown would otherwise keep its sockets and the peer slot forever).
 const CONNECT_WATCHDOG: Duration = Duration::from_secs(45);
 
-pub async fn handle_offer(offer_sdp: &str) -> anyhow::Result<WebRtcAnswer> {
+pub async fn handle_offer(
+    offer_sdp: &str,
+    audio: Option<AudioTrackKind>,
+) -> anyhow::Result<WebRtcAnswer> {
     crate::ensure_crypto_provider();
 
     let mut media_engine = MediaEngine::default();
@@ -68,6 +100,26 @@ pub async fn handle_offer(offer_sdp: &str) -> anyhow::Result<WebRtcAnswer> {
     // The send track must exist before the remote offer is applied so the answer
     // negotiates a media section for it.
     pc.add_track(track.clone()).await.context("add track")?;
+
+    // If the browser offered an audio section we must answer with an audio
+    // track — even a silent one when the camera has none — or the browser's
+    // audio transceiver stays unanswered and negotiation degrades.
+    let offer_has_audio = offer_sdp
+        .lines()
+        .any(|line| line.trim_start().starts_with("m=audio"));
+    let audio_track = if offer_has_audio {
+        let audio_track = Arc::new(TrackLocalStaticSample::new(
+            audio.unwrap_or(AudioTrackKind::Pcma).capability(),
+            "bean-audio".to_owned(),
+            "bean-stream".to_owned(),
+        ));
+        pc.add_track(audio_track.clone())
+            .await
+            .context("add audio track")?;
+        Some(audio_track)
+    } else {
+        None
+    };
 
     let offer = RTCSessionDescription::offer(offer_sdp.to_owned()).context("parse SDP offer")?;
     pc.set_remote_description(offer)
@@ -146,6 +198,7 @@ pub async fn handle_offer(offer_sdp: &str) -> anyhow::Result<WebRtcAnswer> {
     Ok(WebRtcAnswer {
         pc,
         track,
+        audio_track,
         answer_sdp: local.sdp,
         closed: closed_rx,
     })
