@@ -1,0 +1,52 @@
+[package]
+name = "bean-streamer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Relay RTSP H.264 -> WebRTC cho mot camera (M35): thu vien + tool `streamer_*` + binary dich vu"
+
+[lints]
+workspace = true
+
+[lib]
+name = "bean_streamer"
+path = "src/lib.rs"
+
+# Binary dịch vụ chạy độc lập (systemd --user qua scripts/streamerctl). Bean không
+# nhúng server media này vào tiến trình chính — SRP: relay giữ slot WebRTC/RTSP riêng,
+# bean chỉ điều khiển qua `streamerctl` (tool `streamer_status`/`streamer_control`).
+[[bin]]
+name = "bean-streamer"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum = { workspace = true, features = ["json"] }
+base64.workspace = true
+bytes = "1"
+clap.workspace = true
+env_logger = "0.11"
+hex = "0.4"
+log = "0.4"
+md-5 = "0.10"
+rpassword.workspace = true
+# Cùng feature-set với webrtc-dtls (std + ring). Build workspace hợp nhất feature
+# nên graph có thể bật cả ring lẫn aws-lc-rs trên cùng rustls 0.23 — khi đó
+# rustls không tự chọn được provider và panic lúc DTLS handshake. src/lib.rs cài
+# tường minh ring qua ensure_crypto_provider().
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "rt"] }
+tokio-util.workspace = true
+url.workspace = true
+webrtc = "0.11"
+bean-tools.workspace = true
+bean-types.workspace = true
+async-trait.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

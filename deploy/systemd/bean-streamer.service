@@ -1,0 +1,32 @@
+[Unit]
+Description=Bean Streamer — RTSP H.264 to WebRTC relay (one camera, one peer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Cấu hình (URL camera, username) và mật khẩu camera đều nằm trong env file;
+# streamer đọc mật khẩu qua --password-env (BEAN_STREAMER_CAMERA_PASSWORD).
+# File này KHÔNG chứa secret — sh đọc env lúc chạy, journal không thấy giá trị.
+EnvironmentFile=-%h/.config/bean-streamer/env
+ExecStart=/bin/sh -c 'exec /home/bean/dev/bean/target/release/bean-streamer --rtsp-url "$BEAN_STREAMER_RTSP_URL" --username "$BEAN_STREAMER_USERNAME" --password-env BEAN_STREAMER_CAMERA_PASSWORD'
+Restart=on-failure
+RestartSec=3
+
+# Hardening: relay chỉ cần network + đọc binary; không ghi file nào (log vào journald).
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

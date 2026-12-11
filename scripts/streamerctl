@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# streamerctl — quản lý Bean Streamer (relay RTSP→WebRTC, M35) như một dịch vụ
+# systemd --user, ĐÚNG MỘT instance. Binary nằm trong workspace bean
+# (target/release/bean-streamer, crate crates/bean-streamer).
+#
+# Vòng đời delegate sang systemctl --user để systemd làm supervisor duy nhất
+# (tự restart khi lỗi, log vào journald, sống sót khi đóng terminal) — cùng mẫu
+# với scripts/beanctl. Bean điều khiển dịch vụ này qua tool `streamer_status` /
+# `streamer_control`, chúng gọi chính script này (argv cố định, không qua shell).
+#
+# Cách dùng:
+#   streamerctl install    # build release crate bean-streamer + cài unit + env mẫu (0600)
+#   streamerctl start      # khởi động dịch vụ
+#   streamerctl stop       # dừng
+#   streamerctl restart    # dùng sau khi build binary mới hoặc sửa env
+#   streamerctl status     # trạng thái unit + tiến trình + port
+#   streamerctl logs ...   # journalctl --user -u bean-streamer (mặc định -n 200)
+#   streamerctl run        # chạy FOREGROUND (debug; KHÔNG qua systemd)
+#
+# Secret: mật khẩu camera nằm trong ~/.config/bean-streamer/env (0600), KHÔNG
+# trong script hay unit file. Điền BEAN_STREAMER_CAMERA_PASSWORD tại đó.
+
+set -uo pipefail
+
+REPO="/home/bean/dev/bean"
+BIN="$REPO/target/release/bean-streamer"
+ENV_DIR="$HOME/.config/bean-streamer"
+ENV_FILE="$ENV_DIR/env"
+UNIT="bean-streamer.service"
+UNIT_FILE="$HOME/.config/systemd/user/$UNIT"
+PORT=8765
+
+unit_installed() { [ -f "$UNIT_FILE" ]; }
+unit_active() { systemctl --user is-active --quiet "$UNIT" 2>/dev/null; }
+
+# Tiến trình streamer thật: đối chiếu /proc/<pid>/exe (tránh bắt nhầm shell
+# đang gọi script này — cùng lỗi đã gặp với beanctl K27).
+streamer_pids() {
+  local pid exe
+  for pid in $(pgrep -f "bean-streamer" 2>/dev/null || true); do
+    [ "$pid" = "$$" ] && continue
+    exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null) || continue
+    case "$exe" in */bean-streamer) echo "$pid" ;; esac
+  done
+}
+
+# Dừng instance manual (ngoài systemd) — SIGTERM, chờ 10s, rồi SIGKILL.
+stop_manual() {
+  local pids alive pid state
+  pids=$(streamer_pids | tr '\n' ' ')
+  pids="${pids% }"
+  [ -z "$pids" ] && return 0
+  echo "Đang dừng instance thủ công: $(echo $pids | tr '\n' ' ')"
+  kill -TERM $pids 2>/dev/null
+  for _ in $(seq 1 10); do
+    alive=""
+    for pid in $pids; do
+      state=$(cut -d' ' -f3 "/proc/$pid/stat" 2>/dev/null) || continue
+      [ "$state" = "Z" ] && continue
+      alive="1"
+    done
+    [ -z "$alive" ] && return 0
+    sleep 1
+  done
+  kill -KILL $pids 2>/dev/null
+}
+
+env_template() {
+  cat >"$ENV_FILE" <<'ENVEOF'
+# Bean Streamer — cấu hình chạy dịch vụ (file này chứa SECRET, giữ 0600).
+# Điền URL và mật khẩu camera thật rồi chạy: streamerctl restart
+BEAN_STREAMER_RTSP_URL=rtsp://192.168.1.16:554/live
+BEAN_STREAMER_USERNAME=admin
+BEAN_STREAMER_CAMERA_PASSWORD=thay-mat-khau-camera-o-day
+ENVEOF
+  chmod 0600 "$ENV_FILE"
+}
+
+cmd_install() {
+  echo "==> cargo build --release -p bean-streamer"
+  (cd "$REPO" && cargo build --release --locked -p bean-streamer) || exit 1
+  mkdir -p "$ENV_DIR" "$(dirname "$UNIT_FILE")"
+  cp "$REPO/deploy/systemd/$UNIT" "$UNIT_FILE" || exit 1
+  systemctl --user daemon-reload
+  if [ ! -f "$ENV_FILE" ]; then
+    env_template
+    echo "==> Đã tạo $ENV_FILE (0600) — ĐIỀN mật khẩu camera thật vào đó."
+  else
+    chmod 0600 "$ENV_FILE"
+    echo "==> Giữ nguyên $ENV_FILE đã có."
+  fi
+  # Dọn bản binary cũ cài tay tại ~/.local/bin (trước khi tích hợp vào repo).
+  if [ -x "$HOME/.local/bin/bean-streamer" ]; then
+    rm -f "$HOME/.local/bin/bean-streamer"
+    echo "==> Đã xoá ~/.local/bin/bean-streamer (binary giờ chạy thẳng từ repo)."
+  fi
+  echo "==> Xong. Bật chạy cùng phiên đăng nhập:  loginctl enable-linger"
+  echo "    Khởi động: streamerctl start"
+}
+
+case "${1:-status}" in
+  install) cmd_install ;;
+  start)
+    if ! unit_installed; then echo "Chưa cài — chạy: streamerctl install" >&2; exit 1; fi
+    unit_active || stop_manual
+    systemctl --user start "$UNIT"
+    sleep 1
+    systemctl --user --no-pager status "$UNIT" | head -5
+    ;;
+  stop)
+    systemctl --user stop "$UNIT" 2>/dev/null || true
+    stop_manual
+    echo "Đã dừng."
+    ;;
+  restart)
+    if unit_installed; then
+      systemctl --user restart "$UNIT"
+      sleep 1
+      systemctl --user --no-pager status "$UNIT" | head -5
+    else
+      stop_manual
+      echo "Chưa cài unit — chạy: streamerctl install" >&2
+      exit 1
+    fi
+    ;;
+  status)
+    if unit_installed; then
+      echo "Unit systemd --user: $(systemctl --user is-enabled "$UNIT" 2>/dev/null) / $(systemctl --user is-active "$UNIT" 2>/dev/null)"
+    else
+      echo "Unit chưa cài (chạy: streamerctl install)."
+    fi
+    pids=$(streamer_pids)
+    n=$(echo "$pids" | grep -c . || true)
+    echo "Số tiến trình bean-streamer: $n"
+    echo "$pids" | while read -r p; do
+      [ -n "$p" ] || continue
+      echo "  pid $p (đã chạy $(ps -o etime= -p "$p" | tr -d ' ')): $(readlink -f /proc/$p/exe 2>/dev/null)"
+    done
+    ss -ltn 2>/dev/null | grep ":$PORT" | sed 's/^/  /' || true
+    ;;
+  logs)
+    shift
+    journalctl --user -u "$UNIT" "${@:--n 200}" --no-pager
+    ;;
+  run)
+    # Foreground cho debug: nạp env file rồi exec binary từ repo.
+    stop_manual
+    if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
+    [ -x "$BIN" ] || { echo "Chưa có $BIN — chạy: streamerctl install" >&2; exit 1; }
+    exec "$BIN" \
+      --rtsp-url "${BEAN_STREAMER_RTSP_URL:?thiếu BEAN_STREAMER_RTSP_URL trong $ENV_FILE}" \
+      --username "${BEAN_STREAMER_USERNAME:?thiếu BEAN_STREAMER_USERNAME}" \
+      --password-env BEAN_STREAMER_CAMERA_PASSWORD
+    ;;
+  *) echo "Dùng: streamerctl {install|start|stop|restart|status|logs|run}" >&2; exit 2 ;;
+esac

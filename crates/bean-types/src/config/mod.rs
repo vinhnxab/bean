@@ -92,7 +92,9 @@ pub use enums::{
 };
 pub use error::ConfigError;
 pub use hooks::{DEFAULT_HOOK_TIMEOUT_SECONDS, HookEntry, HookPhase, MAX_HOOK_TIMEOUT_SECONDS};
-pub use integrations::{BrowserConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings};
+pub use integrations::{
+    BrowserConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings, StreamerConfig,
+};
 pub use llm::{
     DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_PROFILE_NAME, EmbeddingConfig, LearningConfig, LlmConfig,
     LlmProfile, LlmProfileInvalid, WebSearchConfig, default_max_tokens, validate_profile_name,
@@ -130,6 +132,10 @@ pub const BROWSER_TOOL_GROUP: &str = "browser";
 /// Tên nhóm tool QA trong `[tools] enabled` (M27).
 pub const QA_TOOL_GROUP: &str = "qa";
 
+/// Tên nhóm tool streamer trong `[tools] enabled` (M35) — điều khiển dịch vụ
+/// relay RTSP→WebRTC; vẫn cần `[streamer].enabled = true` mới đăng ký.
+pub const STREAMER_TOOL_GROUP: &str = "streamer";
+
 /// Tên nhóm tool Bean World trong `[tools] enabled` — bảng công việc
 /// `Project → Task → Note` dùng chung giữa người thật (UI/REST) và agent
 /// (tool `work_*`).
@@ -149,6 +155,7 @@ pub const KNOWN_TOOL_GROUPS: &[&str] = &[
     BILLING_TOOL_GROUP,
     QA_TOOL_GROUP,
     WORK_TOOL_GROUP,
+    STREAMER_TOOL_GROUP,
 ];
 
 /// Tên nhóm tool billing trong `[tools] enabled`.
@@ -189,6 +196,12 @@ pub const DEV_READ_TAG: &str = "dev-read";
 
 /// Tag RBAC cho phép chạy bộ test.
 pub const TEST_RUN_TAG: &str = "test-run";
+
+/// Tag RBAC của domain streamer (M35) — thấy/cọp `streamer_status`/`streamer_control`.
+///
+/// Tag riêng, không dùng lại `infra-read`/`infra-scan`: điều khiển camera relay là
+/// quyền hành động trên dịch vụ systemd riêng, không suy ra được từ quyền đọc hạ tầng.
+pub const STREAMER_TAG: &str = "streamer-control";
 
 /// Tên project mặc định — ánh xạ tới `agent.workspace` (M21.1).
 pub const DEFAULT_PROJECT: &str = "default";
@@ -237,6 +250,8 @@ pub struct Config {
     pub marketing: MarketingConfig,
     /// `[qa]` — domain chạy test suite cho vai trò `qa` (M27).
     pub qa: QaConfig,
+    /// `[streamer]` — điều khiển dịch vụ relay RTSP→WebRTC cho camera (M35).
+    pub streamer: StreamerConfig,
     /// `[voice]` — push-to-talk trên web (M27).
     pub voice: VoiceConfig,
     /// `[[projects]]` — project profile (M21.1). Rỗng ⇒ chỉ có project `default`

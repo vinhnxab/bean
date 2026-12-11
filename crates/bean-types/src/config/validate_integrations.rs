@@ -224,6 +224,50 @@ impl Config {
     }
 }
 impl Config {
+    /// Kiểm tra `[streamer]` (M35).
+    ///
+    /// Tắt thì bỏ qua (người dùng có thể đang soạn cấu hình). Bật mà cấu hình hỏng
+    /// phải báo NGAY lúc nạp — spawn đường dẫn sai lúc tool được gọi chỉ cho lỗi mờ
+    /// nhạt và model không có cách nào tự sửa.
+    pub(super) fn validate_streamer(&self) -> Result<(), ConfigError> {
+        let streamer = &self.streamer;
+        if !streamer.enabled {
+            return Ok(());
+        }
+        let ctl = streamer.ctl.trim();
+        if ctl.is_empty() {
+            return Err(invalid(
+                "[streamer].ctl không được để trống; đặt đường dẫn tới scripts/streamerctl",
+            ));
+        }
+        if ctl.chars().count() > 4_096 {
+            return Err(invalid(
+                "[streamer].ctl quá dài; đây là đường dẫn, không phải nội dung",
+            ));
+        }
+        if ctl.contains('\0') {
+            return Err(invalid("[streamer].ctl chứa ký tự NUL"));
+        }
+        if streamer.timeout_seconds == 0 {
+            return Err(invalid(
+                "[streamer].timeout_seconds = 0 khiến mọi lần gọi đều hết hạn ngay",
+            ));
+        }
+        if streamer.timeout_seconds > 300 {
+            return Err(invalid(
+                "[streamer].timeout_seconds > 300 — systemctl không cần tới 5 phút; \
+                 giá trị lớn chỉ giữ slot agent loop vô ích",
+            ));
+        }
+        if streamer.logs_tail_lines > 500 {
+            return Err(invalid(
+                "[streamer].logs_tail_lines > 500 — log journald bọc untrusted, quá dài \
+                 sẽ phình context; dùng trong khoảng 0..=500",
+            ));
+        }
+        Ok(())
+    }
+
     /// Kiểm tra `[marketing]` (M24).
     pub(super) fn validate_marketing(&self) -> Result<(), ConfigError> {
         let env = self.marketing.api_key_env.trim();

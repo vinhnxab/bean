@@ -174,3 +174,43 @@ impl Default for BrowserConfig {
         }
     }
 }
+
+/// Cấu hình `[streamer]` — điều khiển dịch vụ relay RTSP→WebRTC cho camera (M35).
+///
+/// Kiến trúc: relay chạy **tách tiến trình** (`bean-streamer`, systemd --user qua
+/// `scripts/streamerctl`) — bean KHÔNG nhúng server media vào tiến trình chính
+/// (SRP: relay giữ slot WebRTC/RTSP riêng, crash của nó không kéo bean). Bean chỉ
+/// gọi `streamerctl` qua hai tool `streamer_status` (Safe) và `streamer_control`
+/// (Confirm). Không có secret nào trong section này: mật khẩu camera nằm trong
+/// `~/.config/bean-streamer/env` (0600), streamer đọc qua `--password-env`.
+///
+/// **Mặc định tắt** (`enabled = false`): bản cài không có camera thì tool không
+/// xuất hiện trong payload gửi model.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StreamerConfig {
+    /// Bật nhóm tool streamer (còn phải có "streamer" trong `[tools].enabled`).
+    pub enabled: bool,
+    /// Đường dẫn tới script `streamerctl` (tuyệt đối hoặc tương đối với thư mục
+    /// chạy bean — production chạy với CWD = repo qua beanctl).
+    ///
+    /// Spawn trực tiếp bằng argv (không qua shell), script phải có exec bit.
+    /// Đường dẫn dài quá 4.096 ký tự bị `validate()` từ chối.
+    pub ctl: String,
+    /// Số giây chờ tối đa cho một lần gọi `streamerctl`. Quá hạn bị kill —
+    /// `systemctl` treo không được giữ slot của agent loop.
+    pub timeout_seconds: u64,
+    /// Số dòng log mặc định khi tool `streamer_status` được gọi kèm log journald.
+    pub logs_tail_lines: u32,
+}
+
+impl Default for StreamerConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            ctl: "scripts/streamerctl".to_string(),
+            timeout_seconds: 30,
+            logs_tail_lines: 40,
+        }
+    }
+}

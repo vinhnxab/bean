@@ -158,6 +158,7 @@ bean/
 │  ├─ bean-channels/                # telegram (bộ kênh cuối cùng: web + telegram)
 │  ├─ bean-web/                     # axum: auth, REST, WebSocket, endpoint voice, phục vụ UI nhúng, kiểu API (ts-rs)
 │  ├─ bean-speech/                  # STT/TTS push-to-talk: local (whisper.cpp + piper) hoặc ElevenLabs (M27)
+│  ├─ bean-streamer/                # relay RTSP H.264 → WebRTC + tool streamer_status/control (M35)
 │  ├─ bean-browser/                 # tool browser nội bộ
 │  ├─ bean-settings/                # kho secret `secrets.env` + dịch vụ thiết lập thống nhất (M29)
 │  ├─ bean-billing/                 # domain finance-readonly: đọc chi phí cloud (M22a)
@@ -846,6 +847,7 @@ Workspace: {workspace}. Current time: {now} ({timezone}).
 | M29 | Thiết lập & secrets thống nhất (UI + terminal) | `secrets.env` duy nhất chứa key; `bean secret set`/`bean config set`; `bean doctor` sạch; `make check` xanh |
 | M30 | Updater: `bean update` + GitHub Releases (D23) | Crate `bean-update` (GitHub/tải/verify sha256/tar-slip/ghi đè atomic) có test; workflow `.github/workflows/release.yml` build 5 target khi push tag `v*` kèm `SHA256SUMS`; `GET /api/update/check` admin-only; thẻ “Phiên bản & cập nhật” trong Cài đặt; `make check` xanh |
 | M31 | Restart trong ứng dụng (D29): banner + `POST /api/system/restart` | `GET /api/status` có `restart.required/reasons`; endpoint admin-only, 409 khi còn run; `bean update` ghi marker, `serve` xoá lúc boot; banner UI với “Khởi động lại ngay / Để sau”; `make check` xanh |
+| M35 | Bean Streamer tích hợp: relay RTSP→WebRTC + tool `streamer_status`/`streamer_control` (D33) | Crate `crates/bean-streamer` (lib + bin), relay chạy tiến trình riêng qua systemd `streamerctl`; tool spawn argv cố định không qua shell, tag riêng `streamer-control`, `streamer_status` Safe / `streamer_control` Confirm; `[streamer].enabled = false` mặc định; 27/27 test + E2E Chrome thật connected <1s |
 
 Trạng thái chi tiết, commit và phần còn thiếu của từng milestone: `docs/status-report.md` mục 2.
 

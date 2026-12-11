@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bean Streamer</title>
+  <style>
+    body { max-width: 850px; margin: 2rem auto; padding: 0 1rem; font: 16px/1.5 system-ui, sans-serif; color: #20242a; }
+    video { display: block; width: 100%; max-height: 65vh; background: #111; }
+    button { margin: 1rem 0; padding: .6rem 1rem; }
+    button:disabled { opacity: .5; }
+    code { background: #eef1f4; padding: .1rem .3rem; border-radius: 4px; }
+    #status { padding: .8rem; background: #f2f4f7; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Bean Streamer</h1>
+  <p>Relay RTSP H.264 → WebRTC (một camera, một peer). Server chỉ kết nối camera được cấu hình qua <code>--rtsp-url</code>; nếu chưa cấu hình, endpoint trả lỗi 501 có chủ ý.</p>
+  <video id="video" autoplay playsinline controls></video>
+  <button id="connect" type="button">Xem camera</button>
+  <div id="status" role="status">Chưa kết nối.</div>
+  <script>
+    const button = document.querySelector('#connect');
+    const status = document.querySelector('#status');
+    const video = document.querySelector('#video');
+    let peer;
+
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      if (peer) { peer.close(); peer = undefined; }
+      try {
+        status.textContent = 'Đang tạo WebRTC offer…';
+        peer = new RTCPeerConnection({ iceServers: [] });
+        peer.addTransceiver('video', { direction: 'recvonly' });
+        peer.ontrack = event => { video.srcObject = event.streams[0]; };
+        const showStates = () => {
+          if (peer) status.textContent = `ICE: ${peer.iceConnectionState} · kết nối: ${peer.connectionState}`;
+        };
+        peer.oniceconnectionstatechange = showStates;
+        peer.onconnectionstatechange = showStates;
+        await peer.setLocalDescription(await peer.createOffer());
+        await new Promise(resolve => {
+          if (peer.iceGatheringState === 'complete') return resolve();
+          const timeout = setTimeout(resolve, 3000);
+          peer.addEventListener('icegatheringstatechange', () => {
+            if (peer.iceGatheringState === 'complete') { clearTimeout(timeout); resolve(); }
+          });
+        });
+        const response = await fetch('/api/offer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: peer.localDescription.type, sdp: peer.localDescription.sdp })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(`${response.status} ${result.error}: ${result.detail}`);
+        await peer.setRemoteDescription(result);
+        const cand = peer.remoteDescription.sdp.split('\n').filter(l => l.startsWith('a=candidate:')).length;
+        status.textContent = `Đã nhận answer (${cand} candidate) · ICE: ${peer.iceConnectionState} · kết nối: ${peer.connectionState}`;
+      } catch (error) {
+        if (peer) { peer.close(); peer = undefined; }
+        status.textContent = `Không kết nối được: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

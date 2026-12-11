@@ -36,6 +36,7 @@ use bean_security::{
     web_fetch, web_search,
 };
 use bean_skills::{SkillCatalog, skill_tools};
+use bean_streamer::{streamer_control, streamer_status};
 use bean_tools::{
     Tool, ToolRegistry, builtin::memory_query, mcp::McpRuntime, strip_terminal_escapes,
 };
@@ -658,6 +659,24 @@ pub(crate) async fn build_registry(
         registry
             .register(qa_test(catalog, qa_sandbox))
             .context("đăng ký tool qa_test thất bại")?;
+    }
+    // (M35) Domain streamer: điều khiển dịch vụ relay RTSP→WebRTC cho camera qua
+    // `streamerctl`. Chỉ đăng ký khi `[streamer].enabled` **và** nhóm tool `streamer`
+    // bật; RBAC tag `streamer-control` quyết định role nào thấy (it-security,
+    // security-scan, admin). Lỗi cấu hình đã bị validate() chặn lúc nạp.
+    if config.streamer.enabled
+        && config
+            .tools
+            .enabled
+            .iter()
+            .any(|group| group == bean_types::config::STREAMER_TOOL_GROUP)
+    {
+        registry
+            .register(streamer_status(&config.streamer))
+            .context("đăng ký tool streamer_status thất bại")?;
+        registry
+            .register(streamer_control(&config.streamer))
+            .context("đăng ký tool streamer_control thất bại")?;
     }
     // (M24) Domain marketing. Chỉ đăng ký khi `marketing.enabled`; credential đọc từ
     // biến môi trường RIÊNG (validate chặn dùng chung với LLM/search/Telegram).

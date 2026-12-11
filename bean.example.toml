@@ -114,6 +114,30 @@ max_image_bytes = 4194304
 # nhóm HÀNH ĐỘNG cần tag `test-run` — CHỈ role QA. `browser_evaluate_script` luôn
 # `Dangerous` kể cả origin trong whitelist (chạy JS tuỳ ý ≈ thực thi mã).
 
+# ---------------------------------------------------------------------------
+# M35 — Bean Streamer: relay RTSP H.264 → WebRTC cho MỘT camera, do bean điều
+# khiển qua tool `streamer_status` (Safe) và `streamer_control` (Confirm).
+# ---------------------------------------------------------------------------
+#
+# Kiến trúc: relay chạy TÁCH TIẾN TRÌNH (`bean-streamer`, systemd --user qua
+# `scripts/streamerctl install`) — bean không nhúng server media vào tiến trình
+# chính. Mật khẩu camera KHÔNG nằm trong file này: điền vào
+# `~/.config/bean-streamer/env` (0600, streamer đọc qua `--password-env`).
+#
+# Phân quyền: role cần tag RBAC `streamer-control` trong `tool_tags` để thấy/cọp
+# hai tool (mặc định cấp cho `it-security`/`security-scan`).
+#
+# Cần cả "streamer" trong `[tools].enabled` mới thực sự đăng ký tool.
+[streamer]
+enabled = true
+# Đường dẫn tới script điều khiển (spawn trực tiếp, không qua shell). Tương đối
+# nghĩa là theo thư mục chạy bean — production chạy với CWD = repo.
+ctl = "scripts/streamerctl"
+# Trần thời gian một lần gọi streamerctl (systemctl treo không được giữ slot agent).
+timeout_seconds = 30
+# Số dòng log journald mặc định kèm theo `streamer_status` (0..=500; 0 = không kèm).
+logs_tail_lines = 40
+
 [voice]
 # Push-to-talk trên web (M27): giữ nút micro trong khung chat để nói thay vì gõ.
 # Lượt chat bắt đầu bằng voice chỉ chạy được tool mức `Safe`.

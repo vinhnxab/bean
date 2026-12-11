@@ -28,6 +28,7 @@ bean-scan.workspace = true
 # M29: kho secret thống nhất `secrets.env` + dịch vụ thiết lập.
 bean-settings.workspace = true
 bean-qa.workspace = true
+bean-streamer.workspace = true
 bean-llm.workspace = true
 bean-types.workspace = true
 # Eval runner: `bean eval run` — đo chất lượng agent bằng bộ task TOML.

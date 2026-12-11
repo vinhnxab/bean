@@ -1047,3 +1047,25 @@ Diễn tập đa agent cho thấy role `monitor`/`it-security` không có đư�
 fail ở leg `bean --test cli` vì môi trường máy (PostgreSQL 18 `plpgsql.so` lệch phiên bản
 `heap_datum_update_type` — lỗi hệ điều hành, không phải code): xác chứng bằng `git stash`
 rồi chạy lại test trên cây không sửa — fail y hệt.
+
+## 33. Bean Streamer tích hợp vào bean — relay RTSP→WebRTC (D33.x — 2026-12-11, milestone M35)
+
+`workspace/bean-streamer` (project độc lập, gitignored) chuyển thành crate
+`crates/bean-streamer` (lib `bean_streamer` + bin `bean-streamer`). Relay **một**
+camera RTSP H.264 ủy quyền → WebRTC cho browser; server chỉ nối camera được cấu
+hình qua `--rtsp-url`, chưa cấu hình ⇒ endpoint `501` fail-closed.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D33.1 | Streamer chạy **tiến trình riêng** do `systemd --user` giám sát (`scripts/streamerctl`, `deploy/systemd/bean-streamer.service`), KHÔNG nhúng server media vào tiến trình bean | SRP: bean không giữ socket RTSP/ICE trong lõi; relay sống/chết độc lập, restart bean không rớt camera | Quản lý hai binary + unit; `streamerctl install` build release riêng |
+| D33.2 | Agent điều khiển qua 2 tool `streamer_status` (Safe) / `streamer_control` (Confirm: start/stop/restart) — spawn `streamerctl` bằng **argv cố định** `tokio::process::Command`, không qua shell (D14.5), timeout qua `select!` + `kill_on_drop` | Không có đường injection vào shell; Confirm chặn agent tự làm rớt stream | Tool không đăng ký khi `[streamer].enabled = false` hoặc nhóm tool `"streamer"` không bật (mặc định tắt) |
+| D33.3 | Tag RBAC riêng `streamer-control` (`bean-types::STREAMER_TAG`), không tái dùng `infra-read` | Quyền "xem hạ tầng" ≠ quyền "điều khiển thiết bị"; role nào thấy tool do `[[roles]]` quyết — fail-closed M21 | admin (`"*"`) tự thấy; `it-security`/`security-scan` cần gắn tag tường minh trong `bean.toml` |
+| D33.4 | Output tool bọc `<untrusted_content>` (status + log tail của tiến trình ngoài lõi), set `untrusted_seen` | Log của tiến trình ngoài là nội dung nguồn ngoài lõi (mục 15.4) | Bật cờ ⇒ "cho phép trong phiên" bị vô hiệu sau lần đọc — chấp nhận, đúng chính sách untrusted |
+| D33.5 | mDNS của WebRTC **tắt hẳn** (`MulticastDnsMode::Disabled`); connection đi qua prflx | mDNS nội bộ resolve được candidate `.local` của Chrome nhưng source-IP lệch làm ICE agent kẹt vòng lặp `discard success message`; tắt đi thì browser connectivity-check tới server trực tiếp | Candidate `.local` bị bỏ qua — chỉ mất một đường nối thứ cấp |
+| D33.6 | Mật khẩu camera đọc **một lần lúc startup** qua `--password-env` (env file `~/.config/bean-streamer/env`, `0600`); prompt ẩn per-challenge chỉ là fallback | Camera thách thức auth **mỗi kết nối RTSP mới** — prompt giữa lúc xử lý `POST /api/offer` chặn answer, ICE chết vì đói 25–30s; chạy systemd không có tty | Đổi mật khẩu camera phải sửa env file + `streamerctl restart` |
+
+**Kiểm chứng:** 27/27 test crate pass ở vị trí mới (23 unit + 3 loopback ICE qua
+candidate IP thật / `.local` / prflx-only + 1 offer Chrome thật); E2E Chrome thật
+qua CDP: `connected` <1s ngay lần đầu, pc zombie sau SIGKILL được watchdog 45s dọn
+trong ~30s rồi retry thành công. `cargo clippy --all-targets` workspace sạch.
+Camera thật (RTP + auth thật, decode phía browser) **chưa** xác minh — cần thiết bị.
