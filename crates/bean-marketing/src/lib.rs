@@ -18,6 +18,11 @@
 
 mod draft;
 mod publish;
+mod social;
 
 pub use draft::{MarketingDraftParams, marketing_draft};
-pub use publish::{MarketingPublishParams, PublishClient, PublishError, marketing_publish};
+pub use publish::{
+    BearerPoster, MarketingPublishParams, PublishClient, PublishError, TokenResolver,
+    marketing_publish,
+};
+pub use social::{SocialAccountsListParams, social_accounts_list};

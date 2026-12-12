@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PageShell, Panel } from "@/components/ui/Page";
 import { useI18n } from "@/i18n";
 import { LIVE_ERROR_KEY } from "./protocol";
+import { RtmpConfig } from "./RtmpConfig";
 import { useLiveStream } from "./useLiveStream";
 
 /**
@@ -96,6 +97,8 @@ export function LivePage() {
         {status === "streaming" ? (
           <p className="text-xs text-muted-foreground">{t("live.hintOnePeer")}</p>
         ) : null}
+
+        <RtmpConfig />
       </Panel>
     </PageShell>
   );

@@ -27,7 +27,7 @@ use bean_core::{
     memory_tools, schedule_tools, work_tools,
 };
 use bean_llm::{FakeProvider, LlmProvider};
-use bean_marketing::{PublishClient, marketing_draft, marketing_publish};
+use bean_marketing::{PublishClient, marketing_draft, marketing_publish, social_accounts_list};
 use bean_memory::ToolOverride;
 use bean_qa::{SuiteCatalog, qa_test};
 use bean_scan::{ScanScope, ScannerCmd, security_scan};
@@ -697,16 +697,36 @@ pub(crate) async fn build_registry(
     // (M24) Domain marketing. Chỉ đăng ký khi `marketing.enabled`; credential đọc từ
     // biến môi trường RIÊNG (validate chặn dùng chung với LLM/search/Telegram).
     if config.marketing.enabled {
-        let store = secret_store(config);
-        let snapshot = secret_snapshot(&store);
+        // Tên riêng để không che `store: Arc<dyn Store>` của tham số hàm —
+        // `social_accounts_list` cần store dữ liệu, không phải kho secret.
+        let marketing_secrets = secret_store(config);
+        let snapshot = secret_snapshot(&marketing_secrets);
         let get_secret = bean_settings::env_first_lookup(snapshot.as_ref());
         let key = config
             .resolve_marketing_key_with(&get_secret)
             .context("đọc credential marketing thất bại")?;
-        let client = PublishClient::new(&config.marketing, key);
+        let secrets_path = marketing_secrets.path().to_path_buf();
+        let client = PublishClient::new(&config.marketing, key)
+            // (M37) Sổ tài khoản: token resolve từng lần gọi theo thứ tự
+            // env > secrets.env (D19.3) — token thêm qua UI sau khi bean start
+            // vẫn được dùng ngay, không cache trong client.
+            .with_accounts(
+                store.clone(),
+                Arc::new(move |name: &str| {
+                    if let Ok(value) = std::env::var(name)
+                        && !value.trim().is_empty()
+                    {
+                        return Some(SecretString::from(value));
+                    }
+                    bean_settings::SecretStore::new(secrets_path.clone())
+                        .snapshot()
+                        .ok()
+                        .and_then(|snapshot| snapshot.get(name))
+                }),
+            );
         if !client.is_configured() {
             tracing::warn!(
-                "marketing đang bật nhưng thiếu [marketing].base_url hoặc biến credential — \
+                "marketing đang bật nhưng chưa có cấu hình [marketing] và sổ tài khoản đang trống — \
                  marketing_publish sẽ ở CHẾ ĐỘ STUB, KHÔNG đăng được gì"
             );
         }
@@ -716,6 +736,11 @@ pub(crate) async fn build_registry(
         registry
             .register(marketing_draft())
             .context("đăng ký tool marketing_draft thất bại")?;
+        // (M37) Sổ tài khoản mạng xã hội — chỉ đọc; `account_id` trong output
+        // là khoá publish theo tài khoản ở Phase 2.
+        registry
+            .register(social_accounts_list(store.clone()))
+            .context("đăng ký tool social_accounts_list thất bại")?;
     }
     // (M26) Domain browser nội bộ — nói thẳng CDP, không qua MCP/npm. Chỉ đăng ký
     // khi BẬT `browser.enabled` **và** nhóm tool `browser` bật; Chrome không được

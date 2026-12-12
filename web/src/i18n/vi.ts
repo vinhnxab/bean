@@ -92,6 +92,7 @@ export const vi = {
   "nav.work": "Bean World",
   "nav.camera": "Camera",
   "nav.live": "Livestream",
+  "nav.marketing": "Marketing",
   "nav.audit": "Nhật ký audit",
   "nav.status": "Trạng thái",
   "nav.files": "Files",
@@ -320,7 +321,7 @@ export const vi = {
   "camera.errorNotConfigured":
     "Relay chưa cấu hình camera (thiếu --rtsp-url). Nhắn bean để kiểm tra streamer_status.",
   "camera.errorRelayDown":
-    "Dịch vụ streamer không phản hồi — nhắn bean để khởi động (streamer_control start). Lưu ý: từ ngoài mạng LAN (instabox) sẽ không xem được hình.",
+    "Không khởi động được dịch vụ streamer (đã tự thử start) — bấm Thử lại, hoặc nhờ bean kiểm tra streamerctl status. Lưu ý: từ ngoài mạng LAN (instabox) sẽ không xem được hình.",
   "camera.errorInvalidOffer": "Không tạo được phiên xem (offer không hợp lệ) — thử tải lại trang.",
   "camera.errorConnectionLost":
     "Kết nối tới camera bị gián đoạn — chờ vài giây cho relay dọn phiên rồi bấm Thử lại.",
@@ -343,12 +344,69 @@ export const vi = {
   "live.hintOnePeer":
     "Bạn đang dùng slot stream duy nhất của bean-streamer — bấm Dừng trước khi đổi thiết bị.",
   "live.errorNotConfigured":
-    "bean-streamer chưa cấu hình RTMPS (thiếu stream key). Đặt BEAN_LIVE_TIKTOK_RTMP_URL trong secrets.env.",
+    "bean-streamer chưa cấu hình RTMPS (thiếu stream key) — dán URL vào khung Cấu hình RTMPS phía dưới rồi lưu.",
+  "live.rtmpTitle": "Cấu hình RTMPS",
+  "live.rtmpConfigured": "Đã cấu hình",
+  "live.rtmpNotConfigured": "Chưa cấu hình",
+  "live.rtmpUrlLabel": "URL RTMPS kèm stream key",
+  "live.rtmpUrlPlaceholder": "rtmps://push.tiktokcdn.com/live/…",
+  "live.rtmpPasswordLabel": "Mật khẩu Bean",
+  "live.rtmpSave": "Lưu & khởi động lại dịch vụ",
+  "live.rtmpSaving": "Đang lưu…",
+  "live.rtmpSaved": "Đã lưu — dịch vụ đã khởi động lại với URL mới.",
+  "live.rtmpSavedNoRestart":
+    "Đã lưu nhưng không khởi động lại được dịch vụ — hãy chạy `streamerctl restart` tay.",
+  "live.rtmpRestartWarning":
+    "Lưu sẽ khởi động lại bean-streamer: phiên camera/livestream đang chạy sẽ bị ngắt.",
+  "live.rtmpEmpty": "URL RTMPS đang trống.",
+  "live.rtmpBadPrefix": "URL phải bắt đầu bằng rtmp:// hoặc rtmps://.",
   "live.errorStreamerDown": "Dịch vụ livestream không phản hồi — nhắn bean khởi động bean-streamer.",
   "live.errorInvalidOffer": "Không tạo được phiên stream (offer không hợp lệ) — thử tải lại trang.",
   "live.errorBusy": "Đã có livestream khác đang chạy — dừng nó trước (hoặc nhắn bean dừng giúp).",
   "live.errorConnectionLost": "Mất kết nối tới bean-streamer — chờ vài giây để dọn phiên rồi bấm Thử lại.",
   "live.errorGeneric": "Không bắt đầu được livestream — thử lại hoặc nhắn bean kiểm tra dịch vụ.",
+  // --- Marketing — sổ tài khoản mạng xã hội (M37) --------------------------
+  "marketing.title": "Marketing",
+  "marketing.desc":
+    "Sổ tài khoản mạng xã hội của các kênh marketing: thêm tài khoản kèm token, bật/tắt cho từng kênh. Token được ghi vào secrets.env, không bao giờ hiển thị lại ở đây; agent đọc sổ qua tool social_accounts_list để chọn tài khoản khi đăng.",
+  "marketing.accountsTitle": "Tài khoản đã đăng ký",
+  "marketing.accountsHelp":
+    "Chỉ tài khoản đang bật được agent dùng để đăng. Xoá tài khoản cũng gỡ token khỏi secrets.env. Mọi thay đổi cần mật khẩu Bean (step-up).",
+  "marketing.emptyTitle": "Chưa có tài khoản nào",
+  "marketing.emptyDesc":
+    "Thêm tài khoản X, Facebook, TikTok hoặc YouTube kèm token truy cập để agent có thể đăng theo từng kênh.",
+  "marketing.enabled": "Đang bật",
+  "marketing.disabled": "Đang tắt",
+  "marketing.enable": "Bật",
+  "marketing.disable": "Tắt",
+  "marketing.enableTitle": "Bật tài khoản?",
+  "marketing.disableTitle": "Tắt tài khoản?",
+  "marketing.deleteTitle": "Xoá tài khoản?",
+  "marketing.deleteDesc":
+    'Xoá "{label}" và gỡ token khỏi secrets.env. Agent sẽ không đăng được vào kênh này nữa.',
+  "marketing.stepUpDesc": 'Xác nhận thay đổi cho "{label}" bằng mật khẩu Bean.',
+  "marketing.stepUpPassword": "Mật khẩu Bean",
+  "marketing.addTitle": "Thêm tài khoản",
+  "marketing.addHelp":
+    "Token truy cập của tài khoản (Bearer token của X, access token của Facebook…) chỉ đi qua biểu mẫu một lần rồi ghi vào secrets.env với quyền 0600. Đích đăng riêng chỉ cần khi kênh không có API mặc định trong Bean (TikTok, YouTube).",
+  "marketing.platformLabel": "Nền tảng",
+  "marketing.nameLabel": "Tên hiển thị",
+  "marketing.namePlaceholder": "X chính thức",
+  "marketing.handleLabel": "Handle / ID trang",
+  "marketing.handlePlaceholder": "@bean_official",
+  "marketing.endpointLabel": "Đích đăng riêng (tuỳ chọn)",
+  "marketing.endpointPlaceholder": "https://proxy.example/tweet",
+  "marketing.endpointHint":
+    "URL nhận POST JSON có nội dung bài — dùng cho kênh không có API thuần văn bản. Bỏ trống để dùng đích mặc định của nền tảng.",
+  "marketing.tokenLabel": "Token truy cập",
+  "marketing.notesLabel": "Ghi chú",
+  "marketing.saving": "Đang lưu…",
+  "marketing.addSubmit": "Thêm tài khoản",
+  "marketing.saved": "Đã thêm tài khoản — token đã vào secrets.env.",
+  "marketing.platform.x": "X (Twitter)",
+  "marketing.platform.facebook": "Facebook",
+  "marketing.platform.tiktok": "TikTok",
+  "marketing.platform.youtube": "YouTube",
   "work.title": "Bean World",
   "work.description":
     "Bảng công việc chung giữa bạn và agent: project → task → ghi chú. Agent đọc/cập nhật qua tool work_* ở cùng một nguồn sự thật, nên việc agent đang làm luôn khớp với bảng này.",

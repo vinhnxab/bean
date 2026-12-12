@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+bean-memory.workspace = true
 bean-security.workspace = true
 bean-tools.workspace = true
 bean-types.workspace = true

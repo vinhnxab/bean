@@ -90,6 +90,18 @@ export function waitIceGathering(peer: IceGatheringSource, timeoutMs: number): P
   });
 }
 
+/**
+ * Kiểm tra URL RTMPS người dùng dán vào khung Cấu hình trên trang `/live`
+ * (M36.1) trước khi gọi PUT — chặn sớm những lỗi server chắc chắn từ chối để
+ * không tốn một step-up mật khẩu vô ích. Trả `null` khi hợp lệ.
+ */
+export function rtmpUrlIssue(url: string): "live.rtmpEmpty" | "live.rtmpBadPrefix" | null {
+  const trimmed = url.trim();
+  if (trimmed === "") return "live.rtmpEmpty";
+  if (!trimmed.startsWith("rtmp://") && !trimmed.startsWith("rtmps://")) return "live.rtmpBadPrefix";
+  return null;
+}
+
 /** Từ điển lỗi → khoá i18n (typed để thêm khoá mới là compiler bắt thiếu bản dịch). */
 export const LIVE_ERROR_KEY = {
   notConfigured: "live.errorNotConfigured",

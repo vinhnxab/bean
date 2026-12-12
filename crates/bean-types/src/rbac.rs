@@ -87,6 +87,18 @@ pub const MARKETING_DRAFT_TAG: &str = "marketing-draft";
 /// Tag RBAC của domain marketing (M24) — đăng thật, luôn `Dangerous`.
 pub const MARKETING_PUBLISH_TAG: &str = "marketing-publish";
 
+/// Nền tảng MXH được chấp nhận trong sổ tài khoản (M37). Danh sách cố định:
+/// thêm nền tảng mới là thay đổi code (preset endpoint/định dạng payload nằm
+/// trong `bean-marketing`), không phải cấu hình — tránh tài khoản "ma" không
+/// đường đăng nào.
+pub const SOCIAL_PLATFORMS: [&str; 4] = ["x", "facebook", "tiktok", "youtube"];
+
+/// `true` khi `platform` là nền tảng hợp lệ của sổ tài khoản (M37).
+#[must_use]
+pub fn is_social_platform(platform: &str) -> bool {
+    SOCIAL_PLATFORMS.contains(&platform)
+}
+
 impl RolePermissions {
     /// Quyền **deny-all** — tương đương role `no-access`.
     #[must_use]

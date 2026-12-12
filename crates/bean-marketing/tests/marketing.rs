@@ -10,14 +10,20 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
-use bean_marketing::{PublishClient, marketing_draft, marketing_publish};
-use bean_security::{CapWorkspace, PolicyDecision, SessionPolicy, decide};
+use bean_marketing::{
+    BearerPoster, MarketingPublishParams, PublishClient, PublishError, TokenResolver,
+    marketing_draft, marketing_publish,
+};
+use bean_memory::traits::SocialStore as _;
+use bean_memory::{MemoryStore, NewSocialAccount, SocialAccountPatch, Store};
+use bean_security::{CapWorkspace, FetchedPage, PolicyDecision, SessionPolicy, decide};
 use bean_tools::{ToolCtx, ToolRegistry};
 use bean_types::config::{MarketingConfig, RoleConfig};
 use bean_types::{Config, Risk, RolePermissions, SessionId};
+use secrecy::{ExposeSecret, SecretString};
 use tokio_util::sync::CancellationToken;
 
 const MARKETING_TAGS: [&str; 3] = ["marketing-read", "marketing-draft", "marketing-publish"];
@@ -355,4 +361,334 @@ fn example_marketing_role_validates() {
     let perms = config.permissions_for("web:content");
     assert_eq!(perms.role, "marketing");
     assert!(perms.allowed_tool_tags.contains("marketing-publish"));
+}
+
+// ────────────── M37: publish theo tài khoản trong sổ ──────────────
+//
+// SSRF của `SafeHttpClient` chủ ý chặn loopback (mục 15.5) nên wiremock không thể
+// đứng sau đường HTTP thật — vì vậy test cắm bản giả qua seam `BearerPoster`
+// (DIP), ghi lại URL/payload/token để khẳng định chính xác đích đăng.
+
+#[derive(Clone)]
+struct RecordedCall {
+    url: String,
+    payload: serde_json::Value,
+    token: String,
+}
+
+/// Poster giả: ghi lại mọi lần gửi, trả body dựng sẵn.
+struct FakePoster {
+    calls: Mutex<Vec<RecordedCall>>,
+    body: &'static str,
+}
+
+impl FakePoster {
+    fn new(body: &'static str) -> Self {
+        Self {
+            calls: Mutex::new(Vec::new()),
+            body,
+        }
+    }
+
+    fn recorded(&self) -> Vec<RecordedCall> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl BearerPoster for FakePoster {
+    async fn post_bearer(
+        &self,
+        url: &str,
+        payload: &serde_json::Value,
+        token: &SecretString,
+    ) -> Result<FetchedPage, bean_security::SsrfError> {
+        self.calls.lock().unwrap().push(RecordedCall {
+            url: url.to_string(),
+            payload: payload.clone(),
+            token: token.expose_secret().to_string(),
+        });
+        Ok(FetchedPage {
+            url: url.to_string(),
+            content_type: Some("application/json".into()),
+            body: self.body.as_bytes().to_vec(),
+        })
+    }
+}
+
+fn social_input(platform: &str, env: &str, endpoint: &str, handle: &str) -> NewSocialAccount {
+    NewSocialAccount {
+        platform: platform.into(),
+        label: format!("{platform} test"),
+        handle: handle.into(),
+        credential_env: env.into(),
+        endpoint: endpoint.into(),
+        notes: String::new(),
+    }
+}
+
+fn resolver_with(token: &'static str) -> TokenResolver {
+    let token = SecretString::from(token);
+    Arc::new(move |_env| Some(token.clone()))
+}
+
+fn resolver_never() -> TokenResolver {
+    Arc::new(|_env| None)
+}
+
+/// Sổ có đúng các tài khoản khai báo, id tự tăng từ 1 theo thứ tự input.
+async fn store_with(accounts: &[NewSocialAccount]) -> Arc<dyn Store> {
+    let store = MemoryStore::new();
+    for input in accounts {
+        store.create_social_account(input).await.unwrap();
+    }
+    Arc::new(store)
+}
+
+fn client_with_accounts(
+    store: Arc<dyn Store>,
+    resolver: TokenResolver,
+    poster: Arc<FakePoster>,
+) -> PublishClient {
+    PublishClient::for_tests(&MarketingConfig::default(), poster).with_accounts(store, resolver)
+}
+
+fn account_params(id: i64) -> MarketingPublishParams {
+    MarketingPublishParams {
+        text: "hello".into(),
+        title: None,
+        account_id: Some(id),
+    }
+}
+
+/// (M37-1) Tài khoản đang tắt hoặc id lạ ⇒ `AccountNotFound`, không chạm HTTP.
+#[tokio::test]
+async fn account_publish_rejects_disabled_or_unknown_account() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[
+        social_input("x", "BEAN_T_X", "", "@bean"),
+        social_input("facebook", "BEAN_T_FB", "", "@page"),
+    ])
+    .await;
+    // Tắt tài khoản facebook (id 2) — admin chủ ý rút kênh đăng.
+    store
+        .update_social_account(
+            2,
+            &SocialAccountPatch {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let client = client_with_accounts(store, resolver_with("tok"), poster.clone());
+
+    for id in [2_i64, 999] {
+        let err = client
+            .publish(&account_params(id))
+            .await
+            .expect_err("tài khoản tắt/lạ phải bị từ chối");
+        assert!(
+            matches!(err, PublishError::AccountNotFound(got) if got == id),
+            "id={id}: {err}"
+        );
+    }
+    assert!(poster.recorded().is_empty(), "không được chạm HTTP");
+}
+
+/// (M37-2) Thiếu token ⇒ lỗi nêu đúng tên biến, không chạm HTTP.
+#[tokio::test]
+async fn account_publish_missing_token_names_env_variable() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "@bean")]).await;
+    let client = client_with_accounts(store, resolver_never(), poster.clone());
+    let err = client
+        .publish(&account_params(1))
+        .await
+        .expect_err("thiếu token phải lỗi");
+    assert!(
+        matches!(err, PublishError::MissingToken(ref env) if env == "BEAN_T_X"),
+        "{err}"
+    );
+    assert!(poster.recorded().is_empty());
+}
+
+/// (M37-3) Preset X: đúng URL `api.x.com/2/tweets`, trường `text`, bearer đúng token.
+#[tokio::test]
+async fn account_publish_x_uses_preset_url_and_field() {
+    let poster = Arc::new(FakePoster::new(r#"{"data":{"id":"123"}}"#));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "@bean")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-x"), poster.clone());
+    let out = client
+        .publish(&MarketingPublishParams {
+            text: "Xin chào".into(),
+            title: Some("Tiêu đề".into()),
+            account_id: Some(1),
+        })
+        .await
+        .expect("đăng qua preset X phải chạy được");
+    let calls = poster.recorded();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].url, "https://api.x.com/2/tweets");
+    assert_eq!(calls[0].payload["text"], "Xin chào");
+    assert_eq!(calls[0].payload["title"], "Tiêu đề");
+    assert_eq!(calls[0].token, "tok-x");
+    assert!(
+        out.contains("123"),
+        "phải trả nguyên response nền tảng: {out}"
+    );
+}
+
+/// (M37-4) Preset Facebook: thiếu handle ⇒ từ chối; có handle ⇒ đúng URL Graph API,
+/// trường `message`.
+#[tokio::test]
+async fn account_publish_facebook_requires_handle_then_uses_graph_url() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB", "", "")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster.clone());
+    let err = client
+        .publish(&account_params(1))
+        .await
+        .expect_err("facebook thiếu handle phải lỗi");
+    assert!(matches!(err, PublishError::MissingHandle), "{err}");
+    assert!(poster.recorded().is_empty());
+
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB2", "", "page-id")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-fb"), poster.clone());
+    client.publish(&account_params(1)).await.unwrap();
+    let calls = poster.recorded();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].url,
+        "https://graph.facebook.com/v21.0/page-id/feed"
+    );
+    assert_eq!(calls[0].payload["message"], "hello");
+    assert_eq!(calls[0].token, "tok-fb");
+}
+
+/// (M37-5) TikTok/YouTube không có preset thuần văn bản ⇒ bắt buộc endpoint riêng.
+#[tokio::test]
+async fn account_publish_tiktok_and_youtube_require_endpoint() {
+    for (platform, env) in [("tiktok", "BEAN_T_TT"), ("youtube", "BEAN_T_YT")] {
+        let poster = Arc::new(FakePoster::new("{}"));
+        let store = store_with(&[social_input(platform, env, "", "@bean")]).await;
+        let client = client_with_accounts(store, resolver_with("tok"), poster);
+        let err = client
+            .publish(&account_params(1))
+            .await
+            .expect_err("thiếu endpoint phải lỗi");
+        assert!(
+            matches!(&err, PublishError::NoEndpoint { platform: got } if got == platform),
+            "{platform}: {err}"
+        );
+    }
+}
+
+/// (M37-6) Endpoint riêng đè preset: đăng tới đích đã đặt, trường nội dung theo cấu hình.
+#[tokio::test]
+async fn account_publish_custom_endpoint_overrides_preset() {
+    let poster = Arc::new(FakePoster::new(r#"{"ok":true}"#));
+    let store = store_with(&[social_input(
+        "tiktok",
+        "BEAN_T_TT",
+        "https://proxy.example/hook",
+        "@bean",
+    )])
+    .await;
+    let client = client_with_accounts(store, resolver_with("tok-tt"), poster.clone());
+    client.publish(&account_params(1)).await.unwrap();
+    let calls = poster.recorded();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].url, "https://proxy.example/hook");
+    assert_eq!(calls[0].payload["text"], "hello");
+    assert_eq!(calls[0].token, "tok-tt");
+}
+
+/// (M37-7) Token resolve MỖI lần gọi — không cache trong client, token thêm qua UI
+/// sau khi bean start phải thấy ngay.
+#[tokio::test]
+async fn account_publish_resolves_token_on_every_call() {
+    let counter = Arc::new(AtomicUsize::new(0));
+    let seen = counter.clone();
+    let resolver: TokenResolver = Arc::new(move |_env| {
+        seen.fetch_add(1, Ordering::SeqCst);
+        Some(SecretString::from("tok"))
+    });
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "@bean")]).await;
+    let client = client_with_accounts(store, resolver, poster.clone());
+    client.publish(&account_params(1)).await.unwrap();
+    client.publish(&account_params(1)).await.unwrap();
+    assert_eq!(
+        counter.load(Ordering::SeqCst),
+        2,
+        "token phải được resolve mỗi lần gọi"
+    );
+    assert_eq!(poster.recorded().len(), 2);
+}
+
+/// (M37-8) Đường legacy (`account_id = None`) không bị ảnh hưởng khi đã gắn sổ:
+/// chưa cấu hình `[marketing].base_url` ⇒ vẫn `NotConfigured`, không dùng nhầm tài khoản.
+#[tokio::test]
+async fn legacy_path_unchanged_when_registry_attached() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "@bean")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster.clone());
+    let err = client
+        .publish(&MarketingPublishParams {
+            text: "x".into(),
+            title: None,
+            account_id: None,
+        })
+        .await
+        .expect_err("legacy chưa cấu hình phải NotConfigured");
+    assert!(matches!(err, PublishError::NotConfigured), "{err}");
+    assert!(poster.recorded().is_empty());
+}
+
+/// (M37-9) Lỗi đường tài khoản qua tool phải bọc untrusted, nêu đúng biến token,
+/// và bật cờ `untrusted_seen` (mục 15.4).
+#[tokio::test]
+async fn account_publish_error_via_tool_is_untrusted() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "@bean")]).await;
+    let client = client_with_accounts(store, resolver_never(), poster);
+    let tool = marketing_publish(client);
+    let seen = Arc::new(AtomicBool::new(false));
+    let c = ToolCtx::for_project(
+        Arc::new(CapWorkspace::open(std::env::temp_dir()).unwrap()),
+        SessionId::new(1),
+        CancellationToken::new(),
+        seen.clone(),
+    );
+    let err = tool
+        .call(&c, serde_json::json!({ "text": "bài", "account_id": 1 }))
+        .await
+        .expect_err("thiếu token phải lỗi");
+    let message = err.to_string();
+    assert!(message.contains("<untrusted_content>"), "{message}");
+    assert!(message.contains("BEAN_T_X"), "{message}");
+    assert!(seen.load(Ordering::SeqCst), "phải bật cờ untrusted");
+}
+
+/// (M37-10) Thành công qua tool: response nền tảng bọc untrusted trước khi về model.
+#[tokio::test]
+async fn account_publish_success_via_tool_is_untrusted() {
+    let poster = Arc::new(FakePoster::new(r#"{"data":{"id":"42"}}"#));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "@bean")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster);
+    let tool = marketing_publish(client);
+    let c = ToolCtx::for_project(
+        Arc::new(CapWorkspace::open(std::env::temp_dir()).unwrap()),
+        SessionId::new(1),
+        CancellationToken::new(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let out = tool
+        .call(&c, serde_json::json!({ "text": "bài", "account_id": 1 }))
+        .await
+        .expect("đăng thành công phải trả response");
+    assert!(out.contains("<untrusted_content>"), "{out}");
+    assert!(out.contains("42"), "{out}");
 }

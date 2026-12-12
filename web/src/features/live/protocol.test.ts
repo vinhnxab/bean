@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiRequestError } from "@/api/client";
-import { type IceGatheringSource, liveErrorFromApi, statusFromPeerState, waitIceGathering } from "./protocol";
+import {
+  type IceGatheringSource,
+  liveErrorFromApi,
+  rtmpUrlIssue,
+  statusFromPeerState,
+  waitIceGathering,
+} from "./protocol";
 
 describe("liveErrorFromApi", () => {
   it("map 409/501/502/400/422/415 đúng mã nghiệp vụ", () => {
@@ -17,6 +23,24 @@ describe("liveErrorFromApi", () => {
     expect(liveErrorFromApi(new Error("RTCPeerConnection died"))).toBe("generic");
     expect(liveErrorFromApi(undefined)).toBe("generic");
     expect(liveErrorFromApi(new ApiRequestError(401, "unauthorized", "x"))).toBe("generic");
+  });
+});
+
+describe("rtmpUrlIssue", () => {
+  it("URL hợp lệ rtmp:// và rtmps:// trả null", () => {
+    expect(rtmpUrlIssue("rtmps://push.tiktokcdn.com/live/1234?key=abc")).toBeNull();
+    expect(rtmpUrlIssue("rtmp://example.com/live/key")).toBeNull();
+  });
+
+  it("rỗng hoặc toàn khoảng trắng là rtmpEmpty", () => {
+    expect(rtmpUrlIssue("")).toBe("live.rtmpEmpty");
+    expect(rtmpUrlIssue("   ")).toBe("live.rtmpEmpty");
+  });
+
+  it("prefix sai là rtmpBadPrefix (chặn trước khi step-up)", () => {
+    expect(rtmpUrlIssue("https://example.com/live")).toBe("live.rtmpBadPrefix");
+    expect(rtmpUrlIssue("RTMP://example.com/live")).toBe("live.rtmpBadPrefix");
+    expect(rtmpUrlIssue("rtmps:/example.com/live")).toBe("live.rtmpBadPrefix");
   });
 });
 

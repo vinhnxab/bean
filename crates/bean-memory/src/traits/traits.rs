@@ -28,9 +28,10 @@
 
 use crate::store::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord,
-    NewPushSubscription, NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
-    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage,
-    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewWorkNote, NewWorkProject,
+    NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
+    SocialAccount, SocialAccountPatch, StoreError, StoredMessage, WebSessionInfo, WorkNote,
+    WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 use bean_types::{Message, Outbound, SessionId, Usage};
 
@@ -483,6 +484,37 @@ pub trait PushStore: Send + Sync {
 
     /// Ghi kết quả lần gửi gần nhất: thành công reset số lỗi, thất bại cộng dồn.
     async fn record_push_outcome(&self, endpoint: &str, ok: bool) -> Result<(), StoreError>;
+}
+
+// ============================================================================ //
+// SOCIAL STORE - Single Responsibility: sổ tài khoản mạng xã hội (M37)
+// ============================================================================ //
+
+#[async_trait::async_trait]
+pub trait SocialStore: Send + Sync {
+    /// Toàn bộ tài khoản; `only_enabled` lọc sẵn cho đường publish (tool list
+    /// luôn lấy tất cả để admin nhìn thấy cả tài khoản đang tắt).
+    async fn list_social_accounts(
+        &self,
+        only_enabled: bool,
+    ) -> Result<Vec<SocialAccount>, StoreError>;
+
+    /// Tạo tài khoản; trả bản ghi đầy đủ (kèm id + thời điểm do server sinh).
+    async fn create_social_account(
+        &self,
+        account: &NewSocialAccount,
+    ) -> Result<SocialAccount, StoreError>;
+
+    /// Sửa các trường cho phép; `false` khi id không tồn tại.
+    async fn update_social_account(
+        &self,
+        id: i64,
+        patch: &SocialAccountPatch,
+    ) -> Result<bool, StoreError>;
+
+    /// Xoá tài khoản; `false` khi id không tồn tại. Token trong `secrets.env`
+    /// do tầng REST tự xoá — store chỉ quản hàng.
+    async fn delete_social_account(&self, id: i64) -> Result<bool, StoreError>;
 }
 
 // ============================================================================ //

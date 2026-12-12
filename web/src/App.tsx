@@ -48,6 +48,9 @@ const CameraPage = lazy(() =>
   import("@/features/camera/CameraPage").then((m) => ({ default: m.CameraPage })),
 );
 const LivePage = lazy(() => import("@/features/live/LivePage").then((m) => ({ default: m.LivePage })));
+const MarketingPage = lazy(() =>
+  import("@/features/marketing/MarketingPage").then((m) => ({ default: m.MarketingPage })),
+);
 const WorkPage = lazy(() =>
   import("@/features/work/BeanWorldPage").then((m) => ({ default: m.BeanWorldPage })),
 );
@@ -104,6 +107,7 @@ export default function App() {
             <Route path="files" element={<FilesPage />} />
             <Route path="camera" element={<CameraPage />} />
             <Route path="live" element={<LivePage />} />
+            <Route path="marketing" element={<MarketingPage />} />
             <Route path="work" element={<WorkPage />} />
             {/* Cài đặt: `/settings` rơi về section đầu; nav các section nằm ở
                 sidebar phải (SettingsSidebar), không phải nav dọc trong trang. */}

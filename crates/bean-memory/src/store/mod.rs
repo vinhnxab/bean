@@ -65,6 +65,7 @@ mod memory;
 mod memory_confirm;
 mod memory_project_allow;
 mod memory_push;
+mod memory_social;
 mod memory_tool_override;
 mod memory_usage;
 mod memory_work;
@@ -126,9 +127,10 @@ pub fn validate_work_status(s: &str) -> bool {
 pub use trait_def::Store;
 pub use types::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
-    NewPushSubscription, NewScheduledTask, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
-    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, StoreError, StoredMessage,
-    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewWorkNote, NewWorkProject,
+    NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
+    SocialAccount, SocialAccountPatch, StoreError, StoredMessage, WebSessionInfo, WorkNote,
+    WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 
 pub use crate::traits::traits::{

@@ -12,6 +12,9 @@ import type {
   LanAccessRequest,
   LiveAnswerResponse,
   LiveOfferRequest,
+  LiveRtmpSettingsResponse,
+  LiveRtmpUrlPutRequest,
+  LiveRtmpUrlPutResponse,
   LlmConfigResponse,
   LlmModelUpdateRequest,
   LlmModelUpdateResponse,
@@ -50,6 +53,11 @@ import type {
   SkillDraftDecisionResponse,
   SkillDraftListResponse,
   SkillListResponse,
+  SocialAccountCreateRequest,
+  SocialAccountMutationResponse,
+  SocialAccountPatchRequest,
+  SocialAccountsListResponse,
+  SocialDeleteResponse,
   StatusResponse,
   StreamerAnswerResponse,
   StreamerOfferRequest,
@@ -561,7 +569,9 @@ export const api = {
   /**
    * Trao đổi SDP: gửi offer của trình duyệt, nhận answer của relay. Bean giữ
    * nguyên mã HTTP của relay — 409 đã có người xem, 501 chưa cấu hình camera,
-   * 502 relay không chạy (401/400 do Bean tự kiểm trước khi forward).
+   * 502 relay không chạy. Khi relay chưa chạy, Bean tự khởi động qua
+   * `streamerctl start` rồi forward lại — request này có thể chậm hơn bình
+   * thường vài giây lần đầu (401/400 do Bean tự kiểm trước khi forward).
    */
   streamerOffer: (request: StreamerOfferRequest) =>
     requestJson<StreamerAnswerResponse>("/api/streamer/offer", {
@@ -578,6 +588,60 @@ export const api = {
     requestJson<LiveAnswerResponse>("/api/live/offer", {
       method: "POST",
       body: request,
+    }),
+
+  /**
+   * Cờ cấu hình RTMPS của bean-streamer (M36.1) — chỉ `configured`, **không**
+   * có giá trị URL (chứa stream key, D34.8).
+   */
+  liveRtmpSettings: (signal?: AbortSignal) =>
+    requestJson<LiveRtmpSettingsResponse>("/api/live/settings", { signal }),
+
+  /**
+   * Lưu URL RTMPS (kèm stream key) vào env của bean-streamer rồi restart dịch
+   * vụ (M36.1). Admin + step-up mật khẩu (D19.5); giá trị chỉ đi qua request
+   * đúng một lần, không log. Lỗi: 401 `invalid_password`, 429 `rate_limited`,
+   * 422 `invalid_url`, 403 `admin_required`.
+   */
+  putLiveRtmpUrl: (request: LiveRtmpUrlPutRequest) =>
+    requestJson<LiveRtmpUrlPutResponse>("/api/live/rtmp-url", {
+      method: "PUT",
+      body: request,
+    }),
+
+  // --- Sổ tài khoản mạng xã hội (M37, marketing) -----------------------------
+
+  /**
+   * Danh sách tài khoản (kể cả đang tắt). Không có secret nào trong payload —
+   * chỉ tên biến token (`credential_env`), giá trị nằm ở `secrets.env`.
+   */
+  socialAccounts: (signal?: AbortSignal) =>
+    requestJson<SocialAccountsListResponse>("/api/social/accounts", { signal }),
+
+  /**
+   * Thêm tài khoản (admin + step-up). Token chỉ đi qua request đúng một lần,
+   * ghi vào `secrets.env`; server không bao giờ trả lại giá trị. Lỗi: 401
+   * `invalid_password`, 429 `rate_limited`, 422 `invalid_platform`, 403
+   * `admin_required`, 409 `credential_env_conflict`.
+   */
+  createSocialAccount: (request: SocialAccountCreateRequest) =>
+    requestJson<SocialAccountMutationResponse>("/api/social/accounts", {
+      method: "POST",
+      body: request,
+    }),
+
+  /** Sửa tài khoản (label/handle/endpoint/notes/enabled, token mới tuỳ chọn) — admin + step-up. */
+  patchSocialAccount: (id: number, request: SocialAccountPatchRequest) =>
+    requestJson<SocialAccountMutationResponse>(`/api/social/accounts/${id}`, {
+      method: "PATCH",
+      body: request,
+    }),
+
+  /** Xoá tài khoản + gỡ token khỏi `secrets.env` (admin + step-up). */
+  deleteSocialAccount: (id: number, password: string) =>
+    requestJson<SocialDeleteResponse>(`/api/social/accounts/${id}`, {
+      method: "DELETE",
+      body: { password },
     }),
 
   /**

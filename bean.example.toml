@@ -156,7 +156,9 @@ offer_timeout_seconds = 30
 # Secret KHÔNG nằm ở đây (bean-streamer không đọc bean.toml): đặt trong env của
 # tiến trình bean-streamer — BEAN_LIVE_TIKTOK_RTMP_URL (URL RTMPS đầy đủ kèm
 # stream key, không log) và tuỳ chọn BEAN_LIVE_PUSH_TIMEOUT_SECONDS (giây chờ
-# frame video đầu tiên, mặc định 30).
+# frame video đầu tiên, mặc định 30). Không cần sửa env tay: dán URL ngay trên
+# trang Livestream (khung "Cấu hình RTMPS", M36.1 — admin + step-up mật khẩu,
+# ghi atomic 0600 vào env của streamer rồi tự restart dịch vụ).
 
 [voice]
 # Push-to-talk trên web (M27): giữ nút micro trong khung chat để nói thay vì gõ.
@@ -472,6 +474,13 @@ max_workspace_mb = 200               # trần dung lượng workspace để ch�
 # api_key_env = "MARKETING_POST_ONLY_KEY"
 # base_url = "https://api.example-social.com/v2/posts"   # endpoint JSON nhận nội dung
 # text_field = "text"                                   # tên trường chứa nội dung
+#
+# Ngoài đường cấu hình trên (M37): admin thêm TÀI KHOẢN vào sổ (UI Marketing →
+# `/marketing`, REST `/api/social/accounts`) — mỗi tài khoản một biến token riêng
+# trong secrets.env, không cần sửa bean.toml/restart. `marketing_publish` nhận
+# `account_id` (agent tra bằng tool `social_accounts_list`); X/Facebook có đích
+# preset sẵn, TikTok/YouTube cần "Đích đăng riêng" (endpoint nhận POST JSON,
+# ví dụ proxy/Zapier) vì không có API thuần văn bản.
 
 [web]
 enabled = true

@@ -564,9 +564,10 @@ cho ranh giới mức nghiêm trọng và việc lỗi gửi không làm hỏng 
 | D15.6 | `SafeHttpClient::post_bearer` thêm mới, **không** tái dùng đường nào khác | `fetch` chỉ có GET. Thêm hàm riêng thay vì mở rộng `fetch` để không làm nongỏ chỗ kiểm SSRF cho request có body. | Mọi kiểm tra của `fetch_bearer` (validate URL, resolver, redirect từng bước, giới hạn body) được nhân bản nguyên vẹn. |
 | D15.7 | `marketing.enabled` mà thiếu biến credential ⇒ **lỗi lúc khởi động**, không phải stub | Khác hẳn M22a (billing) vốn cho stub im lặng: đăng bài không hoàn tác được, nên "tưởng đã cấu hình" là nguy hiểm. | Thiếu biến là thấy ngay, không phải lúc chạy. |
 
-**Bằng chứng:** `crates/bean-marketing/tests/marketing.rs` (13 test) — đủ ba yêu cầu kiểm thử
-bắt buộc của M24: marketing không thấy/gọi được tool ngoài tag, `marketing_publish` luôn
-Confirm kể cả sau allow-in-session, `marketing_draft` không có network call.
+**Bằng chứng:** `crates/bean-marketing/tests/marketing.rs` (23 test, gồm 10 test
+M37 cho đường sổ tài khoản) — đủ ba yêu cầu kiểm thử bắt buộc của M24: marketing
+không thấy/gọi được tool ngoài tag, `marketing_publish` luôn Confirm kể cả sau
+allow-in-session, `marketing_draft` không có network call.
 
 ## 16. Bean làm MCP server read-only (D16.x — 2026-09-27, milestone M25)
 
@@ -1096,9 +1097,37 @@ tra/dừng qua tool `live_status`/`live_control`.
 | D34.6 | `live_status` (Safe) / `live_control` (Dangerous, chỉ `stop`; start **bắt buộc** qua UI vì offer phải đến từ trình duyệt) — gắn tag RBAC `live-control` (`LIVE_TAG`), output `.untrusted()`, đăng ký khi `[live].enabled` + nhóm tool `live` bật | Người dùng phải chủ động cấp quyền cho agent điều khiển thiết bị phát (đối xứng D33.3); untrusted vì status/log của tiến trình ngoài lõi | Agent không tự mở live được — đúng ý thiết kế |
 | D34.7 | bean-web chỉ **proxy signaling** `POST /api/live/offer` → `http://{live.http}/api/live/offer` (mã HTTP giữ nguyên, timeout 30s); đối xứng D33.8 | Cookie phiên Bean là hàng rào duy nhất; streamer vẫn chỉ nghe loopback, không auth | Trang /live fail với lỗi nghiệp vụ map sẵn (`live_busy`, `not_configured`, `streamer_down`…) — `LIVE_ERROR_KEY` |
 | D34.8 | Secret RTMPS (URL đầy đủ kèm stream key) nằm trong env của bean-streamer (`BEAN_LIVE_TIKTOK_RTMP_URL`); stderr ffmpeg được drain nhưng **không bao giờ log** | Stream key trong URL — log một dòng là lộ; streamer không đọc bean.toml (D33.1) nên key không thể nằm cấu hình Bean | Đổi key phải sửa env streamer + restart (đối xứng D33.6) |
+| D34.9 | Nhập URL RTMPS ngay trên trang Livestream (M36.1): `GET /api/live/settings` chỉ trả cờ `configured`, `PUT /api/live/rtmp-url` (admin + step-up mật khẩu D19.5) ghi env streamer atomic `0600` rồi `streamerctl restart`; giá trị không bao giờ log/audit/trả về client, UI input dạng password uncontrolled, clear ngay khi lưu | Sửa env tay + restart là rào cản vận hành cho việc đổi key thường xuyên (khi TikTok rotate key); URL chứa stream key nên xử lý như secret, không phải cấu hình thường | restart giết phiên camera/live đang chạy — UI cảnh báo trước khi lưu; instabox không có systemd ⇒ `restarted:false` nhưng URL vẫn lưu bền |
 
 **Kiểm chứng:** `cargo fmt`/`check`/`clippy -D warnings`/`test` sạch cho
 `bean-streamer` + `bean-types` (42/42 crate, gồm test race mới); web: biome +
 `tsc --noEmit` + vitest 403/403 (gồm `protocol.test.ts` mới cho map lỗi live);
 UI một viewport theo PageShell. Chưa smoke test thật với stream key TikTok —
 cần key thật trong env streamer trước khi gọi là hoàn tất vận hành.
+
+## 35. Sổ tài khoản mạng xã hội — publish theo tài khoản (D35.x — 2026-12-12, milestone M37)
+
+Mở rộng domain marketing (M24): sổ tài khoản X/Facebook/TikTok/YouTube quản lý từ
+UI (REST admin + step-up), token từng tài khoản nằm trong `secrets.env` (M29);
+`marketing_publish` nhận thêm `account_id` để đăng đúng tài khoản, tool
+`social_accounts_list` (Safe, tag `marketing-read`) cho agent tra id.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D35.1 | Sổ tài khoản nằm ở **store chung** (bảng `social_accounts`), **không** trong `bean.toml` | Thêm/sửa/tắt tài khoản từ UI không phải sửa file + restart; bean.toml là cấu hình tĩnh khởi động | Cần migration PG + REST quản trị; token là secret nên không thể nằm cấu hình thường |
+| D35.2 | Token **không** nằm trong store — mỗi tài khoản một biến `credential_env` riêng (UNIQUE) trong `secrets.env`; REST sinh tên biến, client không được đặt | Đối xứng M29: store không bao giờ giữ secret; biến riêng tránh hai tài khoản ghi đè token của nhau (đối xứng D15.3) | Đổi token là thao tác hai bước (UI step-up + ghi env); tên biến phải ổn định |
+| D35.3 | Ghi DB **trước** rồi ghi `secrets.env`; ghi env lỗi ⇒ xoá hàng vừa tạo | Không để lại hàng mồ côi trỏ tới biến token không tồn tại | Đường xoá bù có thể tự lỗi — đã có test; chấp nhận |
+| D35.4 | REST `/api/social/accounts`: GET cho mọi user đăng nhập; POST/PATCH/DELETE `admin` + **step-up mật khẩu** (D19.5); audit `social.account.*` chỉ tên biến + platform | Token là secret cấp cao — đối xứng PUT `/api/secrets` và `/api/live/rtmp-url` (D34.9) | Bước step-up mỗi lần sửa — chủ ý, thao tác ít xảy ra |
+| D35.5 | `marketing_publish` thêm `account_id`: đích đăng = `account.endpoint` > preset nền tảng (x: `api.x.com/2/tweets`/trường `text`; facebook: Graph API `/feed`/trường `message`) > lỗi `NoEndpoint` (tiktok/youtube); chỉ tài khoản **enabled** được đăng | Nền tảng có API thuần văn bản thì preset sẵn; TikTok/YouTube cần proxy/Zapier — lỗi phải chỉ dẫn cách sửa, không đăng im lặng chỗ khác | Preset bám phiên API của nền tảng (Graph v21); `account.endpoint` luôn đè được |
+| D35.6 | Token resolve **mỗi lần gọi** qua `TokenResolver` closure (env > `secrets.env` đọc từ đĩa, D19.3), không cache trong client | Token thêm/sửa qua UI sau khi bean start phải dùng được ngay | Đọc đĩa mỗi lần publish — hiếm, không đáng kể |
+| D35.7 | bean-marketing phụ thuộc **abstraction** (`TokenResolver`, seam HTTP `BearerPoster`), không phụ thuộc `bean-settings` | Tránh phụ thuộc chéo giữa các crate domain; runner (`bean`) cắm cách đọc của mình (DIP — quy tắc 10) | Thêm một indirection; bù lại test tích hợp dựng được fake |
+| D35.8 | Seam test `BearerPoster` thay wiremock: SSRF của `SafeHttpClient` **chủ ý** chặn loopback nên mock server không thể đứng sau đường HTTP thật | Test khẳng định đúng URL/trường/bearer mà không né bảo mật (không có "chế độ test tắt SSRF") | Không test được chính `SafeHttpClient` từ đây — đã có test riêng trong bean-security |
+| D35.9 | `marketing_draft` **không** thêm `account_id` | Draft chỉ ghi file trong workspace, không có đích đăng; tham số thừa chỉ làm schema rối | Khi cần "draft cho tài khoản" có thể thêm sau — không chặn gì |
+
+**Kiểm chứng:** 23/23 test `bean-marketing` (10 test M37 mới: tài khoản tắt/lạ,
+thiếu token nêu đúng biến, preset X + Facebook đúng URL/trường/bearer,
+`NoEndpoint` tiktok/youtube, endpoint riêng đè preset, token resolve mỗi lần gọi,
+legacy không đổi, untrusted cả hai nhánh qua tool); store contract chạy cả
+MemoryStore lẫn PG cluster thật (survive-reopen); `make check` xanh trọn vẹn
+(fmt/clippy/test/types-diff + biome/tsc/vitest/build). Chưa smoke publish thật
+(cần token thật trong `secrets.env`).

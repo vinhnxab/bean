@@ -29,7 +29,7 @@ use super::rest_config::{
 };
 use super::rest_host_mode::{host_mode_status, host_mode_update};
 use super::rest_lan_access::{lan_access_status, lan_access_update};
-use super::rest_live::live_offer;
+use super::rest_live::{live_offer, live_rtmp_settings, live_rtmp_url_put};
 use super::rest_memories::{delete_memory, get_memory_file, list_memories, put_memory_file};
 use super::rest_push::{push_key, push_status, push_subscribe, push_test, push_unsubscribe};
 use super::rest_restart::system_restart;
@@ -42,6 +42,9 @@ use super::rest_settings::{
 };
 use super::rest_skills::{
     approve_skill_draft, get_skill, list_skill_drafts, list_skills, reject_skill_draft,
+};
+use super::rest_social::{
+    social_account_create, social_account_delete, social_account_patch, social_accounts_list,
 };
 use super::rest_streamer::streamer_offer;
 use super::rest_tasks::{create_task, delete_task, list_tasks, update_task};
@@ -104,6 +107,23 @@ pub fn build_router(state: WebState) -> AxumRouter {
         // bean-streamer (`http://{live.http}/api/live/offer`), cookie phiên Bean
         // là hàng rào duy nhất.
         .route("/live/offer", post(live_offer))
+        // M36.1: nhập URL RTMPS ngay trên trang Livestream — ghi env của
+        // bean-streamer (admin + step-up, atomic 0600) rồi `streamerctl restart`;
+        // người dùng không phải sửa env file bằng tay (D34.8 vẫn giữ: giá trị
+        // URL không bao giờ log/trả lại).
+        .route("/live/settings", get(live_rtmp_settings))
+        .route("/live/rtmp-url", put(live_rtmp_url_put))
+        // M37: sổ tài khoản mạng xã hội (marketing) — liệt kê cho mọi phiên đăng
+        // nhập; tạo/sửa/xoá admin + step-up mật khẩu. Token nằm ở secrets.env,
+        // API không bao giờ trả lại giá trị (rest_social.rs).
+        .route(
+            "/social/accounts",
+            get(social_accounts_list).post(social_account_create),
+        )
+        .route(
+            "/social/accounts/{id}",
+            patch(social_account_patch).delete(social_account_delete),
+        )
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))
         // WAV 16 kHz nặng ~32 KB/giây (base64 ~43 KB/s) — nới riêng trần body cho

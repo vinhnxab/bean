@@ -56,26 +56,35 @@ pub struct StreamerControlParams {
 }
 
 /// Bộ điều khiển chung: đường dẫn `streamerctl` + timeout từ `[streamer]`.
+///
+/// Dùng chung cho tool agent (`streamer_status`/`streamer_control`) và REST
+/// auto-start của `bean-web` (D33.9: `POST /api/streamer/offer` tự chạy
+/// `streamerctl start` khi relay chưa nối được) — nhờ vậy bất biến "spawn argv
+/// cố định, không shell" chỉ nằm ở một nơi duy nhất này.
 #[derive(Debug, Clone)]
-struct StreamerCtl {
+pub struct StreamerCtl {
     ctl: String,
     timeout: Duration,
 }
 
 impl StreamerCtl {
-    fn from_config(config: &StreamerConfig) -> Self {
+    pub fn from_config(config: &StreamerConfig) -> Self {
         Self {
             ctl: config.ctl.trim().to_string(),
             timeout: Duration::from_secs(config.timeout_seconds),
         }
     }
 
-    /// Chạy `streamerctl <args…>` và trả stdout+stderr thô.
+    /// Chạy `streamerctl <args…>`, trả `(stdout+stderr, lệnh có thoát thành công)`.
     ///
     /// Spawn trực tiếp bằng argv — **không** qua shell, không nội suy chuỗi. Hết
     /// timeout hoặc bị huỷ thì child bị kill (`kill_on_drop`): `systemctl` treo
     /// không được giữ slot của agent loop.
-    async fn run(&self, args: &[&str], cancel: &CancellationToken) -> Result<String, ToolError> {
+    pub async fn run_with_status(
+        &self,
+        args: &[&str],
+        cancel: &CancellationToken,
+    ) -> Result<(String, bool), ToolError> {
         let mut cmd = tokio::process::Command::new(&self.ctl);
         cmd.args(args)
             .stdin(std::process::Stdio::null())
@@ -103,7 +112,7 @@ impl StreamerCtl {
                             out.status.code()
                         ));
                     }
-                    Ok(text)
+                    Ok((text, out.status.success()))
                 }
                 Err(error) => Err(ToolError::Io(format!(
                     "không chạy được streamerctl ({}): {error} — kiểm [streamer].ctl trong \
@@ -112,6 +121,16 @@ impl StreamerCtl {
                 ))),
             },
         }
+    }
+
+    /// Chạy `streamerctl <args…>` và trả stdout+stderr thô. Exit code được nhúng
+    /// vào text (dòng `[streamerctl thoát với mã …]`) — tool agent chỉ hiển thị
+    /// báo cáo nên không cần tách; caller cần phân biệt thành công hãy dùng
+    /// [`Self::run_with_status`].
+    async fn run(&self, args: &[&str], cancel: &CancellationToken) -> Result<String, ToolError> {
+        self.run_with_status(args, cancel)
+            .await
+            .map(|(text, _ok)| text)
     }
 }
 

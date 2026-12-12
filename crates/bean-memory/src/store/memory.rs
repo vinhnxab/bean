@@ -26,7 +26,7 @@ use super::shared::{now_rfc3339, seq_to_index, slice_start, title_from, truncate
 use super::types::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
     NewScheduledTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
-    StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
+    SocialAccount, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
 };
 use super::{MEMORY_HIT_PREVIEW_CHARS, MEMORY_SEARCH_LIMIT, Store};
 use crate::traits::traits::*;
@@ -94,6 +94,9 @@ pub struct MemoryStore {
     /// `memory_push.rs` (tách ranh giới nghiệp vụ, giữ trần số dòng của test
     /// kiến trúc).
     pub(super) push_subscriptions: RwLock<Vec<PushSubscription>>,
+    /// Sổ tài khoản mạng xã hội (M37). `pub(super)` vì impl `SocialStore` nằm ở
+    /// `memory_social.rs` — cùng mẫu tách file với `memory_push.rs`.
+    pub(super) social_accounts: RwLock<Vec<SocialAccount>>,
     /// Lịch sử quyết định xác nhận. `pub(super)` vì impl `ConfirmLogStore` nằm ở
     /// `memory_confirm.rs` — cùng lý do tách file với `memory_push.rs`.
     pub(super) confirm_log: RwLock<Vec<ConfirmLogEntry>>,
@@ -110,6 +113,8 @@ pub struct MemoryStore {
     pub(super) next_work_project_id: RwLock<u64>,
     pub(super) next_work_task_id: RwLock<u64>,
     pub(super) next_work_note_id: RwLock<u64>,
+    /// `pub(super)` vì `memory_social.rs` sinh id khi tạo tài khoản.
+    pub(super) next_social_account_id: RwLock<u64>,
 }
 
 impl Default for MemoryStore {
@@ -127,6 +132,7 @@ impl Default for MemoryStore {
             tool_overrides: RwLock::new(BTreeMap::new()),
             project_tool_allows: RwLock::new(BTreeMap::new()),
             push_subscriptions: RwLock::new(Vec::new()),
+            social_accounts: RwLock::new(Vec::new()),
             confirm_log: RwLock::new(Vec::new()),
             work_projects: RwLock::new(Vec::new()),
             work_tasks: RwLock::new(Vec::new()),
@@ -139,6 +145,7 @@ impl Default for MemoryStore {
             next_work_project_id: RwLock::new(1),
             next_work_task_id: RwLock::new(1),
             next_work_note_id: RwLock::new(1),
+            next_social_account_id: RwLock::new(1),
         }
     }
 }

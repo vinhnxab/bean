@@ -25,6 +25,7 @@
 //! ├─ q_tool.rs          override bật/tắt tool
 //! ├─ q_project_allow.rs cho phép tool theo project
 //! ├─ q_push.rs          web push subscription
+//! ├─ q_social.rs        sổ tài khoản mạng xã hội (M37)
 //! └─ q_confirm.rs       log xác nhận
 //! ```
 //!
@@ -54,6 +55,7 @@ mod q_project_allow;
 mod q_push;
 mod q_repair;
 mod q_session;
+mod q_social;
 mod q_task;
 mod q_tool;
 mod q_usage_web;

@@ -40,6 +40,7 @@ pub trait Store:
     + crate::traits::traits::ToolOverrideStore
     + crate::traits::traits::ProjectAllowStore
     + crate::traits::traits::PushStore
+    + crate::traits::traits::SocialStore
     + crate::traits::traits::ConfirmLogStore
     + Send
     + Sync

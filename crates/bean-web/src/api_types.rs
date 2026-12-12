@@ -2000,3 +2000,149 @@ pub struct LiveAnswerResponse {
     /// Nội dung SDP answer (văn bản, kèm candidate của bean-streamer).
     pub sdp: String,
 }
+
+/// `GET /api/live/settings` — cờ cấu hình RTMPS của bean-streamer cho trang
+/// Livestream (M36.1). Đọc env file của relay nên hoạt động cả khi relay tắt.
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[ts(export)]
+pub struct LiveRtmpSettingsResponse {
+    /// Env của bean-streamer đã có `BEAN_LIVE_TIKTOK_RTMP_URL` khác rỗng —
+    /// livestream có thể bắt đầu. Chỉ cờ trạng thái: giá trị URL (chứa stream
+    /// key, D34.8) không bao giờ được trả về client.
+    pub configured: bool,
+}
+
+/// `PUT /api/live/rtmp-url` — dán URL RTMPS (kèm stream key) ngay trên trang
+/// Livestream thay vì sửa env file bằng tay. Admin + step-up mật khẩu (D19.5).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct LiveRtmpUrlPutRequest {
+    /// URL RTMPS đầy đủ kèm stream key (lấy từ TikTok LIVE Center…). Chỉ nhận
+    /// `rtmp://` hoặc `rtmps://`; giá trị chỉ đi qua request đúng một lần và
+    /// không bao giờ được log hay trả lại.
+    pub url: String,
+    /// Mật khẩu hiện tại để xác minh step-up.
+    pub password: String,
+}
+
+/// Kết quả lưu URL RTMPS — chỉ trạng thái, không giá trị.
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[ts(export)]
+pub struct LiveRtmpUrlPutResponse {
+    /// Đã ghi env của bean-streamer (atomic, 0600).
+    pub ok: bool,
+    /// Dịch vụ đã khởi động lại thành công (`streamerctl restart`) — URL mới có
+    /// hiệu lực ngay. `false` khi môi trường không có systemd (instabox): URL
+    /// vẫn đã lưu bền, cần `streamerctl restart` tay.
+    pub restarted: bool,
+}
+
+// ──────────────── M37: sổ tài khoản mạng xã hội (domain marketing) ────────────────
+
+/// Một tài khoản MXH — **không có trường secret nào**: token chỉ tồn tại trong
+/// `secrets.env` (M29), `credential_env` là tên biến để admin biết token nằm
+/// đâu (giá trị không bao giờ trả về client).
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialAccountDto {
+    pub id: i64,
+    /// `x` | `facebook` | `tiktok` | `youtube` (`SOCIAL_PLATFORMS`).
+    pub platform: String,
+    /// Tên hiển thị, ví dụ "X chính thức".
+    pub label: String,
+    /// @handle hoặc id trang/tài khoản.
+    pub handle: String,
+    /// Tên biến token trong `secrets.env`.
+    pub credential_env: String,
+    /// Đích đăng riêng (tuỳ chọn); rỗng ⇒ preset của nền tảng.
+    pub endpoint: String,
+    /// Ghi chú vận hành.
+    pub notes: String,
+    /// Bật = tool publish được dùng tài khoản này.
+    pub enabled: bool,
+    /// RFC3339 UTC.
+    pub created_at: String,
+    /// RFC3339 UTC.
+    pub updated_at: String,
+}
+
+/// `GET /api/social/accounts` — toàn bộ tài khoản, nhóm theo nền tảng do UI tự ghép.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialAccountsListResponse {
+    pub accounts: Vec<SocialAccountDto>,
+}
+
+/// `POST /api/social/accounts` — thêm tài khoản. Token chỉ đi qua request đúng
+/// một lần, được ghi vào `secrets.env` rồi quên đi.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialAccountCreateRequest {
+    /// Nền tảng: một trong `SOCIAL_PLATFORMS`.
+    pub platform: String,
+    /// Tên hiển thị (1–120 ký tự).
+    pub label: String,
+    /// @handle hoặc id trang/tài khoản (tuỳ chọn, ≤ 120 ký tự).
+    #[serde(default)]
+    pub handle: String,
+    /// Token truy cập của tài khoản (secret, ≤ 4096 ký tự).
+    pub token: String,
+    /// Đích đăng riêng (tuỳ chọn, `http(s)://…`, ≤ 500 ký tự).
+    #[serde(default)]
+    pub endpoint: String,
+    /// Ghi chú vận hành (tuỳ chọn, ≤ 500 ký tự, không chứa secret).
+    #[serde(default)]
+    pub notes: String,
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5).
+    pub password: String,
+}
+
+/// `PATCH /api/social/accounts/:id` — sửa metadata/tật bật; `token` có mặt ⇒
+/// ghi đè token hiện tại. `None` = giữ nguyên.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialAccountPatchRequest {
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub handle: Option<String>,
+    /// Token mới (tuỳ chọn — chỉ khi cần đổi key).
+    #[serde(default)]
+    pub token: Option<String>,
+    /// Đích đăng riêng; chuỗi rỗng = xoá (dùng preset).
+    #[serde(default)]
+    pub endpoint: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5).
+    pub password: String,
+}
+
+/// `DELETE /api/social/accounts/:id` — xoá tài khoản (và token trong
+/// `secrets.env`) sau step-up.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialAccountDeleteRequest {
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5).
+    pub password: String,
+}
+
+/// Kết quả tạo/sửa tài khoản — trả bản ghi mới nhất (không secret).
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialAccountMutationResponse {
+    pub account: SocialAccountDto,
+}
+
+/// Kết quả xoá tài khoản.
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[ts(export)]
+pub struct SocialDeleteResponse {
+    pub ok: bool,
+}

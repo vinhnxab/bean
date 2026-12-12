@@ -412,7 +412,9 @@ fn resolve_slot(state: &WebState, name: &str) -> Result<(SecretSlotRegistry, Str
     Ok((registry, name))
 }
 
-fn secret_store_of(state: &WebState) -> Result<Arc<bean_settings::SecretStore>, ApiFailure> {
+pub(super) fn secret_store_of(
+    state: &WebState,
+) -> Result<Arc<bean_settings::SecretStore>, ApiFailure> {
     state.router.secret_store().cloned().ok_or_else(|| {
         ApiFailure::new(
             StatusCode::SERVICE_UNAVAILABLE,

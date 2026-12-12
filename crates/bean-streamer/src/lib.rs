@@ -20,8 +20,8 @@ pub mod tool;
 pub mod webrtc;
 
 pub use tool::{
-    LiveControlParams, LiveStatusParams, StreamerControlParams, StreamerStatusParams, live_control,
-    live_status, streamer_control, streamer_status,
+    LiveControlParams, LiveStatusParams, StreamerControlParams, StreamerCtl, StreamerStatusParams,
+    live_control, live_status, streamer_control, streamer_status,
 };
 
 /// Cài `CryptoProvider` mặc định của rustls là **ring** — đúng provider

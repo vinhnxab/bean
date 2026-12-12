@@ -91,6 +91,7 @@ export const en: Record<MessageKey, string> = {
   "nav.work": "Bean World",
   "nav.camera": "Camera",
   "nav.live": "Livestream",
+  "nav.marketing": "Marketing",
   "nav.audit": "Audit log",
   "nav.status": "Status",
   "nav.files": "Files",
@@ -314,7 +315,7 @@ export const en: Record<MessageKey, string> = {
   "camera.errorNotConfigured":
     "The relay has no camera configured (missing --rtsp-url). Ask bean to check streamer_status.",
   "camera.errorRelayDown":
-    "The streamer service is not responding — ask bean to start it (streamer_control start). Note: video cannot be viewed from outside the LAN (instabox).",
+    "Could not start the streamer service (auto-start was attempted) — press Retry, or ask bean to check streamerctl status. Note: video cannot be viewed from outside the LAN (instabox).",
   "camera.errorInvalidOffer": "Could not start a viewing session (invalid offer) — try reloading the page.",
   "camera.errorConnectionLost":
     "The camera connection dropped — wait a few seconds for the relay to clean up, then press Retry.",
@@ -338,13 +339,70 @@ export const en: Record<MessageKey, string> = {
   "live.hintOnePeer":
     "You are using bean-streamer's single stream slot — press Stop before switching devices.",
   "live.errorNotConfigured":
-    "bean-streamer has no RTMPS configured (missing stream key). Set BEAN_LIVE_TIKTOK_RTMP_URL in secrets.env.",
+    "bean-streamer has no RTMPS configured (missing stream key) — paste the URL in the RTMPS configuration box below and save.",
+  "live.rtmpTitle": "RTMPS configuration",
+  "live.rtmpConfigured": "Configured",
+  "live.rtmpNotConfigured": "Not configured",
+  "live.rtmpUrlLabel": "RTMPS URL with stream key",
+  "live.rtmpUrlPlaceholder": "rtmps://push.tiktokcdn.com/live/…",
+  "live.rtmpPasswordLabel": "Bean password",
+  "live.rtmpSave": "Save & restart service",
+  "live.rtmpSaving": "Saving…",
+  "live.rtmpSaved": "Saved — the service restarted with the new URL.",
+  "live.rtmpSavedNoRestart":
+    "Saved, but the service could not be restarted — run `streamerctl restart` manually.",
+  "live.rtmpRestartWarning":
+    "Saving restarts bean-streamer: any running camera/livestream session will be interrupted.",
+  "live.rtmpEmpty": "The RTMPS URL is empty.",
+  "live.rtmpBadPrefix": "The URL must start with rtmp:// or rtmps://.",
   "live.errorStreamerDown": "The livestream service is not responding — ask bean to start bean-streamer.",
   "live.errorInvalidOffer": "Could not start a streaming session (invalid offer) — try reloading the page.",
   "live.errorConnectionLost":
     "The connection to bean-streamer dropped — wait a few seconds for cleanup, then press Retry.",
   "live.errorGeneric": "Cannot start the livestream — retry, or ask bean to check the service.",
   "live.errorBusy": "Another livestream is already running — stop it first (or ask bean to stop it).",
+  // --- Marketing — social account registry (M37) ---------------------------
+  "marketing.title": "Marketing",
+  "marketing.desc":
+    "Social account registry for marketing channels: add accounts with access tokens, enable/disable per channel. Tokens are stored in secrets.env and never shown again here; the agent reads the registry through social_accounts_list to pick an account when publishing.",
+  "marketing.accountsTitle": "Registered accounts",
+  "marketing.accountsHelp":
+    "Only enabled accounts can be used by the agent to publish. Deleting an account also removes its token from secrets.env. Every change requires the Bean password (step-up).",
+  "marketing.emptyTitle": "No accounts yet",
+  "marketing.emptyDesc":
+    "Add an X, Facebook, TikTok or YouTube account with its access token so the agent can publish per channel.",
+  "marketing.enabled": "Enabled",
+  "marketing.disabled": "Disabled",
+  "marketing.enable": "Enable",
+  "marketing.disable": "Disable",
+  "marketing.enableTitle": "Enable account?",
+  "marketing.disableTitle": "Disable account?",
+  "marketing.deleteTitle": "Delete account?",
+  "marketing.deleteDesc":
+    'Delete "{label}" and remove its token from secrets.env. The agent will no longer be able to publish to this channel.',
+  "marketing.stepUpDesc": 'Confirm the change for "{label}" with the Bean password.',
+  "marketing.stepUpPassword": "Bean password",
+  "marketing.addTitle": "Add account",
+  "marketing.addHelp":
+    "The account's access token (X bearer token, Facebook access token…) passes through this form once and is stored in secrets.env with 0600 permissions. A custom endpoint is only needed when the channel has no plain-text API in Bean (TikTok, YouTube).",
+  "marketing.platformLabel": "Platform",
+  "marketing.nameLabel": "Display name",
+  "marketing.namePlaceholder": "Official X",
+  "marketing.handleLabel": "Handle / page ID",
+  "marketing.handlePlaceholder": "@bean_official",
+  "marketing.endpointLabel": "Custom endpoint (optional)",
+  "marketing.endpointPlaceholder": "https://proxy.example/tweet",
+  "marketing.endpointHint":
+    "URL that receives a POST with the post as JSON — for channels without a plain-text API. Leave empty to use the platform default.",
+  "marketing.tokenLabel": "Access token",
+  "marketing.notesLabel": "Notes",
+  "marketing.saving": "Saving…",
+  "marketing.addSubmit": "Add account",
+  "marketing.saved": "Account added — token stored in secrets.env.",
+  "marketing.platform.x": "X (Twitter)",
+  "marketing.platform.facebook": "Facebook",
+  "marketing.platform.tiktok": "TikTok",
+  "marketing.platform.youtube": "YouTube",
   "work.title": "Bean World",
   "work.description":
     "A shared task board for you and the agent: project → task → notes. The agent reads and updates it via the work_* tools against the same source of truth, so what it is doing always matches this board.",

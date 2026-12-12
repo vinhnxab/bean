@@ -185,6 +185,66 @@ pub struct PushSubscription {
     pub failure_count: u32,
 }
 
+// ────────────── M37: sổ tài khoản mạng xã hội (domain marketing) ──────────────
+
+/// Dữ liệu đầu vào khi tạo một tài khoản mạng xã hội.
+///
+/// Token truy cập **không** đi qua struct này — nó được ghi vào `secrets.env`
+/// riêng (M29) và chỉ tên biến (`credential_env`) được lưu. Nhờ vậy store không
+/// bao giờ giữ secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSocialAccount {
+    /// Nền tảng: `x` | `facebook` | `tiktok` | `youtube` (validate ở tầng REST).
+    pub platform: String,
+    /// Tên hiển thị, ví dụ "X chính thức".
+    pub label: String,
+    /// @handle hoặc id trang/tài khoản — chỉ để hiển thị.
+    pub handle: String,
+    /// Tên biến token trong `secrets.env` (đã sinh từ tầng REST).
+    pub credential_env: String,
+    /// Đích đăng riêng (tuỳ chọn); rỗng ⇒ dùng preset của nền tảng nếu có.
+    pub endpoint: String,
+    /// Ghi chú vận hành (không chứa secret).
+    pub notes: String,
+}
+
+/// Một tài khoản mạng xã hội đã lưu — không có trường secret nào.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SocialAccount {
+    pub id: i64,
+    /// Nền tảng: `x` | `facebook` | `tiktok` | `youtube`.
+    pub platform: String,
+    /// Tên hiển thị.
+    pub label: String,
+    /// @handle hoặc id trang/tài khoản.
+    pub handle: String,
+    /// Tên biến token trong `secrets.env` — được công khai cho admin để biết
+    /// biến nào đang giữ token (giá trị không bao giờ trả về client).
+    pub credential_env: String,
+    /// Đích đăng riêng (tuỳ chọn); rỗng ⇒ preset của nền tảng.
+    pub endpoint: String,
+    /// Ghi chú vận hành.
+    pub notes: String,
+    /// Bật = tool publish được dùng tài khoản này.
+    pub enabled: bool,
+    /// RFC3339 UTC.
+    pub created_at: String,
+    /// RFC3339 UTC.
+    pub updated_at: String,
+}
+
+/// Các trường cho phép sửa trên một tài khoản — `None` = giữ nguyên. Xoá
+/// token/số tài khoản không nằm ở đây (REST tự gọi `SecretStore::remove`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SocialAccountPatch {
+    pub label: Option<String>,
+    pub handle: Option<String>,
+    /// Đổi đích đăng riêng (rỗng = xoá, dùng preset).
+    pub endpoint: Option<String>,
+    pub notes: Option<String>,
+    pub enabled: Option<bool>,
+}
+
 /// Dữ liệu đầu vào khi tạo tác vụ định kỳ.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewScheduledTask {

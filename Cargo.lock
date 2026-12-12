@@ -714,6 +714,7 @@ name = "bean-marketing"
 version = "0.1.2"
 dependencies = [
  "async-trait",
+ "bean-memory",
  "bean-security",
  "bean-tools",
  "bean-types",
@@ -993,6 +994,7 @@ dependencies = [
  "bean-settings",
  "bean-skills",
  "bean-speech",
+ "bean-streamer",
  "bean-tools",
  "bean-types",
  "bean-update",
