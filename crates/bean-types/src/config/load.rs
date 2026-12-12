@@ -67,6 +67,7 @@ impl Config {
         self.validate_web_and_channels()?;
         self.validate_browser()?;
         self.validate_streamer()?;
+        self.validate_live()?;
         self.validate_mcp_servers()?;
         self.validate_mcp_servers()?;
         self.validate_mcp_server()?;

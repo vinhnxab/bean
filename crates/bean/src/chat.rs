@@ -36,7 +36,7 @@ use bean_security::{
     web_fetch, web_search,
 };
 use bean_skills::{SkillCatalog, skill_tools};
-use bean_streamer::{streamer_control, streamer_status};
+use bean_streamer::{live_control, live_status, streamer_control, streamer_status};
 use bean_tools::{
     Tool, ToolRegistry, builtin::memory_query, mcp::McpRuntime, strip_terminal_escapes,
 };
@@ -677,6 +677,22 @@ pub(crate) async fn build_registry(
         registry
             .register(streamer_control(&config.streamer))
             .context("đăng ký tool streamer_control thất bại")?;
+    }
+    // (M36) Livestream. Các tool chỉ xuất hiện khi cấu hình live bật và nhóm `live`
+    // được bật; RBAC tag LIVE_TAG quyết định role nào thấy được.
+    if config.live.enabled
+        && config
+            .tools
+            .enabled
+            .iter()
+            .any(|group| group == bean_types::config::LIVE_TOOL_GROUP)
+    {
+        registry
+            .register(live_status(&config.live).context("tạo live_status thất bại")?)
+            .context("đăng ký live_status thất bại")?;
+        registry
+            .register(live_control(&config.live).context("tạo live_control thất bại")?)
+            .context("đăng ký live_control thất bại")?;
     }
     // (M24) Domain marketing. Chỉ đăng ký khi `marketing.enabled`; credential đọc từ
     // biến môi trường RIÊNG (validate chặn dùng chung với LLM/search/Telegram).

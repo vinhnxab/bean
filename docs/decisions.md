@@ -1077,3 +1077,28 @@ chất lượng nghe thật do người dùng xác nhận.
 **Camera thật đã xác minh** (2026-12-11): probe Chrome headless nối
 `rtsp://192.168.1.16:554/live` qua relay chạy systemd — Digest auth bằng mật khẩu
 trong env file, `ice:connected · conn:connected` ngay lần đầu.
+
+## 34. Livestream ingest trình duyệt → RTMPS (D34.x — 2026-12-12, milestone M36)
+
+Mở rộng `bean-streamer` (crate M35) thành **ingest livestream**: trình duyệt gửi
+video (webcam hoặc chia sẻ màn hình, H.264, WebRTC `sendonly`) tới bean-streamer
+depacketize RTP rồi pipe vào `ffmpeg` push RTMPS lên nền tảng xã hội (TikTok đầu
+tiên). Trang `/live` trong UI chọn nguồn, hiện lỗi nghiệp vụ đúng; agent kiểm
+tra/dừng qua tool `live_status`/`live_control`.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D34.1 | Tái dùng `bean-streamer` làm **tiến trình ingest riêng** (D33.1) thay vì đưa media pipeline vào bean | Cùng lý do SRP với relay camera: bean không giữ socket WebRTC/ffmpeg trong lõi; phiên live sống/chết độc lập với restart bean | Một binary phục vụ hai vai trò (relay + ingest); tool live chỉ gọi HTTP tới streamer |
+| D34.2 | Ingest **video-only** H.264 (`audio: false`); audio livestream chưa làm | WebM/Opus từ browser cần transcode sang AAC trước khi RTMPS chấp nhận — thêm dependency encoder; phát video trước để chứng minh đường ống end-to-end | Micro chưa vào được live; **UI không được quảng bá có âm thanh** (đã ghi ở trang /live) |
+| D34.3 | **Một stream tại một thời điểm**: offer thứ hai nhận `409 {"error": "live_busy"}`; UI Stop chỉ đóng peer phía client — server nhả slot qua connection-state change | Stream key là tài nguyên duy nhất của streamer; nhiều phiên đẩy cùng RTMPS URL là lỗi nghiệp vụ chứ không phải lỗi kỹ thuật | Zombie (tab đóng bất ngờ) dọn bằng ICE timeout ~45s hoặc agent gọi `live_control stop` |
+| D34.4 | **Watchdog frame-đầu**: `push_timeout` (env `BEAN_LIVE_PUSH_TIMEOUT_SECONDS`, mặc định 30s) — quá hạn không có gói RTP video nào ⇒ phiên lỗi ngay; sau frame đầu thì tắt nhánh chờ | Không watchdog thì trình duyệt im (sai nguồn capture, denial ICE) khiến ffmpeg treo vô hạn với phiên "streaming" ảo; screen-share tĩnh vẫn hợp lệ vì RTP của track tĩnh có thể nghỉ — chỉ chờ frame **đầu tiên** | Deadline chấm dứt khi RTP tới liên tục — chấp nhận: phiên thật không bao giờ dính watchdog |
+| D34.5 | LiveManager chống race: state gom một `Mutex<LiveManagerState>`; mọi callback (`peer_ended`/`fail_session`/`set_session_*`) key theo **session id**; lỗi pump cục bộ theo từng phiên; chỉ 1 video track nhận (`track_claimed`) | Callback ICE đến trễ sau khi phiên mới đã tạo sẽ ghi đè sai trạng thái phiên cũ — lỗi thật gặp khi retry nhanh | Thêm một lớp id; test `stale_reservation_release_does_not_release_new_session` khoá hành vi |
+| D34.6 | `live_status` (Safe) / `live_control` (Dangerous, chỉ `stop`; start **bắt buộc** qua UI vì offer phải đến từ trình duyệt) — gắn tag RBAC `live-control` (`LIVE_TAG`), output `.untrusted()`, đăng ký khi `[live].enabled` + nhóm tool `live` bật | Người dùng phải chủ động cấp quyền cho agent điều khiển thiết bị phát (đối xứng D33.3); untrusted vì status/log của tiến trình ngoài lõi | Agent không tự mở live được — đúng ý thiết kế |
+| D34.7 | bean-web chỉ **proxy signaling** `POST /api/live/offer` → `http://{live.http}/api/live/offer` (mã HTTP giữ nguyên, timeout 30s); đối xứng D33.8 | Cookie phiên Bean là hàng rào duy nhất; streamer vẫn chỉ nghe loopback, không auth | Trang /live fail với lỗi nghiệp vụ map sẵn (`live_busy`, `not_configured`, `streamer_down`…) — `LIVE_ERROR_KEY` |
+| D34.8 | Secret RTMPS (URL đầy đủ kèm stream key) nằm trong env của bean-streamer (`BEAN_LIVE_TIKTOK_RTMP_URL`); stderr ffmpeg được drain nhưng **không bao giờ log** | Stream key trong URL — log một dòng là lộ; streamer không đọc bean.toml (D33.1) nên key không thể nằm cấu hình Bean | Đổi key phải sửa env streamer + restart (đối xứng D33.6) |
+
+**Kiểm chứng:** `cargo fmt`/`check`/`clippy -D warnings`/`test` sạch cho
+`bean-streamer` + `bean-types` (42/42 crate, gồm test race mới); web: biome +
+`tsc --noEmit` + vitest 403/403 (gồm `protocol.test.ts` mới cho map lỗi live);
+UI một viewport theo PageShell. Chưa smoke test thật với stream key TikTok —
+cần key thật trong env streamer trước khi gọi là hoàn tất vận hành.

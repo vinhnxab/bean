@@ -93,7 +93,8 @@ pub use enums::{
 pub use error::ConfigError;
 pub use hooks::{DEFAULT_HOOK_TIMEOUT_SECONDS, HookEntry, HookPhase, MAX_HOOK_TIMEOUT_SECONDS};
 pub use integrations::{
-    BrowserConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings, StreamerConfig,
+    BrowserConfig, LiveConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings,
+    StreamerConfig,
 };
 pub use llm::{
     DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_PROFILE_NAME, EmbeddingConfig, LearningConfig, LlmConfig,
@@ -136,6 +137,9 @@ pub const QA_TOOL_GROUP: &str = "qa";
 /// relay RTSP→WebRTC; vẫn cần `[streamer].enabled = true` mới đăng ký.
 pub const STREAMER_TOOL_GROUP: &str = "streamer";
 
+/// Tên nhóm tool livestream trong `[tools] enabled` (M36).
+pub const LIVE_TOOL_GROUP: &str = "live";
+
 /// Tên nhóm tool Bean World trong `[tools] enabled` — bảng công việc
 /// `Project → Task → Note` dùng chung giữa người thật (UI/REST) và agent
 /// (tool `work_*`).
@@ -156,6 +160,7 @@ pub const KNOWN_TOOL_GROUPS: &[&str] = &[
     QA_TOOL_GROUP,
     WORK_TOOL_GROUP,
     STREAMER_TOOL_GROUP,
+    LIVE_TOOL_GROUP,
 ];
 
 /// Tên nhóm tool billing trong `[tools] enabled`.
@@ -202,6 +207,10 @@ pub const TEST_RUN_TAG: &str = "test-run";
 /// Tag riêng, không dùng lại `infra-read`/`infra-scan`: điều khiển camera relay là
 /// quyền hành động trên dịch vụ systemd riêng, không suy ra được từ quyền đọc hạ tầng.
 pub const STREAMER_TAG: &str = "streamer-control";
+
+/// Tag RBAC của domain live stream (M36) — thấy/cọp `live_status`/`live_control`.
+/// `live_start` là `Dangerous` (phát công khai, không thu hồi), không có "cho phép\n/// trong phiên".
+pub const LIVE_TAG: &str = "live-control";
 
 /// Tên project mặc định — ánh xạ tới `agent.workspace` (M21.1).
 pub const DEFAULT_PROJECT: &str = "default";
@@ -252,6 +261,8 @@ pub struct Config {
     pub qa: QaConfig,
     /// `[streamer]` — điều khiển dịch vụ relay RTSP→WebRTC cho camera (M35).
     pub streamer: StreamerConfig,
+    /// `[live]` — ingest live stream từ trình duyệt, đẩy RTMPS lên nền tảng xã hội (M36).
+    pub live: LiveConfig,
     /// `[voice]` — push-to-talk trên web (M27).
     pub voice: VoiceConfig,
     /// `[[projects]]` — project profile (M21.1). Rỗng ⇒ chỉ có project `default`

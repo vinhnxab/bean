@@ -16,6 +16,7 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
 use bean_streamer::audio::{AudioIngest, SdpAudioCodec, ingest_for_codec};
+use bean_streamer::live::{LiveConfig, LiveManager, LiveState, handle_offer as live_handle_offer};
 use bean_streamer::rtsp::{RtspEndpoint, parse_endpoint};
 use bean_streamer::rtsp_client::{CredentialSource, Credentials, RtspClient};
 use bean_streamer::session::{self, AudioPump};
@@ -23,6 +24,11 @@ use bean_streamer::webrtc::{AudioTrackKind, handle_offer};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 const CAMERA_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Trần chờ frame video đầu tiên của livestream (giây). bean-streamer không đọc
+/// bean.toml — chỉnh qua env `BEAN_LIVE_PUSH_TIMEOUT_SECONDS`; quá hạn coi phiên
+/// lỗi (peer kết nối được nhưng không gửi frame thường là capture bị treo).
+const DEFAULT_LIVE_PUSH_TIMEOUT_SECONDS: u64 = 30;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -63,6 +69,12 @@ struct Args {
 struct AppState {
     camera: Option<Arc<CameraConfig>>,
     active: Arc<tokio::sync::Mutex<Option<String>>>,
+    /// Trạng thái livestream (chia sẻ giữa task pump và tool agent).
+    live: Arc<LiveManager>,
+    /// URL RTMPS đích (kèm stream key, đọc từ env `BEAN_LIVE_TIKTOK_RTMP_URL`).
+    live_rtmp_url: Option<String>,
+    /// Trần chờ frame video đầu tiên (giây, env `BEAN_LIVE_PUSH_TIMEOUT_SECONDS`).
+    live_push_timeout: u64,
 }
 
 struct CameraConfig {
@@ -76,6 +88,21 @@ struct OfferRequest {
     sdp: String,
     #[serde(rename = "type")]
     sdp_type: String,
+}
+
+/// SDP offer từ trình duyệt livestream (sendonly video).
+#[derive(Debug, Deserialize)]
+struct LiveOfferRequest {
+    sdp: String,
+    #[serde(rename = "type")]
+    sdp_type: String,
+}
+
+#[derive(Debug, Serialize)]
+struct LiveAnswerResponse {
+    #[serde(rename = "type")]
+    sdp_type: &'static str,
+    sdp: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -180,6 +207,145 @@ async fn offer(State(state): State<AppState>, Json(offer): Json<OfferRequest>) -
                 .into_response()
         }
     }
+}
+
+/// `POST /api/live/offer` — negotiate WebRTC ingest từ trình duyệt (sendonly),
+/// trả answer; spawn ffmpeg push RTMPS theo `live_rtmp_url`.
+async fn live_offer(
+    State(state): State<AppState>,
+    Json(offer): Json<LiveOfferRequest>,
+) -> Response {
+    if offer.sdp_type != "offer" || offer.sdp.trim().is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid_offer",
+                detail: "cần SDP offer không rỗng (type = \"offer\")".to_owned(),
+            }),
+        )
+            .into_response();
+    }
+    let Some(rtmp_url) = &state.live_rtmp_url else {
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(ApiError {
+                error: "live_not_configured",
+                detail: "chưa đặt BEAN_LIVE_TIKTOK_RTMP_URL; livestream không hoạt động".to_owned(),
+            }),
+        )
+            .into_response();
+    };
+    let cfg = LiveConfig {
+        rtmp_url: rtmp_url.clone(),
+        push_timeout: Duration::from_secs(state.live_push_timeout),
+    };
+    match live_handle_offer(&offer.sdp, &state.live, &cfg).await {
+        Ok(answer_sdp) => (
+            StatusCode::OK,
+            Json(LiveAnswerResponse {
+                sdp_type: "answer",
+                sdp: answer_sdp,
+            }),
+        )
+            .into_response(),
+        Err(e) => {
+            let status = if e.to_string().contains("đã có livestream khác") {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
+            (
+                status,
+                Json(ApiError {
+                    error: if status == StatusCode::CONFLICT {
+                        "live_busy"
+                    } else {
+                        "live_offer_failed"
+                    },
+                    detail: format!("{e:#}"),
+                }),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// Trả trạng thái livestream hiện tại (Idle / Streaming / Error) và lỗi cuối.
+async fn live_status(State(state): State<AppState>) -> Response {
+    let st = state.live.state().await;
+    let last_err = state.live.last_error().await;
+    (
+        StatusCode::OK,
+        Json(LiveStatusResponse {
+            state: match st {
+                LiveState::Idle => "idle".to_owned(),
+                LiveState::Streaming => "streaming".to_owned(),
+                LiveState::Error => "error".to_owned(),
+            },
+            last_error: last_err,
+            rtmp_configured: state.live_rtmp_url.is_some(),
+        }),
+    )
+        .into_response()
+}
+
+/// Điều khiển livestream: `stop` để ngắt peer và dừng ffmpeg.
+/// `start` chưa hỗ trợ qua tool — bắt buộc phải qua SDP offer từ trình duyệt.
+async fn live_control(
+    State(state): State<AppState>,
+    Json(req): Json<LiveControlRequest>,
+) -> Response {
+    match req.action.as_str() {
+        "stop" => {
+            state.live.stop().await;
+            (
+                StatusCode::OK,
+                Json(LiveControlResponse {
+                    ok: true,
+                    message: "livestream đã dừng".to_owned(),
+                }),
+            )
+                .into_response()
+        }
+        "start" => (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(ApiError {
+                error: "not_implemented",
+                detail: "start livestream cần SDP offer từ trình duyệt qua POST /api/live/offer"
+                    .to_owned(),
+            }),
+        )
+            .into_response(),
+        _ => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid_action",
+                detail: format!("hành động không hỗ trợ: `{}`", req.action),
+            }),
+        )
+            .into_response(),
+    }
+}
+
+/// Trả về trạng thái livestream.
+#[derive(Debug, Serialize)]
+struct LiveStatusResponse {
+    state: String,
+    last_error: Option<String>,
+    rtmp_configured: bool,
+}
+
+/// Yêu cầu điều khiển livestream.
+#[derive(Debug, Deserialize)]
+struct LiveControlRequest {
+    action: String,
+}
+
+/// Phản hồi điều khiển livestream.
+#[derive(Debug, Serialize)]
+struct LiveControlResponse {
+    ok: bool,
+    message: String,
 }
 
 async fn release(state: &AppState, run_id: &str) {
@@ -440,15 +606,33 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
+    let live_rtmp_url = std::env::var("BEAN_LIVE_TIKTOK_RTMP_URL")
+        .ok()
+        .filter(|u| !u.is_empty());
+    if live_rtmp_url.is_none() {
+        info!("BEAN_LIVE_TIKTOK_RTMP_URL chưa đặt — livestream tắt (401/501 cho /api/live/offer)");
+    }
+    let live_push_timeout = std::env::var("BEAN_LIVE_PUSH_TIMEOUT_SECONDS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(DEFAULT_LIVE_PUSH_TIMEOUT_SECONDS);
+
     let state = AppState {
         camera,
         active: Arc::new(tokio::sync::Mutex::new(None)),
+        live: Arc::new(LiveManager::new()),
+        live_rtmp_url,
+        live_push_timeout,
     };
 
     let addr = SocketAddr::new(args.listen, args.port);
     let app = Router::new()
         .route("/", get(index))
         .route("/api/offer", post(offer))
+        .route("/api/live/offer", post(live_offer))
+        .route("/api/live/status", get(live_status))
+        .route("/api/live/control", post(live_control))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;

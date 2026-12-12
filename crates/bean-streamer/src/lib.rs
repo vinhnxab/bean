@@ -11,6 +11,7 @@
 
 pub mod audio;
 pub mod h264;
+pub mod live;
 pub mod rtp_h264;
 pub mod rtsp;
 pub mod rtsp_client;
@@ -18,7 +19,10 @@ pub mod session;
 pub mod tool;
 pub mod webrtc;
 
-pub use tool::{StreamerControlParams, StreamerStatusParams, streamer_control, streamer_status};
+pub use tool::{
+    LiveControlParams, LiveStatusParams, StreamerControlParams, StreamerStatusParams, live_control,
+    live_status, streamer_control, streamer_status,
+};
 
 /// Cài `CryptoProvider` mặc định của rustls là **ring** — đúng provider
 /// `webrtc-dtls` khai báo trong Cargo.toml của nó. Phải gọi tường minh vì build

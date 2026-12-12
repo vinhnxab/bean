@@ -223,3 +223,42 @@ impl Default for StreamerConfig {
         }
     }
 }
+
+/// Cấu hình `[live]` — ingest live stream từ trình duyệt (webcam / quay màn hình
+/// qua WebRTC `sendonly`) và đẩy RTMPS lên nền tảng xã hội (TikTok đầu tiên —
+/// D34.x, milestone M36).
+///
+/// Kiến trúc giống `[streamer]`: `bean-streamer` chạy tiến trình riêng
+/// (systemd --user); bean chỉ điều khiển qua tool `live_status`/`live_control`
+/// và proxy signaling `/api/live/offer` same-origin. Không có secret trong
+/// section này: URL RTMPS đích (kèm stream key) nằm trong env của tiến trình
+/// bean-streamer — `BEAN_LIVE_TIKTOK_RTMP_URL` (đặt trong env systemd, không nằm
+/// trong bean.toml, không log); trần chờ frame video đầu tiên chỉnh bằng
+/// `BEAN_LIVE_PUSH_TIMEOUT_SECONDS` (mặc định 30 giây).
+///
+/// **Mặc định tắt**: không có ffmpeg hoặc chưa cấu hình thì nhóm tool `live` không
+/// xuất hiện trong payload gửi model.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LiveConfig {
+    /// Bật nhóm tool live (`live_status` Safe / `live_control` Dangerous).
+    pub enabled: bool,
+    /// Địa chỉ HTTP của tiến trình bean-streamer ingest dạng `host:port` (mặc định
+    /// `127.0.0.1:8765` — cùng máy với bean, relay chỉ nghe loopback).
+    ///
+    /// `POST /api/live/offer` của bean-web forward SDP offer tới
+    /// `http://{http}/api/live/offer` — cookie phiên của Bean là hàng rào duy nhất.
+    pub http: String,
+    /// Số giây chờ tối đa cho WebRTC offer→answer (giống streamer).
+    pub offer_timeout_seconds: u64,
+}
+
+impl Default for LiveConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            http: "127.0.0.1:8765".to_string(),
+            offer_timeout_seconds: 30,
+        }
+    }
+}

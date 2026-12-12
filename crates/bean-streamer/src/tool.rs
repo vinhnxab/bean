@@ -18,10 +18,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bean_tools::{Tool, ToolCtx, ToolError, TypedTool};
-use bean_types::config::STREAMER_TAG;
-use bean_types::config::StreamerConfig;
+use bean_types::config::{LIVE_TAG, LiveConfig, STREAMER_TAG, StreamerConfig};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 /// Trần cho số dòng log journald một lần lấy — khớp `validate()` của `[streamer]`.
@@ -188,4 +187,149 @@ pub fn streamer_control(config: &StreamerConfig) -> Arc<dyn Tool> {
         .untrusted()
         .requires_tags([STREAMER_TAG]),
     )
+}
+
+/// Tham số của `live_status` — rỗng (chỉ đọc trạng thái).
+#[derive(Debug, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LiveStatusParams;
+
+/// Hành động của `live_control`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum LiveAction {
+    /// Dừng livestream đang chạy.
+    Stop,
+}
+
+/// Tham số của `live_control`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LiveControlParams {
+    /// Hành động: `stop`.
+    pub action: LiveAction,
+}
+
+/// Phân thân HTTP gọi API của bean-streamer (host:port từ `[live].http`).
+#[derive(Debug, Clone)]
+struct LiveCtl {
+    client: reqwest::Client,
+    base_url: String,
+}
+
+impl LiveCtl {
+    fn from_config(config: &LiveConfig) -> Result<Self, ToolError> {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(config.offer_timeout_seconds))
+            .build()
+            .map_err(|e| ToolError::Io(format!("không tạo được reqwest client cho live: {e}")))?;
+        Ok(Self {
+            client,
+            base_url: format!("http://{}", config.http.trim()),
+        })
+    }
+
+    async fn get_status(&self) -> Result<String, ToolError> {
+        let resp: LiveStatusResponse = self
+            .client
+            .get(format!("{}/api/live/status", self.base_url))
+            .send()
+            .await
+            .map_err(|e| ToolError::Io(format!("không liên kết được bean-streamer: {e}")))?
+            .json()
+            .await
+            .map_err(|e| ToolError::Io(format!("không đọc được phản hồi status: {e}")))?;
+        Ok(serde_json::to_string(&resp).unwrap_or_default())
+    }
+
+    async fn post_control(&self, action: &str) -> Result<LiveControlResponse, ToolError> {
+        let resp = self
+            .client
+            .post(format!("{}/api/live/control", self.base_url))
+            .json(&serde_json::json!({ "action": action }))
+            .send()
+            .await
+            .map_err(|e| ToolError::Io(format!("không liên kết được bean-streamer: {e}")))?;
+        let status = resp.status();
+        let body: LiveControlResponse = resp
+            .json()
+            .await
+            .map_err(|e| ToolError::Io(format!("không đọc được phản hồi control: {e}")))?;
+        if !status.is_success() {
+            return Err(ToolError::Io(format!(
+                "bean-streamer trả {status}: {}",
+                body.message
+            )));
+        }
+        Ok(body)
+    }
+}
+
+/// Phản hồi HTTP `/api/live/status` của bean-streamer.
+#[derive(Debug, Deserialize, Serialize)]
+struct LiveStatusResponse {
+    state: String,
+    last_error: Option<String>,
+    rtmp_configured: bool,
+}
+
+/// Phản hồi HTTP `/api/live/control` của bean-streamer.
+#[derive(Debug, Deserialize, Serialize)]
+struct LiveControlResponse {
+    ok: bool,
+    message: String,
+}
+
+/// Dựng tool `live_status` (Safe — chỉ đọc trạng thái livestream).
+pub fn live_status(config: &LiveConfig) -> Result<Arc<dyn Tool>, ToolError> {
+    let ctl = LiveCtl::from_config(config)?;
+    Ok(Arc::new(
+        TypedTool::new(
+            "live_status",
+            bean_types::Risk::Safe,
+            move |_ctx: &ToolCtx, _p: LiveStatusParams| {
+                let ctl = ctl.clone();
+                async move { ctl.get_status().await }
+            },
+        )
+        .description(
+            "Xem trạng thái livestream hiện tại (idle / streaming / error), lỗi cuối và xem RTMPS đã cấu hình chưa. Chỉ đọc.",
+        )
+        .untrusted()
+        .requires_tags([LIVE_TAG]),
+    ))
+}
+
+/// Dựng tool `live_control` (Dangerous — dừng livestream; start cần SDP offer qua UI).
+pub fn live_control(config: &LiveConfig) -> Result<Arc<dyn Tool>, ToolError> {
+    let ctl = LiveCtl::from_config(config)?;
+    Ok(Arc::new(
+        TypedTool::new(
+            "live_control",
+            bean_types::Risk::Dangerous,
+            move |_ctx: &ToolCtx, p: LiveControlParams| {
+                let ctl = ctl.clone();
+                async move {
+                    match p.action {
+                        LiveAction::Stop => {
+                            let resp = ctl.post_control("stop").await?;
+                            if resp.ok {
+                                Ok(resp.message)
+                            } else {
+                                Err(ToolError::Io(format!(
+                                    "bean-streamer báo lỗi: {}",
+                                    resp.message
+                                )))
+                            }
+                        }
+                    }
+                }
+            },
+        )
+        .description(
+            "Dừng livestream đang chạy (ngắt WebRTC peer và kill ffmpeg). Start livestream bắt buộc qua UI /live (trình duyệt gửi SDP offer). Mỗi lần gọi đều phải người dùng xác nhận — không có 'cho phép trong phiên'.",
+        )
+        .untrusted()
+        .requires_tags([LIVE_TAG]),
+    ))
 }

@@ -100,6 +100,8 @@ futures-util = "0.3.31"
 http-body-util = "0.1.5"
 mime_guess = "2.0.5"
 tokio-tungstenite = "0.30.0"
+# Depacketize RTP (H.264) trong live ingest (M36) — cùng major với webrtc 0.11.
+rtp = "0.11"
 
 # Telegram long polling (teloxide 0.17; Rustls, không OpenSSL).
 teloxide = { version = "0.17.0", default-features = false, features = ["rustls"] }

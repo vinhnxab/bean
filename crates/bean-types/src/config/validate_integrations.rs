@@ -298,6 +298,37 @@ impl Config {
         Ok(())
     }
 
+    /// Kiểm tra `[live]` (M36): địa chỉ relay ingest + trần timeout.
+    pub(super) fn validate_live(&self) -> Result<(), ConfigError> {
+        let live = &self.live;
+        let http = live.http.trim();
+        if http.is_empty() {
+            return Err(invalid(
+                "[live].http không được để trống; đặt dạng host:port (mặc định 127.0.0.1:8765)",
+            ));
+        }
+        if http.contains("://") {
+            return Err(invalid("[live].http chỉ là host:port, không kèm scheme"));
+        }
+        if let Some((host, port)) = http.rsplit_once(':') {
+            if host.is_empty() || port.parse::<u16>().is_err() {
+                return Err(invalid(format!(
+                    "[live].http = `{http}` không phải host:port hợp lệ (port 1..=65535)"
+                )));
+            }
+        } else {
+            return Err(invalid(format!(
+                "[live].http = `{http}` thiếu port; đặt dạng host:port (mặc định 127.0.0.1:8765)"
+            )));
+        }
+        if live.offer_timeout_seconds == 0 {
+            return Err(invalid(
+                "[live].offer_timeout_seconds = 0 khiến mọi lần offer bị hết hạn ngay",
+            ));
+        }
+        Ok(())
+    }
+
     /// Kiểm tra `[marketing]` (M24).
     pub(super) fn validate_marketing(&self) -> Result<(), ConfigError> {
         let env = self.marketing.api_key_env.trim();

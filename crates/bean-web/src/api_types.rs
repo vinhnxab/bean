@@ -848,6 +848,63 @@ fn default_work_priority() -> String {
     "normal".to_string()
 }
 
+// ---------------------------------------------------------------------------
+// Workspace editor — đọc/ghi file workspace cho UI (đi qua path jail)
+// ---------------------------------------------------------------------------
+
+/// Danh sách file workspace cho file tree của editor.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileListResponse {
+    /// Đường dẫn tương đối của file (dấu `/`, đã sort). Bỏ cây `.git/`.
+    pub files: Vec<String>,
+    /// `true` khi danh sách bị cắt ở trần server — tree không đầy đủ.
+    pub truncated: bool,
+}
+
+/// Query đọc một file workspace.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileQuery {
+    /// Đường dẫn tương đối trong workspace (ví dụ `src/main.rs`).
+    pub path: String,
+}
+
+/// Nội dung một file workspace.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileResponse {
+    /// Đường dẫn tương đối đã chuẩn hoá.
+    pub path: String,
+    /// Nội dung văn bản (UTF-8); file nhị phân bị từ chối ở tầng handler.
+    pub content: String,
+    /// `true` khi file dài hơn trần đọc — `content` chỉ là phần đầu.
+    pub truncated: bool,
+    /// Kích thước file trên đĩa (byte) — để UI nói "đang xem N KB".
+    pub size: u64,
+}
+
+/// Request ghi file workspace từ editor.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct WorkspaceFileWriteRequest {
+    /// Đường dẫn tương đối trong workspace.
+    pub path: String,
+    /// Nội dung văn bản mới (ghi đè toàn file).
+    pub content: String,
+}
+
+/// Response sau khi ghi file workspace.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileWriteResponse {
+    /// Đường dẫn đã ghi.
+    pub path: String,
+    /// Số byte đã ghi đĩa.
+    pub size: u64,
+}
+
 /// Mức rủi ro wire.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -1914,5 +1971,32 @@ pub struct StreamerAnswerResponse {
     #[ts(rename = "type")]
     pub kind: String,
     /// Nội dung SDP answer (văn bản, kèm candidate của relay).
+    pub sdp: String,
+}
+
+/// SDP offer do trình duyệt livestream sinh, forward nguyên văn tới bean-streamer
+/// `POST http://{live.http}/api/live/offer`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct LiveOfferRequest {
+    /// Luôn `"offer"` — giá trị khác bị từ chối 400 ngay tại Bean.
+    #[serde(rename = "type")]
+    #[ts(rename = "type")]
+    pub kind: String,
+    /// Nội dung SDP offer (văn bản).
+    pub sdp: String,
+}
+
+/// SDP answer bean-streamer trả về sau khi negotiate WebRTC offer; client đặt làm
+/// remote description để bắt đầu gửi H.264 sendonly.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LiveAnswerResponse {
+    /// Luôn `"answer"` khi thành công.
+    #[serde(rename = "type")]
+    #[ts(rename = "type")]
+    pub kind: String,
+    /// Nội dung SDP answer (văn bản, kèm candidate của bean-streamer).
     pub sdp: String,
 }

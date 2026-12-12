@@ -29,6 +29,7 @@ use super::rest_config::{
 };
 use super::rest_host_mode::{host_mode_status, host_mode_update};
 use super::rest_lan_access::{lan_access_status, lan_access_update};
+use super::rest_live::live_offer;
 use super::rest_memories::{delete_memory, get_memory_file, list_memories, put_memory_file};
 use super::rest_push::{push_key, push_status, push_subscribe, push_test, push_unsubscribe};
 use super::rest_restart::system_restart;
@@ -47,6 +48,7 @@ use super::rest_tasks::{create_task, delete_task, list_tasks, update_task};
 use super::rest_update::update_check;
 use super::rest_usage_system::{system_info, usage_history};
 use super::rest_voice::{voice_status, voice_synthesize, voice_transcribe, voice_update};
+use super::rest_workspace::{get_workspace_file, list_workspace_files, put_workspace_file};
 use super::ui_assets::{StaticRoot, api_not_found, cache_control_layer, ui_handler};
 use super::ws::ws_handler;
 use super::{MAX_BODY_BYTES, VOICE_TRANSCRIBE_BODY_BYTES, WebState, request_guard};
@@ -98,6 +100,10 @@ pub fn build_router(state: WebState) -> AxumRouter {
         // D33.8: proxy signaling cho trang Camera — SDP offer đi qua Bean để cookie
         // phiên là hàng rào duy nhất trước relay không-auth; media vẫn P2P qua LAN.
         .route("/streamer/offer", post(streamer_offer))
+        // M36: proxy signaling cho trang Livestream — SDP offer forward tới
+        // bean-streamer (`http://{live.http}/api/live/offer`), cookie phiên Bean
+        // là hàng rào duy nhất.
+        .route("/live/offer", post(live_offer))
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))
         // WAV 16 kHz nặng ~32 KB/giây (base64 ~43 KB/s) — nới riêng trần body cho
@@ -120,6 +126,13 @@ pub fn build_router(state: WebState) -> AxumRouter {
         .route(
             "/memory/files/{name}",
             get(get_memory_file).put(put_memory_file),
+        )
+        // Workspace editor: file tree + đọc/ghi file — path jail ở tầng handler
+        // (rest_workspace.rs), ghi còn qua audit `workspace.write`.
+        .route("/workspace/files", get(list_workspace_files))
+        .route(
+            "/workspace/file",
+            get(get_workspace_file).put(put_workspace_file),
         )
         .route("/memories", get(list_memories))
         .route("/memories/{id}", delete(delete_memory))

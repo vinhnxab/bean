@@ -142,6 +142,22 @@ timeout_seconds = 30
 # Số dòng log journald mặc định kèm theo `streamer_status` (0..=500; 0 = không kèm).
 logs_tail_lines = 40
 
+# M36: livestream từ trình duyệt (webcam/chia sẻ màn hình, WebRTC sendonly) đẩy
+# RTMPS lên nền tảng xã hội (TikTok đầu tiên). Chỉ signaling đi qua Bean; video
+# đẩy thẳng từ bean-streamer nên không tốn băng thông của Bean. Cần cả "live"
+# trong `[tools].enabled` để agent thấy live_status/live_control.
+[live]
+enabled = false
+# Địa chỉ HTTP của tiến trình bean-streamer ingest dạng `host:port` — trang
+# Livestream trong UI forward SDP offer tới http://{http}/api/live/offer.
+http = "127.0.0.1:8765"
+# Trần chờ tối đa cho WebRTC offer→answer.
+offer_timeout_seconds = 30
+# Secret KHÔNG nằm ở đây (bean-streamer không đọc bean.toml): đặt trong env của
+# tiến trình bean-streamer — BEAN_LIVE_TIKTOK_RTMP_URL (URL RTMPS đầy đủ kèm
+# stream key, không log) và tuỳ chọn BEAN_LIVE_PUSH_TIMEOUT_SECONDS (giây chờ
+# frame video đầu tiên, mặc định 30).
+
 [voice]
 # Push-to-talk trên web (M27): giữ nút micro trong khung chat để nói thay vì gõ.
 # Lượt chat bắt đầu bằng voice chỉ chạy được tool mức `Safe`.
