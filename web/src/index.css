@@ -787,11 +787,12 @@
   stroke-width: 1.5;
 }
 .topo-node .topo-name {
-  /* Thang chữ của app: 12px = `text-xs`, 600 = `font-semibold` (holo-label). */
-  font-size: 12px;
+  /* Chữ agent nhỏ gọn: 10px để đỡ nhiễu trên sơ đồ dày đặc. */
+  font-size: 10px;
   font-weight: 600;
   fill: var(--ink);
 }
+
 .topo-node.s-working .topo-box {
   stroke: var(--live);
 }

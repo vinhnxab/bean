@@ -37,6 +37,28 @@ beforeAll(() => {
 });
 
 /**
+ * jsdom không có `Range.getClientRects/getBoundingClientRect`, mà CodeMirror
+ * (editor màn Files) gọi chúng khi đo toạ độ để vẽ lớp highlight. Không polyfill
+ * thì mỗi lần đo ném TypeError vào stderr (test vẫn pass nhưng log bẩn và có
+ * rủi ro flake). Polyfill trả hình học rỗng: toạ độ vô nghĩa trong jsdom, điều
+ * cần đảm bảo là lệnh đo **được gọi mà không ném**.
+ */
+beforeAll(() => {
+  if (typeof Range === "undefined") return;
+  const emptyRect = () => ({ x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 });
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = function getClientRects() {
+      return { length: 0, item: () => null } as unknown as DOMRectList;
+    };
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      return emptyRect() as DOMRect;
+    };
+  }
+});
+
+/**
  * jsdom KHÔNG có `window.matchMedia` (kiểm chứng được: `typeof matchMedia ===
  * "undefined"`), mà GSAP (`gsap.matchMedia`) gọi nó khi mount. Polyfill tối
  * giản, có chủ đích theo truy vấn:

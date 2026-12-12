@@ -81,8 +81,9 @@ describe("HUB", () => {
     expect(screen.getByTestId("topo-node-user")).toBeInTheDocument();
     expect(screen.getByTestId("topo-node-bean")).toBeInTheDocument();
     expect(screen.getByTestId("topo-node-qa")).toBeInTheDocument();
-    // Tầng bảo mật là tầng độc lập (viền nét đứt) — đánh dấu bằng data-sec.
-    // Nhãn phân cách tầng đã bị bỏ: tầng thể hiện qua data-sec + đường cảnh báo.
+    // Tầng bảo mật (relation `alerts_directly`) là tầng độc lập, viền nét đứt
+    // (`topo-sec`) — cảnh báo đi thẳng tới Bạn, không qua Bean. Nhãn phân cách
+    // tầng đã bị bỏ: tầng thể hiện qua data-sec + đường cảnh báo.
     expect(screen.getByTestId("topo-node-security-scan")).toHaveAttribute("data-sec", "true");
 
     // Agent KHÔNG có trong response phải vắng mặt — sơ đồ không tự bịa.
@@ -126,24 +127,27 @@ describe("HUB", () => {
     expect(document.querySelector("[data-testid^='topo-node-']")).toBeNull();
   });
 
-  it("không có control nào — sơ đồ chỉ là nội dung xem", async () => {
+  it("không có control ghi dữ liệu — dấu hỏi HelpHint là nút duy nhất, chỉ mở popover", async () => {
     mockAgents(AGENTS);
     const { container } = renderHub();
     await screen.findByTestId("topo-node-developer");
-    // Sơ đồ là **nội dung xem**, không phải panel điều khiển: không nút, không ô
-    // chọn. Ai thêm control vào đây phải dừng lại và nghĩ.
-    expect(container.querySelector("button, input, select")).toBeNull();
+    // Sơ đồ là **nội dung xem**: không ô nhập, không control ghi. Nút duy nhất
+    // là dấu hỏi HelpHint (pattern description theo yêu cầu M-hub) — disclosure
+    // không đụng dữ liệu; mọi nút khác trong khối này là sai thiết kế.
+    expect(container.querySelector("input, select")).toBeNull();
+    for (const button of Array.from(container.querySelectorAll("button"))) {
+      expect(button.dataset.testid).toMatch(/^help-hint-/);
+    }
   });
 
-  it("Tab không rơi vào khối sơ đồ — sơ đồ không có gì focusable", async () => {
+  it("node SVG không focusable — Tab chỉ tới dấu hỏi HelpHint, không tới node", async () => {
     mockAgents(AGENTS);
     renderHub();
     const user = userEvent.setup();
     await screen.findByTestId("topo-node-developer");
 
-    // Sơ đồ là **nội dung**, không phải control: không node SVG nào được gắn
-    // `tabIndex`. Bàn phím phải bỏ qua nó hoàn toàn — nếu sau này ai làm node
-    // focusable, test này đỏ.
+    // Node SVG là **nội dung**: không node nào gắn `tabIndex`. Nút dấu hỏi thì
+    // focusable được — disclosure chuẩn a11y (Radix), không phải control ghi.
     const nodes = document.querySelectorAll("[data-testid^='topo-node-']");
     expect(nodes.length).toBe(6); // user + bean + developer + monitor + qa + security-scan
     for (const node of nodes) {
@@ -151,8 +155,9 @@ describe("HUB", () => {
     }
 
     await user.tab();
-    // Không còn phần tử focusable nào trong trang → focus vẫn ở body.
-    expect(document.activeElement).toBe(document.body);
+    // Tab đầu tiên rơi vào nút dấu hỏi disclosure (HelpHint đầu trang), không
+    // phải node SVG nào.
+    expect(document.activeElement).toHaveAttribute("aria-label", "More info");
   });
 
   it("hàng chờ duyệt vắng mặt khi không có confirm nào", () => {

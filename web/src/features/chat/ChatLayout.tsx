@@ -3,6 +3,7 @@ import {
   BookOpenIcon,
   BrainIcon,
   CalendarClockIcon,
+  FileCodeIcon,
   FolderKanbanIcon,
   GaugeIcon,
   type LucideIcon,
@@ -58,10 +59,12 @@ const NAV_ITEMS: { to: string; labelKey: MessageKey; icon: LucideIcon; end?: boo
   { to: "/tasks", labelKey: "nav.tasks", icon: CalendarClockIcon },
   { to: "/work", labelKey: "nav.work", icon: FolderKanbanIcon },
   { to: "/camera", labelKey: "nav.camera", icon: VideoIcon },
+  { to: "/live", labelKey: "nav.live", icon: VideoIcon },
   { to: "/tools", labelKey: "nav.tools", icon: WrenchIcon },
   { to: "/mcp", labelKey: "nav.mcp", icon: PlugIcon },
   { to: "/audit", labelKey: "nav.audit", icon: ScrollTextIcon },
   { to: "/status", labelKey: "nav.status", icon: ActivityIcon },
+  { to: "/files", labelKey: "nav.files", icon: FileCodeIcon },
   { to: "/docs", labelKey: "nav.docs", icon: BookOpenIcon },
 ];
 

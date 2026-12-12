@@ -227,6 +227,14 @@ export const testServer = setupServer(
       pending: false,
     }),
   ),
+  // (Files) Editor workspace — mặc định workspace trống nên màn Files hiện
+  // EmptyState; test của màn này ghi đè bằng fixture thật qua `server.use()`.
+  // PUT ghi file cố ý KHÔNG có handler mặc định — mutation gọi ngoài ý muốn
+  // phải lỗi to, không được im lặng thành công (cùng quy tắc với POST host-mode).
+  http.get("/api/workspace/files", () => HttpResponse.json({ files: [], truncated: false })),
+  http.get("/api/workspace/file", () =>
+    HttpResponse.json({ code: "file_not_found", message: "not found" }, { status: 404 }),
+  ),
 );
 
 /**

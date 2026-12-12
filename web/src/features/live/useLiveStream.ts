@@ -1,0 +1,157 @@
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+
+import { ApiRequestError, api } from "@/api/client";
+import {
+  type LiveErrorCode,
+  type LiveStatus,
+  liveErrorFromApi,
+  statusFromPeerState,
+  waitIceGathering,
+} from "./protocol";
+
+/** Trần đợi ICE gathering — khớp trang gốc của relay (3s). */
+const ICE_GATHERING_TIMEOUT_MS = 3_000;
+
+/**
+ * Vòng đời một phiên livestream trong trang Livestream.
+ *
+ * # Giao thức (M36)
+ *
+ * 1. Người dùng chủ động chọn webcam hoặc chia sẻ màn hình; không xin quyền trước.
+ * 2. Track video được gửi sendonly qua WebRTC tới bean-streamer.
+ * 3. `createOffer` + đợi gathering xong (hoặc 3s), sau đó signaling đi qua Bean.
+ * 4. Người dùng dừng hoặc rời trang thì đóng peer và dừng các track local.
+ *
+ * # Dọn dẹp
+ *
+ * Peer cũ phải `close()` trước khi tạo phiên mới (bean-streamer chỉ có **một**
+ * peer tại một thời điểm). Unmount cũng đóng peer: rời trang là nhả slot ngay.
+ */
+export type LiveSource = "camera" | "screen";
+
+export function useLiveStream(videoRef: RefObject<HTMLVideoElement | null>) {
+  const [status, setStatus] = useState<LiveStatus>("idle");
+  const [errorCode, setErrorCode] = useState<LiveErrorCode | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const peerRef = useRef<RTCPeerConnection | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  /** Đóng peer hiện tại (nếu còn) và nhả `<video>`. Không đổi status — caller quyết định. */
+  const closePeer = useCallback(() => {
+    const peer = peerRef.current;
+    if (peer) {
+      peerRef.current = null;
+      peer.onconnectionstatechange = null;
+      peer.ontrack = null;
+      peer.close();
+    }
+    const stream = streamRef.current;
+    streamRef.current = null;
+    stream?.getTracks().forEach((track) => {
+      track.stop();
+    });
+    const video = videoRef.current;
+    if (video) video.srcObject = null;
+  }, [videoRef]);
+
+  const stop = useCallback(() => {
+    closePeer();
+    setStatus("idle");
+    setErrorCode(null);
+    setDetail(null);
+  }, [closePeer]);
+
+  const start = useCallback(
+    async (source: LiveSource) => {
+      closePeer();
+      setStatus("connecting");
+      setErrorCode(null);
+      setDetail(null);
+
+      const peer = new RTCPeerConnection({ iceServers: [] });
+      peerRef.current = peer;
+      let stream: MediaStream;
+      try {
+        stream =
+          source === "screen"
+            ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+            : await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      } catch (error) {
+        if (peerRef.current === peer) {
+          closePeer();
+          setErrorCode("captureDenied");
+          setDetail(error instanceof Error ? error.message : null);
+          setStatus("error");
+        }
+        return;
+      }
+      if (peerRef.current !== peer) {
+        stream.getTracks().forEach((track) => {
+          track.stop();
+        });
+        return;
+      }
+      streamRef.current = stream;
+      const videoTrack = stream.getVideoTracks()[0];
+      if (!videoTrack) {
+        closePeer();
+        setErrorCode("captureUnavailable");
+        setStatus("error");
+        return;
+      }
+      const preview = videoRef.current;
+      if (preview) preview.srcObject = stream;
+      videoTrack.onended = stop;
+      peer.addTrack(videoTrack, stream);
+      const transceiver = peer.getTransceivers().find((item) => item.sender.track === videoTrack);
+      const capabilities = RTCRtpSender.getCapabilities("video");
+      const h264 =
+        capabilities?.codecs.filter((codec) => codec.mimeType.toLowerCase() === "video/h264") ?? [];
+      if (transceiver && h264.length > 0) transceiver.setCodecPreferences(h264);
+      peer.onconnectionstatechange = () => {
+        if (peerRef.current !== peer) return;
+        const next = statusFromPeerState(peer.connectionState);
+        if (next === null) return;
+        if (next === "error") {
+          setErrorCode("connectionLost");
+          setDetail(null);
+        }
+        setStatus(next);
+      };
+
+      try {
+        if (h264.length === 0) {
+          throw new ApiRequestError(
+            415,
+            "live_h264_unavailable",
+            "Trình duyệt không hỗ trợ mã hoá H.264 để phát trực tiếp.",
+          );
+        }
+        await peer.setLocalDescription(await peer.createOffer());
+        await waitIceGathering(peer, ICE_GATHERING_TIMEOUT_MS);
+        const offer = peer.localDescription;
+        if (peerRef.current !== peer || offer === null) return;
+        const answer = await api.liveOffer({ type: offer.type, sdp: offer.sdp });
+        if (peerRef.current !== peer) return;
+        if (answer.type !== "answer") {
+          throw new ApiRequestError(502, "live_invalid_response", "bean-streamer trả answer sai loại SDP");
+        }
+        await peer.setRemoteDescription({ type: answer.type, sdp: answer.sdp });
+        // Giữ "connecting" tới khi `connectionState === connected` — sự kiện
+        // onconnectionstatechange sẽ chuyển status, đừng hứa trước qua sớm.
+      } catch (error) {
+        if (peerRef.current !== peer) return;
+        closePeer();
+        setErrorCode(liveErrorFromApi(error));
+        setDetail(error instanceof ApiRequestError ? error.message : null);
+        setStatus("error");
+      }
+    },
+    [closePeer, videoRef, stop],
+  );
+
+  // Rời trang = đóng peer ngay để nhả slot duy nhất của bean-streamer.
+  useEffect(() => closePeer, [closePeer]);
+
+  return { status, errorCode, detail, start, stop };
+}

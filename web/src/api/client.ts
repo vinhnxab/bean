@@ -10,6 +10,8 @@ import type {
   LanAccessDto,
   LanAccessMutateResponse,
   LanAccessRequest,
+  LiveAnswerResponse,
+  LiveOfferRequest,
   LlmConfigResponse,
   LlmModelUpdateRequest,
   LlmModelUpdateResponse,
@@ -73,6 +75,10 @@ import type {
   WorkProjectDto,
   WorkProjectListResponse,
   WorkProjectStatusRequest,
+  WorkspaceFileListResponse,
+  WorkspaceFileResponse,
+  WorkspaceFileWriteRequest,
+  WorkspaceFileWriteResponse,
   WorkTaskCreateRequest,
   WorkTaskDto,
   WorkTaskListResponse,
@@ -564,6 +570,17 @@ export const api = {
     }),
 
   /**
+   * Trao đổi SDP livestream: gửi offer của trình duyệt, nhận answer của bean-streamer.
+   * Bean giữ nguyên mã HTTP của bean-streamer — 400 offer không hợp lệ, 501 chưa
+   * cấu hình RTMPS, 502 bean-streamer không chạy.
+   */
+  liveOffer: (request: LiveOfferRequest) =>
+    requestJson<LiveAnswerResponse>("/api/live/offer", {
+      method: "POST",
+      body: request,
+    }),
+
+  /**
    * Secret slot: **không bao giờ** có giá trị — chỉ `set`/`source` và cờ bị env che.
    */
   secrets: (signal?: AbortSignal) => requestJson<SecretsListResponse>("/api/secrets", { signal }),
@@ -594,6 +611,30 @@ export const api = {
       method: "POST",
       body: {},
     }),
+
+  // --- Editor workspace (pha 1) ---------------------------------------------
+
+  /** Danh sách đường dẫn file trong workspace cho file tree (đã bỏ `.git/`). */
+  listWorkspaceFiles: (signal?: AbortSignal) =>
+    requestJson<WorkspaceFileListResponse>("/api/workspace/files", { signal }),
+
+  /**
+   * Đọc nội dung file text — lỗi ổn định: 403 `not_in_workspace`, 404
+   * `file_not_found`, 422 `binary_file`.
+   */
+  getWorkspaceFile: (path: string, signal?: AbortSignal) =>
+    requestJson<WorkspaceFileResponse>(withQuery("/api/workspace/file", { path }), { signal }),
+
+  /**
+   * Ghi đè file (tạo mới được, tự tạo thư mục cha). Người dùng bấm Lưu trên
+   * editor là hành động chủ động của người thật — không qua confirm như tool
+   * của agent, nhưng server vẫn bắt path jail + audit `workspace.write`.
+   * Lỗi ổn định: 403 `not_in_workspace`, 422 `invalid_path`/`content_too_large`.
+   */
+  saveWorkspaceFile: (request: WorkspaceFileWriteRequest) =>
+    requestJson<WorkspaceFileWriteResponse>("/api/workspace/file", {
+      method: "PUT",
+      body: request,
     }),
 };
 

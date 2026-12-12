@@ -27,6 +27,15 @@ export const en: Record<MessageKey, string> = {
   "hub.roleName.finance-readonly": "Finance",
   "hub.roleName.it-security": "IT Security",
   "hub.roleName.security-scan": "Security Scan",
+  // Role description, shown in popover when clicking the `?` hint on each node.
+  "hub.roleDesc.admin": "Highest authority, controls the entire system.",
+  "hub.roleDesc.monitor": "Monitors system operation, read-only.",
+  "hub.roleDesc.developer": "Develops and deploys code.",
+  "hub.roleDesc.marketing": "Content and communications.",
+  "hub.roleDesc.qa": "Reviews work independently before completion.",
+  "hub.roleDesc.finance-readonly": "Views costs, read-only.",
+  "hub.roleDesc.it-security": "Policies and system access.",
+  "hub.roleDesc.security-scan": "Scans for vulnerabilities and threats.",
   "hub.topo.subtitle": "Live agent status",
   "hub.topo.svgAria":
     "Agent org chart: you assign work to Bean, who dispatches executor agents; qa reviews independently; the security tier alerts you directly.",
@@ -81,8 +90,10 @@ export const en: Record<MessageKey, string> = {
   "nav.tasks": "Scheduled tasks",
   "nav.work": "Bean World",
   "nav.camera": "Camera",
+  "nav.live": "Livestream",
   "nav.audit": "Audit log",
   "nav.status": "Status",
+  "nav.files": "Files",
   "nav.docs": "Docs",
   "nav.new_session": "New session",
   "chat.sessions": "Conversations",
@@ -266,6 +277,25 @@ export const en: Record<MessageKey, string> = {
   "tasks.enable": "Enable",
   "tasks.deleteTitle": "Delete task?",
   "tasks.deleteMessage": "The task will be removed from the list.",
+  // --- Files (integrated editor, phase 1) ---------------------------------
+  "files.title": "Files",
+  "files.description":
+    "View and edit files in Bean's workspace right in the browser. Every save goes through the path jail and is recorded in the audit log — who edited which file, how many bytes.",
+  "files.treeTitle": "Workspace",
+  "files.noFile": "No file open",
+  "files.pickTitle": "Pick a file",
+  "files.pickDescription": "Choose a file from the tree on the left to open it in the editor.",
+  "files.emptyTitle": "Workspace is empty",
+  "files.emptyDescription": "There are no files in Bean's workspace yet.",
+  "files.listTruncated": "Workspace has too many files — the list is truncated, browse by folder.",
+  "files.readTruncated": "file longer than the read limit — the tail is not shown",
+  "files.unsaved": "Unsaved",
+  "files.saved": "Saved",
+  "files.save": "Save",
+  "files.saving": "Saving…",
+  "files.binaryFile": "File is not UTF-8 text — the editor only opens text files.",
+  "files.notInWorkspace": "File is outside the workspace — the editor only edits workspace files.",
+  "files.notFound": "File not found — it may have been deleted or renamed.",
   // --- Camera (view via signaling proxy, D33.8) ----------------------------
   "camera.title": "Camera",
   "camera.description":
@@ -289,6 +319,32 @@ export const en: Record<MessageKey, string> = {
   "camera.errorConnectionLost":
     "The camera connection dropped — wait a few seconds for the relay to clean up, then press Retry.",
   "camera.errorGeneric": "Cannot watch the camera — retry, or ask bean to check the service.",
+  // --- Livestream (live streaming via bean-streamer, M36) -------------------
+  "live.title": "Livestream",
+  "live.sourceCamera": "Use camera",
+  "live.sourceScreen": "Share screen",
+  "live.errorCaptureDenied": "Camera or screen capture permission was denied.",
+  "live.errorCaptureUnavailable": "The selected source has no video track.",
+  "live.errorH264Unavailable": "This browser cannot send livestream video using H.264.",
+  "live.description":
+    "Stream live video from your browser to social platforms via bean-streamer. Only signaling goes through Bean so your login session is the gate; H.264 video pushes RTMPS directly from bean-streamer, so it does not consume Bean's bandwidth. Only one stream at a time.",
+  "live.watch": "Start streaming",
+  "live.stop": "Stop",
+  "live.retry": "Retry",
+  "live.connecting": "Connecting…",
+  "live.streaming": "Streaming live",
+  "live.idle": "Not connected",
+  "live.errorTitle": "Cannot stream",
+  "live.hintOnePeer":
+    "You are using bean-streamer's single stream slot — press Stop before switching devices.",
+  "live.errorNotConfigured":
+    "bean-streamer has no RTMPS configured (missing stream key). Set BEAN_LIVE_TIKTOK_RTMP_URL in secrets.env.",
+  "live.errorStreamerDown": "The livestream service is not responding — ask bean to start bean-streamer.",
+  "live.errorInvalidOffer": "Could not start a streaming session (invalid offer) — try reloading the page.",
+  "live.errorConnectionLost":
+    "The connection to bean-streamer dropped — wait a few seconds for cleanup, then press Retry.",
+  "live.errorGeneric": "Cannot start the livestream — retry, or ask bean to check the service.",
+  "live.errorBusy": "Another livestream is already running — stop it first (or ask bean to stop it).",
   "work.title": "Bean World",
   "work.description":
     "A shared task board for you and the agent: project → task → notes. The agent reads and updates it via the work_* tools against the same source of truth, so what it is doing always matches this board.",

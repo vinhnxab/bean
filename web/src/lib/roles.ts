@@ -20,6 +20,24 @@ const ROLE_NAME_KEYS: Readonly<Record<string, MessageKey>> = {
   "security-scan": "hub.roleName.security-scan",
 };
 
+/** Mô tả vai trò (popover dấu hỏi `?` trên sơ đồ Dashboard) — cùng bảng vai trò
+ *  với `ROLE_NAME_KEYS` để hai nơi không trôi nhau khi thêm role. */
+const ROLE_DESC_KEYS: Readonly<Record<string, MessageKey>> = {
+  admin: "hub.roleDesc.admin",
+  monitor: "hub.roleDesc.monitor",
+  developer: "hub.roleDesc.developer",
+  marketing: "hub.roleDesc.marketing",
+  qa: "hub.roleDesc.qa",
+  "finance-readonly": "hub.roleDesc.finance-readonly",
+  "it-security": "hub.roleDesc.it-security",
+  "security-scan": "hub.roleDesc.security-scan",
+};
+
+/** Khoá i18n mô tả vai trò; role lạ ⇒ `undefined` (không hiện mô tả, đừng bịa). */
+export function roleDescKey(role: string): MessageKey | undefined {
+  return ROLE_DESC_KEYS[role];
+}
+
 /** Tên hiển thị của một tác nhân; role lạ ⇒ trả đúng định danh nhận được. */
 export function roleName(t: Translate, role: string): string {
   const key = ROLE_NAME_KEYS[role];

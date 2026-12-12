@@ -40,8 +40,15 @@ export function CameraPage() {
         : t("camera.idle");
 
   return (
-    <PageShell title={t("camera.title")} description={t("camera.description")}>
-      <Panel className="flex flex-col gap-4">
+    // Một màn hình (mục 12.1): PageShell ép thành cột flex, Panel chiếm phần cao
+    // còn lại của viewport — video co theo chiều cao (không phải theo width qua
+    // `aspect-video`, nguyên nhân khiến trang phải cuộn trên màn thấp/điện thoại).
+    <PageShell
+      title={t("camera.title")}
+      description={t("camera.description")}
+      className="max-w-7xl flex min-h-0 flex-col"
+    >
+      <Panel className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Badge tone={badgeTone}>
             <StatusDot tone={badgeTone} />
@@ -62,7 +69,7 @@ export function CameraPage() {
 
         <video
           ref={videoRef}
-          className="aspect-video w-full rounded-lg border border-border bg-surface object-contain"
+          className="min-h-0 w-full flex-1 rounded-lg border border-border bg-surface object-contain"
           autoPlay
           muted
           playsInline

@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { AgentReportDto, AgentStatusDto } from "@/api/bindings";
 import { api } from "@/api/client";
+import { HelpHint } from "@/components/HelpHint";
 import { queryKeys } from "@/features/auth/queries";
 import { type Translate, useI18n } from "@/i18n";
-import { roleName } from "@/lib/roles";
+import { roleDescKey, roleName } from "@/lib/roles";
 
 /**
  * Topology — sơ đồ tổ chức agent của Dashboard (hub), dữ liệu **thật**.
@@ -18,6 +19,11 @@ import { roleName } from "@/lib/roles";
  * Node "Bạn" và "Bean" là cấu trúc cố định của kiến trúc (không phải dữ liệu);
  * trạng thái của Bean suy từ số agent đang làm — vẫn là số liệu thật, chỉ khác
  * chỗ tổng hợp.
+ *
+ * Tầng bảo mật (`alerts_directly`: it-security, security-scan) vẽ ở hàng dưới
+ * cùng, viền nét đứt (`topo-sec`), cảnh báo đi thẳng tới Bạn qua hành lang đỏ
+ * dọc bên phải — KHÔNG qua Bean. Không vẽ nhãn phân cách tầng: tầng thể hiện
+ * qua viền nét đứt + đường cảnh báo.
  */
 
 const VIEW_W = 760;
@@ -66,7 +72,7 @@ const ROOT_PATH = "M380 58V92";
 const beanToAgent = (cx: number) => `M380 164V192H${cx}V222`;
 const execToReview = (execCx: number, reviewCx: number) => `M${execCx} 294V320H${reviewCx}V346`;
 /** Hành lang đỏ dọc bên phải: x=752 chừa 16 cho mép phải hàng agent (x≤736)
- *  — bằng khoảng giãn giữa các agent (~15,5) thay vì 742 (chỉ 6, sát ô ngoài cùng). */
+ *  — bằng khoảng giãn giữa các agent thay vì sát hẳn mép ô ngoài cùng. */
 const secToUser = (cx: number) => `M${cx} 472V456H752V36H450`;
 
 /**
@@ -78,11 +84,14 @@ const fitProps = (text: string, maxW: number, size: number, weight = 400) => {
   return est > maxW ? { textLength: maxW, lengthAdjust: "spacing" as const } : {};
 };
 
-/** Ô agent: chỉ tên hiển thị gọn (roleName) — trạng thái mang bằng màu viền ô,
- *  chú giải màu nằm ở cuối sơ đồ (bớt chữ trong ô, sơ đồ đỡ nhiễu trên màn nhỏ). */
+/** Ô agent: chỉ tên hiển thị gọn (roleName) — trạng thái mang bằng màu viền
+ *  ô (chấm đã bỏ: viền + chú giải màu ở cuối sơ đồ là đủ). Nút `?` kèm mô tả
+ *  vai trò mở popover kế bên (pattern HelpHint, không chặn trang). */
 function AgentNode({ row, t }: { row: AgentRow; t: Translate }) {
   const { agent, kind, x, y, w } = row;
   const label = roleName(t, agent.role);
+  const descKey = roleDescKey(agent.role);
+
   return (
     <g
       data-testid={`topo-node-${agent.role}`}
@@ -92,13 +101,22 @@ function AgentNode({ row, t }: { row: AgentRow; t: Translate }) {
       <rect x={x} y={y} width={w} height={NODE_H} rx={10} className="topo-box" />
       <text
         x={x + w / 2}
-        y={y + 40}
+        y={y + 34}
         textAnchor="middle"
         className="topo-name"
-        {...fitProps(label, w - 12, 12, 600)}
+        {...fitProps(label, w - 12, 10, 600)}
       >
         {label}
       </text>
+      {/* Nút dấu hỏi mô tả vai trò agent — popover hiện kế bên nút; role lạ
+          (thêm qua [[roles]]) không có mô tả nên không hiện nút. */}
+      {descKey && (
+        <foreignObject x={x + w - 24} y={y + 6} width={18} height={18}>
+          <div>
+            <HelpHint title={label} text={t(descKey)} testId={`help-hint-${agent.role}`} className="size-4" />
+          </div>
+        </foreignObject>
+      )}
     </g>
   );
 }
@@ -134,10 +152,16 @@ export function Topology() {
       aria-label={t("hub.topology.title")}
       className="holo-panel rounded-md p-4 sm:p-5"
     >
-      <div>
+      <div className="flex items-center gap-2">
         <h2 className="text-sm font-semibold">{t("hub.topology.title")}</h2>
-        <p className="text-xs text-ink-muted">{t("hub.topo.subtitle")}</p>
+        <HelpHint
+          title={t("hub.topology.title")}
+          text={t("hub.topo.subtitle")}
+          testId="help-hint-topology"
+          className="size-5 shrink-0"
+        />
       </div>
+      <p className="text-xs text-ink-muted">{t("hub.topo.subtitle")}</p>
 
       {agentsQuery.isPending ? (
         <p className="mt-4 text-xs text-ink-muted" role="status">
@@ -201,7 +225,7 @@ export function Topology() {
                   data-testid="topo-node-bean"
                   className={`topo-node ${beanWorking ? "s-working" : "s-idle"}`}
                 >
-                  <rect x="290" y="92" width="180" height="72" rx="10" className="topo-box" />
+                  <rect x="290" y="92" width="180" height="72" rx={10} className="topo-box" />
                   <text
                     x="380"
                     y="132"
@@ -226,8 +250,8 @@ export function Topology() {
               </svg>
             </div>
             {/* Hàng chú giải dưới sơ đồ: loại đường nối (trái) — trạng thái theo
-                màu (phải). Trạng thái không còn viết trong ô node; màu viền ô
-                và chip ở đây mang nghĩa thay. */}
+                màu (phải). Trạng thái không viết trong ô node; màu viền ô mang
+                nghĩa, chip ở đây là mẫu màu để đối chiếu. */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-ink-muted">
               <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 {execNodes.length > 0 ? (

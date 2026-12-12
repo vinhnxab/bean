@@ -61,6 +61,10 @@ export const queryKeys = {
   /** Khoá kèm bộ lọc màn đang chọn — đổi filter là query riêng, không trộn cache. */
   workTasks: (filter: WorkTaskListQuery) => ["work", "tasks", filter] as const,
   workNotes: (taskId: number) => ["work", "tasks", taskId, "notes"] as const,
+  // Editor workspace (pha 1): danh sách file + nội dung từng file. Khoá nội dung
+  // kèm path nên mở file khác là query riêng; lưu xong invalidate cả hai tiền tố.
+  workspaceFiles: ["workspace-files"] as const,
+  workspaceFile: (path: string) => ["workspace-files", path] as const,
 };
 
 export function useAuth() {

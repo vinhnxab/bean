@@ -54,10 +54,6 @@ export function DashboardSidebar({ open, onClose }: { open: boolean; onClose: ()
     : null;
   const scale = peak && peak.total_tokens > 0 ? peak.total_tokens : 1;
 
-  // Audit: cắt ở client lần nữa dù đã hỏi `limit=5` — ràng buộc hiển thị là của
-  // widget, không đặt niềm tin vào việc server tôn trọng tham số.
-  const entries = (audit.data?.entries ?? []).slice(0, AUDIT_FEED_SIZE);
-
   // Số tool/MCP hiện ra đã bị RBAC lọc ở server: ghi cả tổng để người đọc biết
   // có đang bị ẩn, chứ không tưởng registry chỉ có mấy cái đó.
   const toolTotal = tools.data?.total ?? 0;
@@ -65,6 +61,10 @@ export function DashboardSidebar({ open, onClose }: { open: boolean; onClose: ()
   const toolHidden = Math.max(0, toolTotal - toolVisible);
   const mcpTotal = mcp.data?.servers.length ?? 0;
   const mcpConnected = connectedCount(mcp.data?.servers ?? []);
+
+  // Audit: cắt ở client lần nữa dù đã hỏi `limit=5` — ràng buộc hiển thị là của
+  // widget, không đặt niềm tin vào việc server tôn trọng tham số.
+  const entries = (audit.data?.entries ?? []).slice(0, AUDIT_FEED_SIZE);
 
   return (
     <>
