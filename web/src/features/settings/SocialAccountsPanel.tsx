@@ -26,7 +26,7 @@ export function SocialAccountsPanel() {
 
   return (
     <PageShell title="" description="">
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
         {store.loadError ? (
           <ErrorState onRetry={() => void store.reload()} />
         ) : hasAccounts ? (
