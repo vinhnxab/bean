@@ -20,11 +20,10 @@ import type { MessageKey } from "@/i18n/vi";
  * Agent nhìn sổ qua tool `social_accounts_list` rồi dùng `account_id` khi đăng.
  */
 export function SocialAccountsPanel() {
-  const { t } = useI18n();
   const store = useSocialAccounts();
 
   return (
-    <PageShell title="" description={t("settings.social.desc")}>
+    <PageShell title="" description="">
       <AccountList store={store} />
       <CreateAccountForm store={store} />
     </PageShell>
