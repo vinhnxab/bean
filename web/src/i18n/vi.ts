@@ -415,6 +415,7 @@ export const vi = {
     "Bài đăng sẽ xuất hiện ở đây sau khi được tạo (qua tool hoặc API). Duyệt bài để chuyển vào hàng chờ đăng.",
   "marketing.queue.colTitle": "Tiêu đề",
   "marketing.queue.colStatus": "Trạng thái",
+  "marketing.queue.colPlatform": "Nền tảng",
   "marketing.queue.colScheduled": "Lên lịch",
   "marketing.queue.colAccount": "Tài khoản",
   "marketing.queue.colAction": "Hành động",

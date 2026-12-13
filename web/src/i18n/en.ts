@@ -411,6 +411,7 @@ export const en: Record<MessageKey, string> = {
     "Posts appear here after creation (via tool or API). Approve a post to move it into the publish queue.",
   "marketing.queue.colTitle": "Title",
   "marketing.queue.colStatus": "Status",
+  "marketing.queue.colPlatform": "Platform",
   "marketing.queue.colScheduled": "Scheduled",
   "marketing.queue.colAccount": "Account",
   "marketing.queue.colAction": "Action",

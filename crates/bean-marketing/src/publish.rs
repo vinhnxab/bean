@@ -25,7 +25,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use bean_memory::{SocialAccount, Store};
-use bean_security::{FetchedPage, SafeHttpClient, SsrfError};
+use bean_security::{FetchedPage, SafeHttpClient, SsrfError, redact_text_secrets};
 use bean_tools::{Tool, ToolAccess, ToolCtx, ToolError};
 use bean_types::config::{MARKETING_PUBLISH_TAG, MarketingConfig};
 use bean_types::{Risk, ToolSpec};
@@ -77,6 +77,15 @@ pub enum PublishError {
     /// Lỗi HTTP/SSRF đã lọc (không chứa token).
     #[error("{0}")]
     Http(#[from] SsrfError),
+    /// Nền tảng trả HTTP kèm chi tiết (problem+json của X, Graph API của
+    /// Facebook) — chi tiết đã redact và cắt ngắn để admin biết lý do bài bị từ chối.
+    #[error("máy chủ trả HTTP {status}: {detail}")]
+    HttpStatus {
+        /// Mã trạng thái HTTP.
+        status: u16,
+        /// Chi tiết lỗi từ nền tảng (đã redact, tối đa [`MAX_ERROR_DETAIL_CHARS`] ký tự).
+        detail: String,
+    },
     /// Response không phải UTF-8.
     #[error("response publish không phải UTF-8")]
     NotUtf8,
@@ -90,6 +99,81 @@ const STUB_NOTICE: &str = "\
 CHƯA CẤU HÌNH: chưa có gì được đăng cả. Có hai cách: (1) đặt [marketing].base_url và \
 biến môi trường [marketing].api_key_env trong bean.toml, hoặc (2) nhờ admin thêm tài \
 khoạn vào sổ tài khoản mạng xã hội (UI Marketing) rồi dùng account_id.";
+
+/// Trần ký tự của chi tiết lỗi nhúng vào [`PublishError::HttpStatus`] — chi tiết
+/// chỉ để người đọc, trần này giữ bản ghi `post.error` gọn trong bảng.
+const MAX_ERROR_DETAIL_CHARS: usize = 300;
+
+/// Chuyển lỗi HTTP của client an toàn thành [`PublishError`]: khi nền tảng trả
+/// kèm body lỗi (problem+json của X, Graph API của Facebook) thì tách chi tiết
+/// để hiện ra cho người dùng; còn lại giữ nguyên [`PublishError::Http`].
+fn describe_publish_http(error: SsrfError) -> PublishError {
+    if let SsrfError::HttpStatus {
+        status,
+        body: Some(body),
+    } = &error
+        && let Some(detail) = error_detail(body)
+    {
+        return PublishError::HttpStatus {
+            status: *status,
+            detail,
+        };
+    }
+    PublishError::Http(error)
+}
+
+/// Trích chi tiết lỗi từ body phản hồi của nền tảng: problem+json (`detail` →
+/// `title`), Graph API (`error.message`), mảng lỗi v1.1 (`errors[0].message`),
+/// hoặc chuỗi thô đọc được. Chuỗi kết quả đã redact token-shaped text và nén
+/// khoảng trắng. JSON không có trường lỗi quen thuộc ⇒ `None` (không đoán mò).
+fn error_detail(body: &str) -> Option<String> {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let raw = match serde_json::from_str::<serde_json::Value>(trimmed) {
+        Ok(value) => json_error_detail(&value)?,
+        Err(_) => trimmed.to_string(),
+    };
+    let compact = redact_text_secrets(&raw)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if compact.is_empty() {
+        None
+    } else {
+        Some(truncate_chars(&compact, MAX_ERROR_DETAIL_CHARS))
+    }
+}
+
+/// Lấy trường lỗi quen thuộc từ JSON của nền tảng; `None` khi không nhận dạng được.
+fn json_error_detail(value: &serde_json::Value) -> Option<String> {
+    value
+        .get("detail")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| value.get("title").and_then(serde_json::Value::as_str))
+        .or_else(|| {
+            value
+                .pointer("/error/message")
+                .and_then(serde_json::Value::as_str)
+        })
+        .or_else(|| {
+            value
+                .pointer("/errors/0/message")
+                .and_then(serde_json::Value::as_str)
+        })
+        .map(str::to_owned)
+        .filter(|text| !text.trim().is_empty())
+}
+
+/// Cắt chuỗi ở ranh giới ký tự UTF-8, thêm `…` khi bị cắt.
+fn truncate_chars(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(max).collect();
+    format!("{cut}…")
+}
 
 /// Preset đích đăng cho nền tảng có API thuần văn bản: `(URL, trường nội dung)`.
 /// TikTok/YouTube không có preset — bắt buộc `account.endpoint` (proxy/Zapier).
@@ -265,7 +349,10 @@ impl PublishClient {
         };
         let url = self.base_url.as_deref().unwrap_or_default();
         let body = self.build_body(&self.text_field, params);
-        let page = http.post_bearer(url, &body, key).await?;
+        let page = http
+            .post_bearer(url, &body, key)
+            .await
+            .map_err(describe_publish_http)?;
         String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)
     }
 
@@ -305,7 +392,10 @@ impl PublishClient {
             return Err(PublishError::NotConfigured);
         };
         let body = self.build_body(&field, params);
-        let page = http.post_bearer(&url, &body, &token).await?;
+        let page = http
+            .post_bearer(&url, &body, &token)
+            .await
+            .map_err(describe_publish_http)?;
         String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)
     }
 
@@ -428,5 +518,98 @@ impl Tool for MarketingPublishTool {
                 )))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[test]
+    fn error_detail_parses_x_problem_json() {
+        let body = r#"{"title":"Forbidden","type":"https://api.x.com/2/problems/client-not-enrolled","detail":"Client application not enrolled in required product tier","status":403}"#;
+        assert_eq!(
+            error_detail(body).as_deref(),
+            Some("Client application not enrolled in required product tier")
+        );
+    }
+
+    #[test]
+    fn error_detail_parses_graph_api_error() {
+        let body = r#"{"error":{"message":"Invalid OAuth access token","type":"OAuthException","code":190}}"#;
+        assert_eq!(
+            error_detail(body).as_deref(),
+            Some("Invalid OAuth access token")
+        );
+    }
+
+    #[test]
+    fn error_detail_parses_errors_array() {
+        let body = r#"{"errors":[{"code":32,"message":"Could not authenticate you"}]}"#;
+        assert_eq!(
+            error_detail(body).as_deref(),
+            Some("Could not authenticate you")
+        );
+    }
+
+    #[test]
+    fn error_detail_falls_back_to_plain_text() {
+        assert_eq!(
+            error_detail("Too Many Requests").as_deref(),
+            Some("Too Many Requests")
+        );
+    }
+
+    #[test]
+    fn error_detail_ignores_json_without_known_fields() {
+        assert_eq!(error_detail(r#"{"foo": 1}"#), None);
+        assert_eq!(error_detail(""), None);
+        assert_eq!(error_detail("   "), None);
+        assert_eq!(error_detail(r#"{"detail": "  "}"#), None);
+    }
+
+    #[test]
+    fn error_detail_redacts_token_shaped_text() {
+        let detail = error_detail(r#"{"detail":"token Bearer sk-ant-abcdefghijk was rejected"}"#)
+            .unwrap_or_default();
+        assert!(detail.contains("[REDACTED]"), "detail: {detail}");
+    }
+
+    #[test]
+    fn error_detail_truncates_at_char_boundary() {
+        // 400 emoji — nếu cắt theo byte sẽ panic; cắt theo ký tự thì còn 300 + '…'.
+        let long = "😀".repeat(400);
+        let detail = error_detail(&long).unwrap_or_default();
+        assert_eq!(detail.chars().count(), MAX_ERROR_DETAIL_CHARS + 1);
+        assert!(detail.ends_with('…'));
+    }
+
+    #[test]
+    fn describe_publish_http_extracts_status_detail() {
+        let error = SsrfError::HttpStatus {
+            status: 403,
+            body: Some(r#"{"detail":"client-not-enrolled — app chưa gắn Project"}"#.into()),
+        };
+        let rendered = describe_publish_http(error).to_string();
+        assert!(rendered.starts_with("máy chủ trả HTTP 403: "), "{rendered}");
+        assert!(rendered.contains("client-not-enrolled"), "{rendered}");
+    }
+
+    #[test]
+    fn describe_publish_http_keeps_bare_status_when_body_missing() {
+        let rendered = describe_publish_http(SsrfError::HttpStatus {
+            status: 500,
+            body: None,
+        })
+        .to_string();
+        assert_eq!(rendered, "máy chủ trả HTTP 500");
+    }
+
+    #[test]
+    fn describe_publish_http_keeps_other_ssrf_errors() {
+        let rendered = describe_publish_http(SsrfError::MissingHost).to_string();
+        assert_eq!(rendered, "URL không có host");
     }
 }

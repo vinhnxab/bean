@@ -15,8 +15,8 @@ import { useSocialPosts } from "./useSocialPosts";
  * Bảng hàng đợi bài đăng mạng xã hội (M37 Phase 3).
  *
  * Cột: ID, tiêu đề (kèm dấu `?` — bấm mở popover nội dung, không chen chữ bài
- * đăng vào hàng), trạng thái, lên lịch, tài khoản, hành động (Duyệt / Xoá —
- * đều cần step-up mật khẩu).
+ * đăng vào hàng), trạng thái (bài failed kèm chi tiết lỗi từ nền tảng), nền
+ * tảng, lên lịch, tài khoản, hành động (Duyệt / Xoá — đều cần step-up mật khẩu).
  *
  * # Màu trạng thái (không chỉ dựa vào màu)
  *
@@ -28,7 +28,8 @@ import { useSocialPosts } from "./useSocialPosts";
  * # Progressive disclosure
  *
  * Nút "Duyệt" và "Xoá" chỉ hiện khi người dùng hover vào hàng bài đăng đó —
- * giảm nhiễu trên bảng khi không có ý định thao tác.
+ * giảm nhiễu trên bảng khi không có ý định thao tác. Khung hành động luôn được
+ * render với chiều cao cố định (`h-8`) nên hover không làm dòng nhảy lên xuống.
  */
 export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] }) {
   const { t } = useI18n();
@@ -46,6 +47,28 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
     const map = new Map(accounts?.map((a) => [a.id, a.label]) ?? []);
     return (id: number) => map.get(id) ?? String(id);
   }, [accounts]);
+
+  const accountPlatform = useMemo(() => {
+    const map = new Map(accounts?.map((a) => [a.id, a.platform]) ?? []);
+    return (id: number) => map.get(id) ?? "";
+  }, [accounts]);
+
+  // Nhãn nền tảng theo i18n; platform lạ (không trong 4 nền tảng chuẩn) hiển
+  // thị nguyên văn thay vì để key rỗng.
+  const platformLabel = (platform: string): string => {
+    switch (platform) {
+      case "x":
+        return t("settings.social.platform.x");
+      case "facebook":
+        return t("settings.social.platform.facebook");
+      case "tiktok":
+        return t("settings.social.platform.tiktok");
+      case "youtube":
+        return t("settings.social.platform.youtube");
+      default:
+        return platform;
+    }
+  };
 
   const statusTone = (status: string): "idle" | "working" | "awaiting" | "danger" => {
     switch (status) {
@@ -133,6 +156,9 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                 {t("marketing.queue.colStatus")}
               </th>
               <th className="text-left text-xs font-semibold text-muted-foreground">
+                {t("marketing.queue.colPlatform")}
+              </th>
+              <th className="text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colScheduled")}
               </th>
               <th className="text-left text-xs font-semibold text-muted-foreground">
@@ -173,35 +199,47 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                       <StatusDot tone={statusTone(post.status)} />
                       {t(statusLabel(post.status) as MessageKey)}
                     </Badge>
+                    {post.status === "failed" && post.error ? (
+                      <p className="mt-1 max-w-72 text-xs leading-snug text-destructive" title={post.error}>
+                        {post.error}
+                      </p>
+                    ) : null}
+                  </td>
+                  <td className="text-sm text-muted-foreground">
+                    {platformLabel(accountPlatform(post.account_id)) || "—"}
                   </td>
                   <td className="font-mono text-xs text-muted-foreground">{post.scheduled_at}</td>
                   <td className="text-sm">{accountLabel(post.account_id)}</td>
                   <td className="text-right">
-                    {hovered && !mutating ? (
-                      <>
-                        {(post.status === "draft" || post.status === "failed") && (
+                    {/* Khung luôn render với chiều cao cố định để hover hiện nút
+                        không làm dòng nhảy (min-height trên <tr> không hoạt động). */}
+                    <div className="flex h-8 items-center justify-end gap-2">
+                      {hovered && !mutating ? (
+                        <>
+                          {(post.status === "draft" || post.status === "failed") && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={mutating}
+                              onClick={() => setPending({ kind: "approve", post })}
+                            >
+                              {t("marketing.queue.approve")}
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="border-alert text-alert hover:bg-alert/10"
                             disabled={mutating}
-                            onClick={() => setPending({ kind: "approve", post })}
+                            onClick={() => setPending({ kind: "delete", post })}
                           >
-                            {t("marketing.queue.approve")}
+                            {t("common.delete")}
                           </Button>
-                        )}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="border-alert text-alert hover:bg-alert/10"
-                          disabled={mutating}
-                          onClick={() => setPending({ kind: "delete", post })}
-                        >
-                          {t("common.delete")}
-                        </Button>
-                      </>
-                    ) : null}
+                        </>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               );

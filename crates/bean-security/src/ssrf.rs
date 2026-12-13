@@ -79,6 +79,12 @@ pub enum SsrfError {
     HttpStatus {
         /// HTTP status; không echo URL/query vì có thể chứa token.
         status: u16,
+        /// Body của response lỗi, giới hạn chặt (thường là problem+json của
+        /// nền tảng API giải thích vì sao request bị từ chối). `None` khi body
+        /// không đọc được (vượt trần, không UTF-8, rỗng) hoặc đường gọi không
+        /// cần đọc (`fetch`/`fetch_bearer` giữ hành vi cũ, không đọc body lỗi).
+        /// Không echo URL/query vì có thể chứa token.
+        body: Option<String>,
     },
     /// Body vượt giới hạn, kể cả khi server không gửi `Content-Length`.
     #[error("body vượt giới hạn {limit} byte")]
@@ -166,6 +172,7 @@ impl SafeHttpClient {
         if !status.is_success() {
             return Err(SsrfError::HttpStatus {
                 status: status.as_u16(),
+                body: None,
             });
         }
         let content_type = response
@@ -235,6 +242,7 @@ impl SafeHttpClient {
         if !status.is_success() {
             return Err(SsrfError::HttpStatus {
                 status: status.as_u16(),
+                body: None,
             });
         }
         let content_type = response
@@ -278,8 +286,12 @@ impl SafeHttpClient {
         validate_url(final_url.as_str())?;
         let status = response.status();
         if !status.is_success() {
+            // Đọc body lỗi (giới hạn chặt) để caller biết lý do — nền tảng API
+            // (X, Facebook) trả problem+json giải thích vì sao request bị từ chối.
+            let error_body = read_error_body(&mut response).await;
             return Err(SsrfError::HttpStatus {
                 status: status.as_u16(),
+                body: error_body,
             });
         }
         let content_type = response
@@ -294,6 +306,22 @@ impl SafeHttpClient {
             body,
         })
     }
+}
+
+/// Trần byte khi đọc body của response lỗi — đủ cho problem+json, không đủ để
+/// một trang lỗi lớn làm phình lỗi/audit.
+const MAX_ERROR_BODY_BYTES: usize = 16 * 1024;
+
+/// Đọc body của response lỗi thành chuỗi UTF-8, trả `None` khi đọc thất bại
+/// (body quá trần, lỗi transport) hoặc không phải UTF-8 — body lỗi chỉ là
+/// thông tin phụ, không được phép che mất mã trạng thái.
+async fn read_error_body(response: &mut reqwest::Response) -> Option<String> {
+    let bytes = read_body_limited(response, MAX_ERROR_BODY_BYTES)
+        .await
+        .ok()?;
+    String::from_utf8(bytes)
+        .ok()
+        .filter(|text| !text.trim().is_empty())
 }
 
 /// Parse và kiểm tra URL trước khi gửi request.
@@ -641,5 +669,69 @@ mod tests {
         let error = client.fetch("http://public.test/slow").await.unwrap_err();
         assert!(matches!(error, SsrfError::Request(_)), "{error:?}");
         assert!(started.elapsed() < Duration::from_millis(150));
+    }
+
+    /// M37: `post_bearer` phải đọc kèm body của response lỗi (giới hạn chặt) —
+    /// nền tảng API (X, Facebook) trả problem+json giải thích vì sao request bị từ chối.
+    #[tokio::test]
+    async fn post_bearer_captures_error_body_on_http_failure() {
+        let server = MockServer::start().await;
+        let problem =
+            r#"{"title":"Forbidden","detail":"Client application not enrolled","status":403}"#;
+        Mock::given(method("POST"))
+            .and(path("/2/tweets"))
+            .respond_with(ResponseTemplate::new(403).set_body_string(problem))
+            .mount(&server)
+            .await;
+        let client =
+            SafeHttpClient::for_test(*server.address(), Duration::from_secs(2), 1024).unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let error = client
+            .post_bearer(
+                "http://public.test/2/tweets",
+                &serde_json::json!({"text": "xin chào"}),
+                &token,
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                SsrfError::HttpStatus {
+                    status: 403,
+                    body: Some(ref body)
+                } if body.contains("Client application not enrolled")
+            ),
+            "phải giữ body lỗi, nhận: {error:?}"
+        );
+    }
+
+    /// `fetch` giữ hành vi cũ: không đọc body lỗi (tránh đổi hành vi web_fetch).
+    #[tokio::test]
+    async fn fetch_does_not_capture_error_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/missing"))
+            .respond_with(ResponseTemplate::new(404).set_body_string("không thấy"))
+            .mount(&server)
+            .await;
+        let client =
+            SafeHttpClient::for_test(*server.address(), Duration::from_secs(2), 1024).unwrap();
+
+        let error = client
+            .fetch("http://public.test/missing")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                SsrfError::HttpStatus {
+                    status: 404,
+                    body: None
+                }
+            ),
+            "{error:?}"
+        );
     }
 }
