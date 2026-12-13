@@ -5,14 +5,6 @@ import type { SocialPostDto } from "@/api/generated/SocialPostDto";
 import { HelpHint } from "@/components/HelpHint";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { EmptyState, ErrorState, LoadingState, Panel } from "@/components/ui/Page";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
@@ -22,8 +14,9 @@ import { useSocialPosts } from "./useSocialPosts";
 /**
  * Bảng hàng đợi bài đăng mạng xã hội (M37 Phase 3).
  *
- * Cột: ID, tiêu đề (kèm dấu `?` mở modal nội dung), trạng thái, lên lịch, tài
- * khoản, hành động (Duyệt / Xoá — đều cần step-up mật khẩu).
+ * Cột: ID, tiêu đề (kèm dấu `?` — bấm mở popover nội dung, không chen chữ bài
+ * đăng vào hàng), trạng thái, lên lịch, tài khoản, hành động (Duyệt / Xoá —
+ * đều cần step-up mật khẩu).
  *
  * # Màu trạng thái (không chỉ dựa vào màu)
  *
@@ -45,9 +38,6 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
   const [pending, setPending] = useState<
     { kind: "approve"; post: SocialPostDto } | { kind: "delete"; post: SocialPostDto } | null
   >(null);
-
-  // Bài đang mở trong modal xem nội dung.
-  const [viewing, setViewing] = useState<SocialPostDto | null>(null);
 
   // ID bài đăng đang được hover để hiện nút hành động (progressive disclosure).
   const [hoveredId, setHoveredId] = useState<number | null>(null);
@@ -160,7 +150,6 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
               return (
                 <tr
                   key={post.id}
-                  className="group"
                   onMouseEnter={() => setHoveredId(post.id)}
                   onMouseLeave={() => setHoveredId(null)}
                 >
@@ -170,18 +159,14 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                       <span className="truncate text-sm font-medium">
                         {post.title ?? t("marketing.queue.untitled")}
                       </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100"
-                        onClick={() => setViewing(post)}
-                        aria-label={t("marketing.queue.viewText")}
-                      >
-                        ?
-                      </Button>
+                      <HelpHint
+                        title={post.title ?? t("marketing.queue.untitled")}
+                        text={post.text}
+                        label={t("marketing.queue.viewText")}
+                        testId={`help-hint-post-${post.id}`}
+                        className="size-4"
+                      />
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{post.text}</p>
                   </td>
                   <td>
                     <Badge tone={statusTone(post.status)}>
@@ -235,20 +220,6 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
           {store.createError}
         </p>
       ) : null}
-
-      <Dialog open={viewing !== null} onOpenChange={(next) => (!next ? setViewing(null) : undefined)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("marketing.queue.dialogTitle")}</DialogTitle>
-            <DialogDescription>{viewing?.text ?? ""}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" onClick={() => setViewing(null)}>
-              {t("common.close")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <StepUpDialog
         open={pending !== null}

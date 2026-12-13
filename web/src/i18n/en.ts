@@ -420,7 +420,6 @@ export const en: Record<MessageKey, string> = {
   "marketing.queue.statusFailed": "Failed",
   "marketing.queue.untitled": "(no title)",
   "marketing.queue.viewText": "View post content",
-  "marketing.queue.dialogTitle": "Post content",
   "marketing.queue.approve": "Approve",
   "marketing.queue.approveTitle": "Approve post?",
   "marketing.queue.approveDesc": 'Approve "{label}" to move it into the publish queue.',

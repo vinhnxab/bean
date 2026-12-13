@@ -424,7 +424,6 @@ export const vi = {
   "marketing.queue.statusFailed": "Thất bại",
   "marketing.queue.untitled": "(không tiêu đề)",
   "marketing.queue.viewText": "Xem nội dung bài",
-  "marketing.queue.dialogTitle": "Nội dung bài đăng",
   "marketing.queue.approve": "Duyệt",
   "marketing.queue.approveTitle": "Duyệt bài đăng?",
   "marketing.queue.approveDesc": 'Duyệt "{label}" để chuyển vào hàng chờ đăng.',
