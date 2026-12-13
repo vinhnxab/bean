@@ -39,6 +39,15 @@ use super::social_slots::{
 };
 use super::{ApiFailure, ApiResult, WebState, require_user};
 
+/// Chuẩn hoá handle: trim và bỏ `@` đầu dòng — handle được lưu **không có `@`**
+/// (Facebook dùng nó làm page ID trong URL publish, không thể chứa `@`), mọi nơi
+/// hiển thị (UI, `social_accounts_list`) tự thêm `@`. Không chuẩn hoá thì UI in
+/// `@@handle` khi người dùng gõ `@handle` vào form.
+#[must_use]
+fn normalize_handle(value: &str) -> String {
+    value.trim().trim_start_matches('@').to_string()
+}
+
 /// Trần ký tự cho metadata — chặn rác, không phải giới hạn nghiệp vụ.
 const LABEL_MAX: usize = 120;
 const HANDLE_MAX: usize = 120;
@@ -143,7 +152,7 @@ pub(super) async fn social_account_create(
     if label.is_empty() || label.chars().count() > LABEL_MAX {
         return Err(invalid_field("label", LABEL_MAX));
     }
-    let handle = request.handle.trim().to_string();
+    let handle = normalize_handle(&request.handle);
     if handle.chars().count() > HANDLE_MAX {
         return Err(invalid_field("handle", HANDLE_MAX));
     }
@@ -283,7 +292,7 @@ pub(super) async fn social_account_patch(
     };
     let handle = match &request.handle {
         Some(value) => {
-            let value = value.trim().to_string();
+            let value = normalize_handle(value);
             if value.chars().count() > HANDLE_MAX {
                 return Err(invalid_field("handle", HANDLE_MAX));
             }
@@ -521,5 +530,21 @@ pub(super) fn record_social_audit(
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
         tracing::warn!(error = %error, "không ghi được audit social");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_handle;
+
+    #[test]
+    fn normalize_handle_strips_leading_at_and_whitespace() {
+        // Người dùng hay gõ `@handle` vào form (placeholder gợi ý vậy) — lưu phải
+        // là `handle` để UI và tool `social_accounts_list` không in `@@`.
+        assert_eq!(normalize_handle(" @blackbean_vn "), "blackbean_vn");
+        assert_eq!(normalize_handle("@@double"), "double");
+        // Page ID (Facebook) đi qua nguyên vẹn — không có `@` để bỏ.
+        assert_eq!(normalize_handle("123456789"), "123456789");
+        assert_eq!(normalize_handle("   "), "");
     }
 }
