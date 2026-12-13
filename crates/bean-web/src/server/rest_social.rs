@@ -403,6 +403,7 @@ fn new_credential_env(platform: &str) -> String {
         "BEAN_SOCIAL_{}_{suffix}_TOKEN",
         platform.to_ascii_uppercase()
     )
+    .to_ascii_uppercase()
 }
 
 /// Ghi token vào `secrets.env` qua registry tường minh một tên — cùng cách M29
