@@ -131,26 +131,21 @@ export function SecretField({ slot, disabled = false }: { slot: SecretSlotDto; d
 
         {mode === "idle" ? (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={fieldDisabled || putSecret.isPending || deleteSecret.isPending}
-              onClick={() => {
-                setMode("enter");
-                setError(null);
-              }}
-            >
-              {slot.set ? t("secret.replace") : t("secret.add")}
-            </Button>
-            {slot.set ? (
+            {!fieldDisabled && !putSecret.isPending && !deleteSecret.isPending ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={fieldDisabled || putSecret.isPending || deleteSecret.isPending}
-                onClick={() => setMode("confirmDelete")}
+                onClick={() => {
+                  setMode("enter");
+                  setError(null);
+                }}
               >
+                {slot.set ? t("secret.replace") : t("secret.add")}
+              </Button>
+            ) : null}
+            {slot.set && !fieldDisabled && !putSecret.isPending && !deleteSecret.isPending ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setMode("confirmDelete")}>
                 {t("secret.delete")}
               </Button>
             ) : null}
@@ -222,9 +217,7 @@ export function SecretField({ slot, disabled = false }: { slot: SecretSlotDto; d
           </div>
 
           <div className="flex items-center gap-2">
-            <Button type="submit" disabled={!canSave}>
-              {t("secret.save")}
-            </Button>
+            {canSave ? <Button type="submit">{t("secret.save")}</Button> : null}
             <Button type="button" variant="outline" size="sm" onClick={() => setMode("idle")}>
               {t("secret.cancel")}
             </Button>
@@ -255,9 +248,9 @@ export function SecretField({ slot, disabled = false }: { slot: SecretSlotDto; d
           </div>
 
           <form onSubmit={handleDeleteConfirm} className="flex items-center gap-2">
-            <Button type="submit" disabled={!password || deleteSecret.isPending || lockedByEnv}>
-              {t("secret.delete")}
-            </Button>
+            {password && !deleteSecret.isPending && !lockedByEnv ? (
+              <Button type="submit">{t("secret.delete")}</Button>
+            ) : null}
             <Button type="button" variant="outline" size="sm" onClick={() => setMode("idle")}>
               {t("secret.cancel")}
             </Button>

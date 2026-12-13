@@ -51,9 +51,11 @@ export function UpdateCard() {
       </div>
 
       <div className="mt-3">
-        <Button type="button" size="sm" disabled={check.isPending} onClick={() => check.mutate({})}>
-          {check.isPending ? t("common.loading") : t("settings.update.checkNow")}
-        </Button>
+        {!check.isPending ? (
+          <Button type="button" size="sm" onClick={() => check.mutate({})}>
+            {t("settings.update.checkNow")}
+          </Button>
+        ) : null}
       </div>
 
       {data ? (

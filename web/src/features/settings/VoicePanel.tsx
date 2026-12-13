@@ -241,9 +241,9 @@ function VoiceForm({
         ) : null}
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={!dirty || !canSubmit || pending}>
-            {data.configured ? t("voice.save") : t("voice.saveAndEnable")}
-          </Button>
+          {dirty && canSubmit && !pending ? (
+            <Button type="submit">{data.configured ? t("voice.save") : t("voice.saveAndEnable")}</Button>
+          ) : null}
           {updateVoice.isSuccess ? (
             <span role="status" className="text-xs text-muted-foreground">
               {t("voice.saved")}

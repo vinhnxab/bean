@@ -29,7 +29,8 @@ import { useSocialAccounts } from "./useSocialAccounts";
  *
  * # Progressive disclosure
  *
- * - Nút "Thêm tài khoản" chỉ hiện khi form đã nhập đủ & hợp lệ.
+ * - Nút "Thêm tài khoản" **không hiển thị** cho đến khi form đã nhập đủ & hợp lệ
+ *   (không để nút bị disable làm rườm rà giao diện).
  * - Nút "Bật/Tắt" và "Xoá" trên mỗi tài khoản chỉ hiện khi người dùng hover vào
  *   hàng đó (giảm nhiễu, chỉ hiện hành động khi có ý định).
  */
@@ -357,22 +358,22 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {canSubmit ? (
-            <>
-              <Button type="submit" disabled={store.creating}>
-                {store.creating ? t("marketing.saving") : t("marketing.addSubmit")}
-              </Button>
-              {store.created ? (
-                <p className="text-xs font-medium text-live" role="status">
-                  {t("marketing.saved")}
-                </p>
-              ) : null}
-              {store.createError !== null ? (
-                <p className="text-xs font-medium text-destructive" role="alert">
-                  {store.createError}
-                </p>
-              ) : null}
-            </>
+          {store.creating ? (
+            <p className="text-xs font-medium text-live" role="status">
+              {t("marketing.saving")}
+            </p>
+          ) : canSubmit ? (
+            <Button type="submit">{t("marketing.addSubmit")}</Button>
+          ) : null}
+          {store.created ? (
+            <p className="text-xs font-medium text-live" role="status">
+              {t("marketing.saved")}
+            </p>
+          ) : null}
+          {store.createError !== null ? (
+            <p className="text-xs font-medium text-destructive" role="alert">
+              {store.createError}
+            </p>
           ) : null}
         </div>
       </form>

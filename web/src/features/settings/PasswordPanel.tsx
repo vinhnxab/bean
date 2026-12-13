@@ -152,9 +152,7 @@ export function PasswordPanel() {
 
         {/* Nút submit + thông báo */}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={!canSubmit}>
-            {t("password.submit")}
-          </Button>
+          {canSubmit ? <Button type="submit">{t("password.submit")}</Button> : null}
           {changePassword.isSuccess ? (
             <span role="status" className="text-xs text-muted-foreground">
               {t("password.success")}

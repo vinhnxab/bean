@@ -257,9 +257,11 @@ export function ProvidersPanel() {
                   ))}
                 </SelectContent>
               </Select>
-              <Button type="submit" size="sm" disabled={!dirty || pending}>
-                {pending ? t("common.loading") : t("common.save")}
-              </Button>
+              {!pending && dirty ? (
+                <Button type="submit" size="sm">
+                  {t("common.save")}
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -671,14 +673,14 @@ function ProviderFormDialog({
             </p>
           ) : null}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? t("common.loading") : t("common.save")}
-            </Button>
-          </DialogFooter>
+          {!pending ? (
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit">{t("common.save")}</Button>
+            </DialogFooter>
+          ) : null}
         </form>
       </DialogContent>
     </Dialog>

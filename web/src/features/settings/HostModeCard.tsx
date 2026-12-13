@@ -152,21 +152,24 @@ function HostModeToggle({ data }: { data: HostModeDto }) {
             />
           ) : null}
           <div className="flex items-center gap-2">
-            <Button type="submit" size="sm" disabled={!dirty || pending}>
-              {t("settings.hostMode.apply")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={pending}
-              onClick={() => {
-                setConfirming(null);
-                setPassword("");
-              }}
-            >
-              {t("settings.hostMode.cancel")}
-            </Button>
+            {!dirty || pending ? null : (
+              <Button type="submit" size="sm">
+                {t("settings.hostMode.apply")}
+              </Button>
+            )}
+            {!pending ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setConfirming(null);
+                  setPassword("");
+                }}
+              >
+                {t("settings.hostMode.cancel")}
+              </Button>
+            ) : null}
             {saveError ? (
               <span className="text-xs text-destructive font-medium" role="alert">
                 {saveError}

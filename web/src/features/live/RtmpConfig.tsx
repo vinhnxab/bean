@@ -103,9 +103,15 @@ export function RtmpConfig() {
             disabled={saving}
           />
         </div>
-        <Button type="submit" size="sm" className="sm:col-span-2 sm:w-fit" disabled={!canSubmit}>
-          {saving ? t("live.rtmpSaving") : t("live.rtmpSave")}
-        </Button>
+        {saving ? (
+          <p className="sm:col-span-2 sm:w-fit text-xs font-medium text-live" role="status">
+            {t("live.rtmpSaving")}
+          </p>
+        ) : canSubmit ? (
+          <Button type="submit" size="sm" className="sm:col-span-2 sm:w-fit">
+            {t("live.rtmpSave")}
+          </Button>
+        ) : null}
       </form>
 
       {validationIssue !== null ? (

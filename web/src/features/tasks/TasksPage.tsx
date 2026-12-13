@@ -175,13 +175,18 @@ export function TasksPage() {
                 {t("tasks.validation")}
               </p>
             ) : null}
-            <button
-              type="submit"
-              disabled={create.isPending}
-              className="w-full rounded-lg bg-brand px-3 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-strong disabled:opacity-50"
-            >
-              {create.isPending ? t("common.loading") : t("tasks.create")}
-            </button>
+            {create.isPending ? (
+              <p className="w-full text-xs font-medium text-live" role="status">
+                {t("common.loading")}
+              </p>
+            ) : (
+              <button
+                type="submit"
+                className="w-full rounded-lg bg-brand px-3 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-strong"
+              >
+                {t("tasks.create")}
+              </button>
+            )}
           </form>
         </Panel>
         <Panel>
@@ -238,14 +243,15 @@ export function TasksPage() {
                   </p>
                 ) : null}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={update.isPending}
-                    onClick={() => void toggle(task)}
-                    className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-accent disabled:opacity-50"
-                  >
-                    {task.enabled ? t("tasks.disable") : t("tasks.enable")}
-                  </button>
+                  {!update.isPending ? (
+                    <button
+                      type="button"
+                      onClick={() => void toggle(task)}
+                      className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-accent"
+                    >
+                      {task.enabled ? t("tasks.disable") : t("tasks.enable")}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => setTarget(task)}

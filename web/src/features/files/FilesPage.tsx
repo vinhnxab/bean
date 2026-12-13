@@ -101,14 +101,15 @@ export function FilesPage() {
               <span className={`text-xs font-semibold ${dirty ? "text-need" : "text-live"}`} role="status">
                 {dirty ? t("files.unsaved") : t("files.saved")}
               </span>
-              <button
-                type="button"
-                disabled={!dirty || save.isPending}
-                onClick={() => void handleSave()}
-                className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-strong disabled:opacity-50"
-              >
-                {save.isPending ? t("files.saving") : t("files.save")}
-              </button>
+              {!dirty || save.isPending ? null : (
+                <button
+                  type="button"
+                  onClick={() => void handleSave()}
+                  className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-strong"
+                >
+                  {t("files.save")}
+                </button>
+              )}
             </div>
           </div>
 

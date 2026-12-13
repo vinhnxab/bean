@@ -94,14 +94,15 @@ function MemoryFileEditor({ name }: { name: MemoryFileName }) {
             className="min-h-0 w-full flex-1 resize-none rounded-lg border border-border bg-background p-3 font-mono text-sm outline-none focus:border-live focus:ring-2 focus:ring-live/30"
           />
           <div className="mt-3 flex shrink-0 justify-end">
-            <button
-              type="button"
-              disabled={!dirty || save.isPending}
-              onClick={() => setConfirmOpen(true)}
-              className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-strong disabled:opacity-50"
-            >
-              {save.isPending ? t("common.loading") : t("memory.save")}
-            </button>
+            {!dirty || save.isPending ? null : (
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(true)}
+                className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-strong"
+              >
+                {t("memory.save")}
+              </button>
+            )}
           </div>
         </>
       ) : null}

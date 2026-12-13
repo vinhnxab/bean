@@ -190,14 +190,11 @@ export function NotificationsPanel() {
           {pushError ? <p className="text-xs text-alert">{t("notify.panel.pushError")}</p> : null}
           {pushQuery.isSuccess ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pushEnabled !== true || pushTestMutation.isPending}
-                onClick={() => pushTestMutation.mutate()}
-              >
-                {t("notify.panel.pushTest")}
-              </Button>
+              {pushEnabled === true && !pushTestMutation.isPending ? (
+                <Button type="button" variant="outline" onClick={() => pushTestMutation.mutate()}>
+                  {t("notify.panel.pushTest")}
+                </Button>
+              ) : null}
               {pushTestResult ? (
                 <span role="status" className="text-xs text-muted-foreground">
                   {t("notify.panel.pushTestResult", {
@@ -261,12 +258,12 @@ export function NotificationsPanel() {
               autoComplete="off"
               className="w-full sm:w-72"
             />
-            <Button type="submit" disabled={!nameDirty}>
-              {t("common.save")}
-            </Button>
-            <Button type="button" variant="outline" disabled={!soundEnabled} onClick={testSound}>
-              {t("notify.panel.test")}
-            </Button>
+            {nameDirty ? <Button type="submit">{t("common.save")}</Button> : null}
+            {soundEnabled ? (
+              <Button type="button" variant="outline" onClick={testSound}>
+                {t("notify.panel.test")}
+              </Button>
+            ) : null}
             {!nameDirty && name.trim() !== "" ? (
               <span role="status" className="text-xs text-muted-foreground">
                 {t("notify.panel.nameSaved")}

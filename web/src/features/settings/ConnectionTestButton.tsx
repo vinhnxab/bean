@@ -39,9 +39,11 @@ export function ConnectionTestButton({
 
   return (
     <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
-      <Button type="button" disabled={disabled || test.isPending} onClick={handleClick}>
-        {test.isPending ? t("testConnection.testing") : t("testConnection.button")}
-      </Button>
+      {!(disabled || test.isPending) ? (
+        <Button type="button" onClick={handleClick}>
+          {t("testConnection.button")}
+        </Button>
+      ) : null}
       {result ? (
         <div className="flex items-center gap-2 text-sm">
           {result.level === "ok" ? (

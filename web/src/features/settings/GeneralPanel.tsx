@@ -94,15 +94,16 @@ function GeneralSettingRow({ row, disabled }: { row: SettingDto; disabled: boole
             onChange={(event) => setDraft(event.target.value)}
             placeholder={isList ? t("general.listHint") : undefined}
           />
-          <button
-            type="button"
-            className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={disabled || !isDirty || patch.isPending}
-            onClick={save}
-            aria-label={`${t("common.save")}: ${row.key}`}
-          >
-            {t("common.save")}
-          </button>
+          {!disabled && isDirty && !patch.isPending ? (
+            <button
+              type="button"
+              className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-accent"
+              onClick={save}
+              aria-label={`${t("common.save")}: ${row.key}`}
+            >
+              {t("common.save")}
+            </button>
+          ) : null}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">

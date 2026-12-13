@@ -111,24 +111,24 @@ function SkillDrafts() {
             <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-card p-4 font-mono text-xs leading-5 text-foreground">
               {draft.content}
             </pre>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => approve.mutate(draft.id)}
-                className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {t("skills.draftApprove")}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => reject.mutate(draft.id)}
-                className="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {t("skills.draftReject")}
-              </button>
-            </div>
+            {!busy ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => approve.mutate(draft.id)}
+                  className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-primary-foreground"
+                >
+                  {t("skills.draftApprove")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => reject.mutate(draft.id)}
+                  className="rounded-lg border border-border px-3 py-2 text-sm font-semibold"
+                >
+                  {t("skills.draftReject")}
+                </button>
+              </div>
+            ) : null}
           </article>
         ))}
       </div>
