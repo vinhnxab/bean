@@ -1,7 +1,6 @@
 import { type FormEvent, useMemo, useState } from "react";
 
 import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
-import { HelpHint } from "@/components/HelpHint";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,7 +72,6 @@ function AccountList({ store }: { store: SocialStore }) {
     <Panel>
       <div className="flex items-center gap-2">
         <h2 className="text-sm font-semibold">{t("settings.social.accountsTitle")}</h2>
-        <HelpHint title={t("settings.social.accountsTitle")} text={t("settings.social.accountsHelp")} />
       </div>
 
       {mutationError !== null ? (
@@ -227,7 +225,6 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
     <Panel>
       <div className="flex items-center gap-2">
         <h2 className="text-sm font-semibold">{t("settings.social.addTitle")}</h2>
-        <HelpHint title={t("settings.social.addTitle")} text={t("settings.social.addHelp")} />
       </div>
 
       <form className="mt-3 grid gap-3" onSubmit={(e) => void submit(e)}>
