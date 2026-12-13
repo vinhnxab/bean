@@ -632,6 +632,9 @@ export const api = {
     requestJson<SocialAccountMutationResponse>("/api/social/accounts", {
       method: "POST",
       body: request,
+      // 401 ở đây là step-up mật khẩu sai / hết phiên — hiện lỗi tại form,
+      // không điều hướng về /login (giống login/changePassword/setHostMode).
+      redirectOnUnauthorized: false,
     }),
 
   /** Sửa tài khoản (label/handle/endpoint/notes/enabled, token mới tuỳ chọn) — admin + step-up. */
