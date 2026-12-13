@@ -41,16 +41,20 @@ export function PageShell({
       className={`mx-auto w-full flex-1 px-4 py-6 pb-24 pt-20 sm:px-6 md:pb-10 md:pt-8 ${className ?? "max-w-7xl"}`}
       aria-labelledby="page-title"
     >
-      <header className="mb-6">
-        <div className="flex items-center gap-2">
-          <h1 id="page-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {title}
-          </h1>
-          {/* Description không nằm dưới tiêu đề nữa: dấu hỏi mở popover giải thích
-              kế bên nó — trang management gọn, nội dung dài không chiếm chỗ. */}
-          <HelpHint title={title} text={description} />
-        </div>
-      </header>
+      {/* Trang không có tiêu đề (title = "") thì ẩn hẳn header — không để lại
+          h1 rỗng chiếm chỗ hay nút `?` kèm popover giải thích trống. */}
+      {title !== "" ? (
+        <header className="mb-6">
+          <div className="flex items-center gap-2">
+            <h1 id="page-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
+              {title}
+            </h1>
+            {/* Description không nằm dưới tiêu đề nữa: dấu hỏi mở popover giải thích
+                kế bên nó — trang management gọn, nội dung dài không chiếm chỗ. */}
+            <HelpHint title={title} text={description} />
+          </div>
+        </header>
+      ) : null}
       {children}
     </section>
   );
