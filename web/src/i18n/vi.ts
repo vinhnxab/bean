@@ -891,9 +891,6 @@ export const vi = {
   "settings.social.accountsTitle": "Tài khoản đã đăng ký",
   "settings.social.accountsHelp":
     "Chỉ tài khoản đã bật mới được agent dùng để đăng bài. Xoá tài khoản cũng xoá token khỏi secrets.env. Mọi thay đổi đều cần mật khẩu Bean (step-up).",
-  "settings.social.emptyTitle": "Chưa có tài khoản nào",
-  "settings.social.emptyDesc":
-    "Thêm tài khoản X, Facebook, TikTok hoặc YouTube kèm access token để agent có thể đăng bài trên từng kênh.",
   "settings.social.enabled": "Bật",
   "settings.social.disabled": "Tắt",
   "settings.social.enable": "Bật",

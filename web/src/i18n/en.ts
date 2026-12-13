@@ -782,9 +782,6 @@ export const en: Record<MessageKey, string> = {
   "settings.social.accountsTitle": "Registered accounts",
   "settings.social.accountsHelp":
     "Only enabled accounts can be used by the agent to publish. Deleting an account also removes its token from secrets.env. Every change requires the Bean password (step-up).",
-  "settings.social.emptyTitle": "No accounts yet",
-  "settings.social.emptyDesc":
-    "Add an X, Facebook, TikTok or YouTube account with its access token so the agent can publish per channel.",
   "settings.social.enabled": "Enabled",
   "settings.social.disabled": "Disabled",
   "settings.social.enable": "Enable",

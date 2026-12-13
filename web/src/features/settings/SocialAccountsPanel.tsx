@@ -4,7 +4,7 @@ import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { EmptyState, ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
+import { ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StepUpDialog } from "@/features/marketing/StepUpDialog";
 import { groupByPlatform, isSocialPlatform, SOCIAL_PLATFORMS } from "@/features/marketing/social";
@@ -21,11 +21,20 @@ import type { MessageKey } from "@/i18n/vi";
  */
 export function SocialAccountsPanel() {
   const store = useSocialAccounts();
+  const hasAccounts = store.accounts !== null && store.accounts.length > 0;
 
   return (
     <PageShell title="" description="">
-      <AccountList store={store} />
-      <CreateAccountForm store={store} />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {store.loadError ? (
+          <ErrorState onRetry={() => void store.reload()} />
+        ) : hasAccounts ? (
+          <AccountList store={store} />
+        ) : null}
+        <div className={store.loadError || hasAccounts ? "" : "lg:col-start-2"}>
+          <CreateAccountForm store={store} />
+        </div>
+      </div>
     </PageShell>
   );
 }
@@ -61,12 +70,6 @@ function AccountList({ store }: { store: SocialStore }) {
   if (grouped === null) {
     return <LoadingState label={t("common.loading")} />;
   }
-  if (accounts !== null && accounts.length === 0) {
-    return (
-      <EmptyState title={t("settings.social.emptyTitle")} description={t("settings.social.emptyDesc")} />
-    );
-  }
-
   return (
     <Panel>
       <div className="flex items-center gap-2">
