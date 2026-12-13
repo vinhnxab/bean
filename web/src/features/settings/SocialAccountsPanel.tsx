@@ -1,6 +1,7 @@
 import { type FormEvent, useMemo, useState } from "react";
 
 import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
+import { HelpHint } from "@/components/HelpHint";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -276,9 +277,17 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
             />
           </div>
           <div className="grid gap-1.5">
-            <label htmlFor="social-endpoint" className="text-sm font-medium">
-              {t("settings.social.endpointLabel")}
-            </label>
+            <div className="flex items-center gap-1">
+              <label htmlFor="social-endpoint" className="text-sm font-medium">
+                {t("settings.social.endpointLabel")}
+              </label>
+              <HelpHint
+                title={t("settings.social.endpointLabel")}
+                text={t("settings.social.endpointHint")}
+                testId="help-hint-social-endpoint"
+                className="size-4"
+              />
+            </div>
             <Input
               id="social-endpoint"
               value={endpoint}
@@ -289,7 +298,6 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
               disabled={store.creating}
               placeholder={t("settings.social.endpointPlaceholder")}
             />
-            <p className="text-xs text-muted-foreground">{t("settings.social.endpointHint")}</p>
           </div>
           <div className="grid gap-1.5">
             <label htmlFor="social-token" className="text-sm font-medium">
