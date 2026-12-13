@@ -10,6 +10,7 @@ import { PasswordPanel } from "@/features/settings/PasswordPanel";
 import { ProvidersPanel } from "@/features/settings/ProvidersPanel";
 import { useSettings } from "@/features/settings/queries";
 import { SearchPanel } from "@/features/settings/SearchPanel";
+import { SocialAccountsPanel } from "@/features/settings/SocialAccountsPanel";
 import { VoicePanel } from "@/features/settings/VoicePanel";
 import { useI18n } from "@/i18n";
 
@@ -37,6 +38,7 @@ const VALID_SECTIONS = [
   "channels",
   "search",
   "integrations",
+  "social",
   "advanced",
 ] as const;
 
@@ -68,6 +70,8 @@ export function SettingsPage() {
         <SearchPanel />
       ) : section === "integrations" ? (
         <IntegrationsPanel />
+      ) : section === "social" ? (
+        <SocialAccountsPanel />
       ) : section === "advanced" ? (
         <AdvancedPanel />
       ) : (

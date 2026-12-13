@@ -772,6 +772,7 @@ export const vi = {
   "settings.section.searchDescription": "Tìm kiếm và đọc trang web qua Tavily/Brave/SearXNG.",
   "settings.section.integrations": "Tích hợp (billing, marketing)",
   "settings.section.integrationsDescription": "API key cho các dịch vụ tích hợp chi phí và đăng bài.",
+  "settings.section.social": "Tài khoản mạng xã hội",
   "settings.section.advanced": "Nâng cao",
   "settings.section.advancedDescription": "Khoá bảo mật (tầng B) chỉ sửa được qua CLI tương tác.",
   "settings.lanAccess.title": "Truy cập từ mạng LAN",
@@ -884,6 +885,47 @@ export const vi = {
   "advanced.applyRestart": "restart",
   "advanced.applyHot": "hot",
   "advanced.noTierB": "Chưa có khoá nào.",
+  // --- Settings > Social accounts ------------------------------------------
+  "settings.social.desc":
+    "Đăng ký tài khoản X, Facebook, TikTok và YouTube với access token. Token được lưu trong secrets.env (0600) và không bao giờ được hiển thị lại ở đây; agent đọc danh sách qua social_accounts_list để chọn tài khoản khi đăng bài.",
+  "settings.social.accountsTitle": "Tài khoản đã đăng ký",
+  "settings.social.accountsHelp":
+    "Chỉ tài khoản đã bật mới được agent dùng để đăng bài. Xoá tài khoản cũng xoá token khỏi secrets.env. Mọi thay đổi đều cần mật khẩu Bean (step-up).",
+  "settings.social.emptyTitle": "Chưa có tài khoản nào",
+  "settings.social.emptyDesc":
+    "Thêm tài khoản X, Facebook, TikTok hoặc YouTube kèm access token để agent có thể đăng bài trên từng kênh.",
+  "settings.social.enabled": "Bật",
+  "settings.social.disabled": "Tắt",
+  "settings.social.enable": "Bật",
+  "settings.social.disable": "Tắt",
+  "settings.social.enableTitle": "Bật tài khoản?",
+  "settings.social.disableTitle": "Tắt tài khoản?",
+  "settings.social.deleteTitle": "Xoá tài khoản?",
+  "settings.social.deleteDesc":
+    'Xoá "{label}" và xoá token khỏi secrets.env. Agent sẽ không còn đăng bài được trên kênh này.',
+  "settings.social.stepUpDesc": 'Xác nhận thay đổi cho "{label}" bằng mật khẩu Bean.',
+  "settings.social.stepUpPassword": "Mật khẩu Bean",
+  "settings.social.addTitle": "Thêm tài khoản",
+  "settings.social.addHelp":
+    "Access token của tài khoản (bearer token X, access token Facebook…) chỉ đi qua form này một lần rồi được lưu trong secrets.env với quyền 0600. Endpoint tùy chỉnh chỉ cần khi kênh không có API dạng văn bản thuần trong Bean (TikTok, YouTube).",
+  "settings.social.platformLabel": "Nền tảng",
+  "settings.social.nameLabel": "Tên hiển thị",
+  "settings.social.namePlaceholder": "X chính thức",
+  "settings.social.handleLabel": "Handle / ID trang",
+  "settings.social.handlePlaceholder": "@bean_official",
+  "settings.social.endpointLabel": "Endpoint tùy chỉnh (tùy chọn)",
+  "settings.social.endpointPlaceholder": "https://proxy.example/tweet",
+  "settings.social.endpointHint":
+    "URL nhận POST với bài viết dưới dạng JSON — dành cho kênh không có API văn bản thuần. Để trống để dùng mặc định của nền tảng.",
+  "settings.social.tokenLabel": "Access token",
+  "settings.social.notesLabel": "Ghi chú",
+  "settings.social.saving": "Đang lưu…",
+  "settings.social.addSubmit": "Thêm tài khoản",
+  "settings.social.saved": "Đã thêm tài khoản — token đã lưu trong secrets.env.",
+  "settings.social.platform.x": "X (Twitter)",
+  "settings.social.platform.facebook": "Facebook",
+  "settings.social.platform.tiktok": "TikTok",
+  "settings.social.platform.youtube": "YouTube",
 } as const;
 
 export type MessageKey = keyof typeof vi;

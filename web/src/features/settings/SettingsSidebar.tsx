@@ -72,6 +72,11 @@ const SETTINGS_SECTIONS: {
     icon: Building2Icon,
   },
   {
+    to: "/settings/social",
+    labelKey: "settings.section.social",
+    icon: XIcon,
+  },
+  {
     to: "/settings/advanced",
     labelKey: "settings.section.advanced",
     icon: SlidersIcon,
