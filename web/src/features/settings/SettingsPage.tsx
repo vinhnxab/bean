@@ -48,7 +48,7 @@ export function SettingsPage() {
   const { data: settings } = useSettings();
 
   if (!VALID_SECTIONS.includes(section as (typeof VALID_SECTIONS)[number])) {
-    return <Navigate to="/settings/providers" replace />;
+    return <Navigate to="/settings/general" replace />;
   }
 
   const pendingRestart = (settings?.settings ?? []).filter((row) => row.apply === "restart" && row.pending);

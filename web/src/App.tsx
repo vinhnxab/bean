@@ -109,9 +109,9 @@ export default function App() {
             <Route path="live" element={<LivePage />} />
             <Route path="marketing" element={<MarketingPage />} />
             <Route path="work" element={<WorkPage />} />
-            {/* Cài đặt: `/settings` rơi về section đầu; nav các section nằm ở
+            {/* Cài đặt: `/settings` rơi về section general; nav các section nằm ở
                 sidebar phải (SettingsSidebar), không phải nav dọc trong trang. */}
-            <Route path="settings" element={<Navigate to="/settings/providers" replace />} />
+            <Route path="settings" element={<Navigate to="/settings/general" replace />} />
             <Route path="settings/:section" element={<SettingsPage />} />
           </Route>
         </Route>
