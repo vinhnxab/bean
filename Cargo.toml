@@ -110,8 +110,9 @@ anyhow = "1.0.104"
 async-trait = "0.1.89"
 clap = { version = "4.6.7", features = ["derive", "env"] }
 rustyline = "18.0.1"
-# HTTP client — reqwest 0.13: rustls là backend mặc định (không OpenSSL); `json` cho `.json()`.
-reqwest = { version = "0.13.5", features = ["json"] }
+# HTTP client — reqwest 0.13: rustls là backend mặc định (không OpenSSL); `json`
+# cho `.json()`, `form`/`query` cho OAuth token exchange (M37.5).
+reqwest = { version = "0.13.5", features = ["json", "form", "query"] }
 secrecy = "0.10.3"
 serde = { version = "1.0.229", features = ["derive"] }
 # HTML -> text sạch cho `web_fetch` (M7); API nguồn `html2text::from_read` 0.17.1.

@@ -24,9 +24,8 @@ use axum::http::StatusCode;
 use axum_extra::extract::cookie::CookieJar;
 use bean_memory::{NewSocialAccount, SocialAccount, SocialAccountPatch};
 use bean_security::{AuditLog, entry_now};
-use bean_settings::{SecretSlotRegistry, SecretStore};
+use bean_settings::{SecretSlotRegistry, SecretSnapshot};
 use bean_types::rbac::is_social_platform;
-use secrecy::SecretString;
 
 use crate::api_types::{
     SocialAccountCreateRequest, SocialAccountDto, SocialAccountMutationResponse,
@@ -34,6 +33,10 @@ use crate::api_types::{
 };
 
 use super::rest_settings::{peer_ip, require_admin, required_audit, secret_store_of, step_up};
+use super::social_slots::{
+    new_credential_env, set_or_remove_slot, sibling_slot, validate_client_field,
+    write_client_slots, write_token,
+};
 use super::{ApiFailure, ApiResult, WebState, require_user};
 
 /// Trần ký tự cho metadata — chặn rác, không phải giới hạn nghiệp vụ.
@@ -41,15 +44,20 @@ const LABEL_MAX: usize = 120;
 const HANDLE_MAX: usize = 120;
 const NOTES_MAX: usize = 500;
 const ENDPOINT_MAX: usize = 500;
+/// Trần cho Client ID/Secret OAuth (app id Facebook ~16 số, X ~20–40 ký tự).
+const CLIENT_ID_MAX: usize = 512;
+const CLIENT_SECRET_MAX: usize = 512;
 /// Token OAuth truy cập dài nhất trông reasonable (JWT của YouTube ~150 ký tự,
 /// chừa dư cho định dạng sau này); quá dài gần như chắc chắn là dán nhầm.
 const TOKEN_MAX: usize = 4096;
 /// Số lần thử lại khi `credential_env` trùng (xác suất cực thấp — 8 hex ngẫu nhiên).
 const ENV_NAME_RETRIES: usize = 3;
 
-/// Dựng DTO — bản ghi store không có secret nên map thẳng.
+/// Dựng DTO — bản ghi store không có secret; cờ `has_token`/`has_client` tra
+/// từ một snapshot của `secrets.env` (đọc một lần cho cả danh sách).
 #[must_use]
-fn account_dto(account: SocialAccount) -> SocialAccountDto {
+fn account_dto(account: SocialAccount, snapshot: &SecretSnapshot) -> SocialAccountDto {
+    let (has_token, has_client) = secret_flags(snapshot, &account.credential_env);
     SocialAccountDto {
         id: account.id,
         platform: account.platform,
@@ -59,9 +67,27 @@ fn account_dto(account: SocialAccount) -> SocialAccountDto {
         endpoint: account.endpoint,
         notes: account.notes,
         enabled: account.enabled,
+        has_token,
+        has_client,
         created_at: account.created_at,
         updated_at: account.updated_at,
     }
+}
+
+/// Cờ hiện diện secret của một tài khoản: token và cặp Client ID/Secret.
+#[must_use]
+fn secret_flags(snapshot: &SecretSnapshot, credential_env: &str) -> (bool, bool) {
+    let has_token = snapshot.contains(credential_env);
+    let has_client = match (
+        sibling_slot(credential_env, "CLIENT_ID"),
+        sibling_slot(credential_env, "CLIENT_SECRET"),
+    ) {
+        (Some(id_slot), Some(secret_slot)) => {
+            snapshot.contains(&id_slot) && snapshot.contains(&secret_slot)
+        }
+        _ => false,
+    };
+    (has_token, has_client)
 }
 
 /// `GET /api/social/accounts` — toàn bộ tài khoản (kể cả đang tắt). Không có
@@ -76,8 +102,15 @@ pub(super) async fn social_accounts_list(
         .list_social_accounts(false)
         .await
         .map_err(|_| ApiFailure::internal())?;
+    let secret_store = secret_store_of(&state)?;
+    let snapshot = secret_store
+        .snapshot()
+        .map_err(|_| ApiFailure::internal())?;
     Ok(Json(SocialAccountsListResponse {
-        accounts: accounts.into_iter().map(account_dto).collect(),
+        accounts: accounts
+            .into_iter()
+            .map(|account| account_dto(account, &snapshot))
+            .collect(),
     }))
 }
 
@@ -105,6 +138,8 @@ pub(super) async fn social_account_create(
     }
     let label = request.label.trim().to_string();
     let token = request.token.trim().to_string();
+    let client_id = request.client_id.trim().to_string();
+    let client_secret = request.client_secret.trim().to_string();
     if label.is_empty() || label.chars().count() > LABEL_MAX {
         return Err(invalid_field("label", LABEL_MAX));
     }
@@ -128,13 +163,16 @@ pub(super) async fn social_account_create(
             "endpoint phải là URL http(s) không chứa khoảng trắng",
         ));
     }
-    if token.is_empty() || token.chars().count() > TOKEN_MAX {
+    // Token rỗng là hợp lệ: tài khoản tạo trước, kết nối OAuth sau từ danh sách.
+    if token.chars().count() > TOKEN_MAX {
         return Err(ApiFailure::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_token",
-            "token không được rỗng và tối đa 4096 ký tự",
+            "token tối đa 4096 ký tự",
         ));
     }
+    validate_client_field("client_id", &client_id, CLIENT_ID_MAX)?;
+    validate_client_field("client_secret", &client_secret, CLIENT_SECRET_MAX)?;
 
     // Tạo hàng trong DB với `credential_env` ngẫu nhiên; trùng tên (rất hiếm)
     // thì thử lại với suffix mới.
@@ -167,14 +205,33 @@ pub(super) async fn social_account_create(
         return Err(ApiFailure::internal());
     };
 
-    // Ghi token vào secrets.env; lỗi ⇒ xoá hàng vừa tạo (hành động bù).
-    if let Err(error) = write_token(&secret_store, &credential_env, &token) {
-        tracing::error!(error = %error, "ghi token tài khoản social thất bại — xoá hàng vừa tạo");
+    // Ghi secret vào secrets.env; lỗi ⇒ xoá hàng vừa tạo (hành động bù).
+    let mut wrote_slots: Vec<String> = Vec::new();
+    if !token.is_empty() {
+        if let Err(error) = write_token(&secret_store, &credential_env, &token) {
+            tracing::error!(error = %error, "ghi token tài khoản social thất bại — xoá hàng vừa tạo");
+            let _ = state.store.delete_social_account(account.id).await;
+            return Err(ApiFailure::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "secret_write_failed",
+                "không ghi được token vào secrets.env — tài khoản chưa được tạo",
+            ));
+        }
+        wrote_slots.push(credential_env.clone());
+    }
+    if (!client_id.is_empty() || !client_secret.is_empty())
+        && let Err(error) =
+            write_client_slots(&secret_store, &credential_env, &client_id, &client_secret)
+    {
+        tracing::error!(error = %error, "ghi client OAuth của tài khoản social thất bại — xoá hàng vừa tạo");
         let _ = state.store.delete_social_account(account.id).await;
+        for slot in &wrote_slots {
+            let _ = secret_store.remove(&SecretSlotRegistry::from_names(&[slot.as_str()]), slot);
+        }
         return Err(ApiFailure::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             "secret_write_failed",
-            "không ghi được token vào secrets.env — tài khoản chưa được tạo",
+            "không ghi được Client ID/Secret vào secrets.env — tài khoản chưa được tạo",
         ));
     }
 
@@ -183,12 +240,20 @@ pub(super) async fn social_account_create(
         &audit,
         &user_id,
         "social.account.create",
-        &serde_json::json!({ "platform": platform, "credential_env": credential_env }),
+        &serde_json::json!({
+            "platform": platform,
+            "credential_env": credential_env,
+            "has_token": !token.is_empty(),
+            "has_client": !client_id.is_empty() && !client_secret.is_empty(),
+        }),
     );
+    let snapshot = secret_store
+        .snapshot()
+        .map_err(|_| ApiFailure::internal())?;
     Ok((
         StatusCode::CREATED,
         Json(SocialAccountMutationResponse {
-            account: account_dto(account),
+            account: account_dto(account, &snapshot),
         }),
     ))
 }
@@ -264,6 +329,13 @@ pub(super) async fn social_account_patch(
             ));
         }
     }
+    // Chuỗi rỗng = xoá slot (chủ ý), nên chỉ chặn quá dài / khoảng trắng.
+    if let Some(client_id) = &request.client_id {
+        validate_client_field("client_id", client_id.trim(), CLIENT_ID_MAX)?;
+    }
+    if let Some(client_secret) = &request.client_secret {
+        validate_client_field("client_secret", client_secret.trim(), CLIENT_SECRET_MAX)?;
+    }
 
     let accounts = state
         .store
@@ -299,15 +371,35 @@ pub(super) async fn social_account_patch(
         ));
     }
 
-    if let Some(token) = &request.token {
+    if request.token.is_some() || request.client_id.is_some() || request.client_secret.is_some() {
         let secret_store = secret_store_of(&state)?;
-        if let Err(error) = write_token(&secret_store, &credential_env, token.trim()) {
+        if let Some(token) = &request.token
+            && let Err(error) = write_token(&secret_store, &credential_env, token.trim())
+        {
             tracing::error!(error = %error, "ghi đè token social thất bại");
             return Err(ApiFailure::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "secret_write_failed",
                 "không ghi được token mới vào secrets.env — metadata đã lưu, token giữ nguyên giá trị cũ",
             ));
+        }
+        // Rỗng = xoá slot chủ ý; `None` = giữ nguyên.
+        for (value, suffix) in [
+            (request.client_id.as_deref().map(str::trim), "CLIENT_ID"),
+            (
+                request.client_secret.as_deref().map(str::trim),
+                "CLIENT_SECRET",
+            ),
+        ] {
+            let Some(value) = value else { continue };
+            if let Err(error) = set_or_remove_slot(&secret_store, &credential_env, suffix, value) {
+                tracing::error!(error = %error, slot = suffix, "ghi slot client OAuth social thất bại");
+                return Err(ApiFailure::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "secret_write_failed",
+                    "không ghi được Client ID/Secret vào secrets.env — metadata đã lưu, giá trị cũ giữ nguyên",
+                ));
+            }
         }
     }
 
@@ -316,7 +408,11 @@ pub(super) async fn social_account_patch(
         &audit,
         &user_id,
         "social.account.update",
-        &serde_json::json!({ "credential_env": credential_env, "token_changed": request.token.is_some() }),
+        &serde_json::json!({
+            "credential_env": credential_env,
+            "token_changed": request.token.is_some(),
+            "client_changed": request.client_id.is_some() || request.client_secret.is_some(),
+        }),
     );
 
     let accounts = state
@@ -328,8 +424,12 @@ pub(super) async fn social_account_patch(
         .into_iter()
         .find(|account| account.id == id)
         .ok_or_else(ApiFailure::internal)?;
+    let secret_store = secret_store_of(&state)?;
+    let snapshot = secret_store
+        .snapshot()
+        .map_err(|_| ApiFailure::internal())?;
     Ok(Json(SocialAccountMutationResponse {
-        account: account_dto(account),
+        account: account_dto(account, &snapshot),
     }))
 }
 
@@ -372,12 +472,22 @@ pub(super) async fn social_account_delete(
         ));
     }
 
-    // Xoá token khỏi secrets.env; biến chưa từng có giá trị là điều thường
-    // (tài khoản mới tạo chưa dán token) — không coi là lỗi.
+    // Xoá token + client OAuth + refresh token khỏi secrets.env; biến chưa
+    // từng có giá trị là điều thường (tài khoản tạo xong chưa kết nối) —
+    // không coi là lỗi. Sót lại biến là rác khó truy vết sau khi mất tài khoản.
     let secret_store = secret_store_of(&state)?;
-    let registry = SecretSlotRegistry::from_names(&[credential_env.as_str()]);
-    if let Err(error) = secret_store.remove(&registry, &credential_env) {
-        tracing::warn!(error = %error, "xoá token social khỏi secrets.env thất bại");
+    let mut names: Vec<String> = vec![credential_env.clone()];
+    for suffix in ["CLIENT_ID", "CLIENT_SECRET", "REFRESH"] {
+        if let Some(slot) = sibling_slot(&credential_env, suffix) {
+            names.push(slot);
+        }
+    }
+    let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let registry = SecretSlotRegistry::from_names(&name_refs);
+    for name in &names {
+        if let Err(error) = secret_store.remove(&registry, name) {
+            tracing::warn!(error = %error, slot = %name, "xoá slot social khỏi secrets.env thất bại");
+        }
     }
 
     let audit = required_audit(&state)?;
@@ -388,37 +498,6 @@ pub(super) async fn social_account_delete(
         &serde_json::json!({ "credential_env": credential_env }),
     );
     Ok(Json(SocialDeleteResponse { ok: true }))
-}
-
-/// Sinh tên biến token mới: `BEAN_SOCIAL_<PLATFORM>_<8 hex>_TOKEN`.
-fn new_credential_env(platform: &str) -> String {
-    let mut bytes = [0_u8; 4];
-    let _ = getrandom::fill(&mut bytes);
-    let mut suffix = String::with_capacity(8);
-    for byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(&mut suffix, "{byte:02x}");
-    }
-    format!(
-        "BEAN_SOCIAL_{}_{suffix}_TOKEN",
-        platform.to_ascii_uppercase()
-    )
-    .to_ascii_uppercase()
-}
-
-/// Ghi token vào `secrets.env` qua registry tường minh một tên — cùng cách M29
-/// dùng cho key profile LLM mới (tên sinh ra chưa có trong `bean.toml`).
-fn write_token(
-    store: &SecretStore,
-    credential_env: &str,
-    token: &str,
-) -> Result<(), bean_settings::SettingsError> {
-    let registry = SecretSlotRegistry::from_names(&[credential_env]);
-    store.set(
-        &registry,
-        credential_env,
-        SecretString::from(token.to_string()),
-    )
 }
 
 fn invalid_field(field: &str, max: usize) -> ApiFailure {

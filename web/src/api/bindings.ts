@@ -92,6 +92,10 @@ export type { SocialAccountMutationResponse } from "./generated/SocialAccountMut
 export type { SocialAccountPatchRequest } from "./generated/SocialAccountPatchRequest";
 export type { SocialAccountsListResponse } from "./generated/SocialAccountsListResponse";
 export type { SocialDeleteResponse } from "./generated/SocialDeleteResponse";
+export type { SocialOauthCompleteRequest } from "./generated/SocialOauthCompleteRequest";
+export type { SocialOauthCompleteResponse } from "./generated/SocialOauthCompleteResponse";
+export type { SocialOauthStartRequest } from "./generated/SocialOauthStartRequest";
+export type { SocialOauthStartResponse } from "./generated/SocialOauthStartResponse";
 export type { SocialPostApproveRequest } from "./generated/SocialPostApproveRequest";
 export type { SocialPostCreateRequest } from "./generated/SocialPostCreateRequest";
 export type { SocialPostDeleteResponse } from "./generated/SocialPostDeleteResponse";

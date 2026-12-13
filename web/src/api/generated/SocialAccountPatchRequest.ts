@@ -10,6 +10,14 @@ export type SocialAccountPatchRequest = { label: string | null, handle: string |
  */
 token: string | null, 
 /**
+ * Client ID mới; chuỗi rỗng = xoá, `None` = giữ nguyên.
+ */
+client_id: string | null, 
+/**
+ * Client Secret mới; chuỗi rỗng = xoá, `None` = giữ nguyên.
+ */
+client_secret: string | null, 
+/**
  * Đích đăng riêng; chuỗi rỗng = xoá (dùng preset).
  */
 endpoint: string | null, notes: string | null, enabled: boolean | null, 

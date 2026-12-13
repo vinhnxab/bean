@@ -35,6 +35,15 @@ notes: string,
  */
 enabled: boolean, 
 /**
+ * `true` khi slot token trong `secrets.env` đã có giá trị (tài khoản sẵn
+ * sàng đăng). `false` ⇒ cần Kết nối OAuth hoặc dán token thủ công.
+ */
+has_token: boolean, 
+/**
+ * `true` khi đã lưu Client ID/Secret — đủ điều kiện mở luồng Kết nối OAuth.
+ */
+has_client: boolean, 
+/**
  * RFC3339 UTC.
  */
 created_at: string, 

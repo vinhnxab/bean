@@ -915,6 +915,7 @@ export const vi = {
   "settings.social.endpointHint":
     "URL nhận POST với bài viết dưới dạng JSON — dành cho kênh không có API văn bản thuần. Để trống để dùng mặc định của nền tảng.",
   "settings.social.tokenLabel": "Access token",
+  "settings.social.tokenPlaceholder": "Để trống — kết nối OAuth sau",
   "settings.social.notesLabel": "Ghi chú",
   "settings.social.saving": "Đang lưu…",
   "settings.social.addSubmit": "Thêm tài khoản",
@@ -923,6 +924,32 @@ export const vi = {
   "settings.social.platform.facebook": "Facebook",
   "settings.social.platform.tiktok": "TikTok",
   "settings.social.platform.youtube": "YouTube",
+  "settings.social.oauthId.x": "Client ID",
+  "settings.social.oauthId.facebook": "App ID",
+  "settings.social.oauthId.tiktok": "Client Key",
+  "settings.social.oauthId.youtube": "Client ID",
+  "settings.social.oauthSecret.x": "Client Secret",
+  "settings.social.oauthSecret.facebook": "App Secret",
+  "settings.social.oauthSecret.tiktok": "Client Secret",
+  "settings.social.oauthSecret.youtube": "Client Secret",
+  "settings.social.oauthIdPlaceholder": "Từ developer portal của nền tảng",
+  "settings.social.oauthSecretPlaceholder": "Chỉ đi qua form một lần — lưu vào secrets.env",
+  "settings.social.oauthHint":
+    "Cặp app OAuth từ developer portal của nền tảng. Cần để dùng nút Kết nối (lấy token tự động); thiếu cặp này vẫn có thể dán access token thủ công.",
+  "settings.social.connect": "Kết nối",
+  "settings.social.connectTitle": 'Kết nối OAuth cho "{label}"',
+  "settings.social.connectDesc":
+    "Lấy access token tự động qua OAuth 2.0. Callback URI phải khớp chính xác URL đã đăng ký trong developer portal của nền tảng.",
+  "settings.social.oauthNoToken": "Chưa có token",
+  "settings.social.oauthCallbackLabel": "Callback URI đã đăng ký",
+  "settings.social.oauthCallbackPlaceholder": "https://example.com/callback",
+  "settings.social.oauthStart": "Lấy liên kết ủy quyền",
+  "settings.social.oauthStarting": "Đang tạo liên kết ủy quyền…",
+  "settings.social.oauthOpenLink": "Mở trang ủy quyền của nền tảng",
+  "settings.social.oauthPasteLabel": "Dán nguyên văn URL callback sau khi ủy quyền",
+  "settings.social.oauthComplete": "Hoàn tất kết nối",
+  "settings.social.oauthCompleting": "Đang đổi token với nền tảng…",
+  "settings.social.oauthDone": "Đã kết nối — token đã lưu trong secrets.env.",
 } as const;
 
 export type MessageKey = keyof typeof vi;

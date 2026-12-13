@@ -58,6 +58,10 @@ import type {
   SocialAccountPatchRequest,
   SocialAccountsListResponse,
   SocialDeleteResponse,
+  SocialOauthCompleteRequest,
+  SocialOauthCompleteResponse,
+  SocialOauthStartRequest,
+  SocialOauthStartResponse,
   SocialPostCreateRequest,
   SocialPostDeleteResponse,
   SocialPostDto,
@@ -649,6 +653,31 @@ export const api = {
     requestJson<SocialDeleteResponse>(`/api/social/accounts/${id}`, {
       method: "DELETE",
       body: { password },
+    }),
+
+  /**
+   * Bắt đầu luồng OAuth (M37.5): sinh `state` + PKCE và trả URL ủy quyền.
+   * Chưa ghi gì vào `secrets.env` nên lỗi 401 ở đây điều hướng về /login bình
+   * thường. Lỗi: 404 `account_not_found`, 409 `oauth_client_missing`, 422
+   * `invalid_redirect`.
+   */
+  socialOauthStart: (request: SocialOauthStartRequest) =>
+    requestJson<SocialOauthStartResponse>("/api/social/oauth/start", {
+      method: "POST",
+      body: request,
+    }),
+
+  /**
+   * Hoàn tất luồng OAuth: dán URL callback, server đổi code lấy token rồi ghi
+   * `secrets.env` (admin + step-up — 401 ở đây là mật khẩu sai / hết phiên,
+   * hiện lỗi tại dialog, không điều hướng). Lỗi: 409 `oauth_state_unknown`,
+   * 502 `oauth_exchange_failed`.
+   */
+  socialOauthComplete: (request: SocialOauthCompleteRequest) =>
+    requestJson<SocialOauthCompleteResponse>("/api/social/oauth/complete", {
+      method: "POST",
+      body: request,
+      redirectOnUnauthorized: false,
     }),
 
   // --- Hàng đợi bài đăng mạng xã hội (M37 Phase 3) ---

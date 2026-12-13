@@ -4,6 +4,14 @@ import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
 import { HelpHint } from "@/components/HelpHint";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -44,10 +52,21 @@ type SocialStore = ReturnType<typeof useSocialAccounts>;
 
 function AccountList({ store }: { store: SocialStore }) {
   const { t } = useI18n();
-  const { accounts, loadError, reload, mutatingId, mutationError, patch, remove } = store;
+  const {
+    accounts,
+    loadError,
+    reload,
+    mutatingId,
+    mutationError,
+    patch,
+    remove,
+    connectingId,
+    connectError,
+  } = store;
   const [pending, setPending] = useState<
     { kind: "toggle"; account: SocialAccountDto } | { kind: "delete"; account: SocialAccountDto } | null
   >(null);
+  const [connectFor, setConnectFor] = useState<SocialAccountDto | null>(null);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
 
   const grouped = useMemo(() => (accounts ? groupByPlatform(accounts) : null), [accounts]);
@@ -119,6 +138,9 @@ function AccountList({ store }: { store: SocialStore }) {
                             {t("settings.social.disabled")}
                           </Badge>
                         )}
+                        {!account.has_token ? (
+                          <Badge tone="idle">{t("settings.social.oauthNoToken")}</Badge>
+                        ) : null}
                       </div>
                       <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
                         {account.credential_env}
@@ -128,8 +150,18 @@ function AccountList({ store }: { store: SocialStore }) {
                         <p className="mt-1 truncate text-xs text-muted-foreground">{account.notes}</p>
                       ) : null}
                     </div>
-                    {hovered && !mutating ? (
+                    {hovered && !mutating && connectingId !== account.id ? (
                       <div className="flex shrink-0 items-center gap-2">
+                        {account.has_client ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setConnectFor(account)}
+                          >
+                            {t("settings.social.connect")}
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           variant="outline"
@@ -158,6 +190,14 @@ function AccountList({ store }: { store: SocialStore }) {
           </li>
         ))}
       </ul>
+
+      <OauthConnectDialog
+        account={connectFor}
+        connecting={connectingId !== null}
+        error={connectError}
+        store={store}
+        onClose={() => setConnectFor(null)}
+      />
 
       <StepUpDialog
         open={pending !== null}
@@ -193,14 +233,13 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
   const [endpoint, setEndpoint] = useState("");
   const [notes, setNotes] = useState("");
   const [token, setToken] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
   const [password, setPassword] = useState("");
 
-  const canSubmit =
-    !store.creating &&
-    label.trim() !== "" &&
-    token.trim() !== "" &&
-    password !== "" &&
-    isSocialPlatform(platform);
+  // Token và Client ID/Secret đều tuỳ chọn: tài khoản tạo trước, kết nối OAuth
+  // sau từ danh sách (M37.5) — nút Add chỉ hiện khi đủ thông tin bắt buộc.
+  const canSubmit = !store.creating && label.trim() !== "" && password !== "" && isSocialPlatform(platform);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -210,12 +249,16 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
       label: label.trim(),
       handle: handle.trim(),
       token: token.trim(),
+      clientId: clientId.trim(),
+      clientSecret: clientSecret.trim(),
       endpoint: endpoint.trim(),
       notes: notes.trim(),
       password,
     });
     if (ok) {
       setToken("");
+      setClientId("");
+      setClientSecret("");
       setPassword("");
       setLabel("");
       setHandle("");
@@ -314,6 +357,50 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
               autoComplete="off"
               spellCheck={false}
               disabled={store.creating}
+              placeholder={t("settings.social.tokenPlaceholder")}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <div className="flex items-center gap-1">
+              <label htmlFor="social-client-id" className="text-sm font-medium">
+                {t(`settings.social.oauthId.${platform}` as MessageKey)}
+              </label>
+              <HelpHint
+                title={t(`settings.social.oauthId.${platform}` as MessageKey)}
+                text={t("settings.social.oauthHint")}
+                testId="help-hint-social-client-id"
+                className="size-4"
+              />
+            </div>
+            <Input
+              id="social-client-id"
+              value={clientId}
+              onChange={(e) => {
+                setClientId(e.target.value);
+                store.clearCreateOutcome();
+              }}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={store.creating}
+              placeholder={t("settings.social.oauthIdPlaceholder")}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="social-client-secret" className="text-sm font-medium">
+              {t(`settings.social.oauthSecret.${platform}` as MessageKey)}
+            </label>
+            <Input
+              id="social-client-secret"
+              type="password"
+              value={clientSecret}
+              onChange={(e) => {
+                setClientSecret(e.target.value);
+                store.clearCreateOutcome();
+              }}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={store.creating}
+              placeholder={t("settings.social.oauthSecretPlaceholder")}
             />
           </div>
           <div className="grid gap-1.5">
@@ -363,5 +450,211 @@ function CreateAccountForm({ store }: { store: SocialStore }) {
         </div>
       </form>
     </Panel>
+  );
+}
+
+/**
+ * Dialog kết nối OAuth (M37.5) — thay luồng terminal: admin lấy token ngay
+ * trong UI. Hai bước: (1) Callback URI đã đăng ký → server trả URL ủy quyền;
+ * (2) mở URL, ủy quyền trên nền tảng rồi dán lại URL callback + mật khẩu Bean
+ * (step-up vì bước này ghi token vào `secrets.env`).
+ *
+ * Triết lý UI: nút hành động chỉ hiện khi đủ điều kiện bấm, không disable mờ
+ * trên màn hình; mật khẩu chỉ sống trong phạm vi dialog.
+ */
+function OauthConnectDialog({
+  account,
+  connecting,
+  error,
+  store,
+  onClose,
+}: {
+  account: SocialAccountDto | null;
+  connecting: boolean;
+  error: string | null;
+  store: SocialStore;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [phase, setPhase] = useState<"start" | "complete" | "done">("start");
+  const [redirectUri, setRedirectUri] = useState("");
+  const [callbackUrl, setCallbackUrl] = useState("");
+  const [password, setPassword] = useState("");
+  const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
+  const [result, setResult] = useState<{ scope: string; expiresIn: number } | null>(null);
+
+  const resetAndClose = () => {
+    setPhase("start");
+    setRedirectUri("");
+    setCallbackUrl("");
+    setPassword("");
+    setAuthorizeUrl(null);
+    setResult(null);
+    store.clearConnectError();
+    onClose();
+  };
+
+  const canStart = redirectUri.trim() !== "" && !redirectUri.trim().includes(" ");
+  const canComplete = callbackUrl.trim() !== "" && password !== "";
+
+  const start = async () => {
+    if (account === null || !canStart) return;
+    const outcome = await store.connectStart(account.id, redirectUri.trim());
+    if (outcome.ok && outcome.authorizeUrl !== undefined) {
+      setAuthorizeUrl(outcome.authorizeUrl);
+      setPhase("complete");
+    }
+  };
+
+  const complete = async () => {
+    if (account === null || !canComplete) return;
+    const outcome = await store.connectComplete(account.id, callbackUrl.trim(), password);
+    if (outcome.ok) {
+      setResult({ scope: outcome.scope ?? "", expiresIn: outcome.expiresIn ?? 0 });
+      setPassword("");
+      setPhase("done");
+    }
+  };
+
+  return (
+    <Dialog
+      open={account !== null}
+      onOpenChange={(next) => (!next && !connecting ? resetAndClose() : undefined)}
+    >
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>
+            {account === null ? "" : t("settings.social.connectTitle", { label: account.label })}
+          </DialogTitle>
+          <DialogDescription>
+            {phase === "done" ? t("settings.social.oauthDone") : t("settings.social.connectDesc")}
+          </DialogDescription>
+        </DialogHeader>
+
+        {phase === "start" ? (
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void start();
+            }}
+          >
+            <div className="grid gap-1.5">
+              <label htmlFor="oauth-redirect" className="text-sm font-medium">
+                {t("settings.social.oauthCallbackLabel")}
+              </label>
+              <Input
+                id="oauth-redirect"
+                value={redirectUri}
+                onChange={(e) => setRedirectUri(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                inputMode="url"
+                disabled={connecting}
+                placeholder={t("settings.social.oauthCallbackPlaceholder")}
+              />
+            </div>
+            {error !== null ? (
+              <p className="text-xs font-medium text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={resetAndClose} disabled={connecting}>
+                {t("common.cancel")}
+              </Button>
+            </DialogFooter>
+            {connecting ? (
+              <p className="text-xs font-medium text-live" role="status">
+                {t("settings.social.oauthStarting")}
+              </p>
+            ) : canStart ? (
+              <Button type="submit">{t("settings.social.oauthStart")}</Button>
+            ) : null}
+          </form>
+        ) : null}
+
+        {phase === "complete" && authorizeUrl !== null ? (
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void complete();
+            }}
+          >
+            <p className="text-sm">
+              <a
+                href={authorizeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium underline underline-offset-4"
+              >
+                {t("settings.social.oauthOpenLink")}
+              </a>
+            </p>
+            <div className="grid gap-1.5">
+              <label htmlFor="oauth-callback" className="text-sm font-medium">
+                {t("settings.social.oauthPasteLabel")}
+              </label>
+              <Input
+                id="oauth-callback"
+                value={callbackUrl}
+                onChange={(e) => setCallbackUrl(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={connecting}
+                placeholder="https://example.com/callback?code=…&state=…"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="oauth-password" className="text-sm font-medium">
+                {t("settings.social.stepUpPassword")}
+              </label>
+              <Input
+                id="oauth-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                disabled={connecting}
+              />
+            </div>
+            {error !== null ? (
+              <p className="text-xs font-medium text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={resetAndClose} disabled={connecting}>
+                {t("common.cancel")}
+              </Button>
+            </DialogFooter>
+            {connecting ? (
+              <p className="text-xs font-medium text-live" role="status">
+                {t("settings.social.oauthCompleting")}
+              </p>
+            ) : canComplete ? (
+              <Button type="submit">{t("settings.social.oauthComplete")}</Button>
+            ) : null}
+          </form>
+        ) : null}
+
+        {phase === "done" ? (
+          <div className="grid gap-3">
+            {result !== null ? (
+              <p className="truncate font-mono text-xs text-muted-foreground">
+                {result.scope !== "" ? `${result.scope} · ` : ""}
+                {result.expiresIn > 0 ? `${result.expiresIn}s` : ""}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button type="button" onClick={resetAndClose}>
+                {t("common.close")}
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -31,6 +31,9 @@ export function useSocialAccounts() {
   const [mutatingId, setMutatingId] = useState<number | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
+  const [connectingId, setConnectingId] = useState<number | null>(null);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
   // Khoá mounted chặn setState sau khi unmount (fetch trôi qua unmount là lỗi
   // React cảnh báo nhưng im lặng khác — must sửa ở nguồn).
   const mounted = useRef(true);
@@ -66,6 +69,8 @@ export function useSocialAccounts() {
       label: string;
       handle: string;
       token: string;
+      clientId: string;
+      clientSecret: string;
       endpoint: string;
       notes: string;
       password: string;
@@ -79,6 +84,8 @@ export function useSocialAccounts() {
           label: request.label,
           handle: request.handle,
           token: request.token,
+          client_id: request.clientId,
+          client_secret: request.clientSecret,
           endpoint: request.endpoint,
           notes: request.notes,
           password: request.password,
@@ -98,6 +105,67 @@ export function useSocialAccounts() {
     [reload],
   );
 
+  /**
+   * Bắt đầu luồng OAuth (M37.5): lấy URL ủy quyền. Trả kết quả cho dialog —
+   * secret không bao giờ đi qua đây, chỉ URL public.
+   */
+  const connectStart = useCallback(
+    async (
+      accountId: number,
+      redirectUri: string,
+    ): Promise<{ ok: boolean; authorizeUrl?: string; error?: string | null }> => {
+      setConnectingId(accountId);
+      setConnectError(null);
+      try {
+        const data = await api.socialOauthStart({
+          account_id: accountId,
+          redirect_uri: redirectUri,
+        });
+        return { ok: true, authorizeUrl: data.authorize_url };
+      } catch (error) {
+        const message = error instanceof Error && error.message !== "" ? error.message : null;
+        if (mounted.current) setConnectError(message);
+        return { ok: false, error: message };
+      } finally {
+        if (mounted.current) setConnectingId(null);
+      }
+    },
+    [],
+  );
+
+  /**
+   * Hoàn tất luồng OAuth: dán callback + step-up mật khẩu; server ghi token vào
+   * `secrets.env`. Thành công thì reload danh sách (cờ `has_token` đổi).
+   */
+  const connectComplete = useCallback(
+    async (
+      accountId: number,
+      callbackUrl: string,
+      password: string,
+    ): Promise<{ ok: boolean; scope?: string; expiresIn?: number; error?: string | null }> => {
+      setConnectingId(accountId);
+      setConnectError(null);
+      try {
+        const data = await api.socialOauthComplete({
+          account_id: accountId,
+          callback_url: callbackUrl,
+          password,
+        });
+        if (mounted.current) await reload();
+        return { ok: true, scope: data.scope, expiresIn: data.expires_in };
+      } catch (error) {
+        const message = error instanceof Error && error.message !== "" ? error.message : null;
+        if (mounted.current) setConnectError(message);
+        return { ok: false, error: message };
+      } finally {
+        if (mounted.current) setConnectingId(null);
+      }
+    },
+    [reload],
+  );
+
+  const clearConnectError = useCallback(() => setConnectError(null), []);
+
   /** Sửa một tài khoản (bật/tắt, đổi metadata, thay token tuỳ chọn). */
   const patch = useCallback(
     async (
@@ -108,11 +176,14 @@ export function useSocialAccounts() {
       setMutationError(null);
       try {
         // Kiểu generated yêu cầu đủ trường (`T | null`): `null` = giữ nguyên, khớp
-        // serde `Option` ở server. UI hiện tại chỉ đổi `enabled`/`token`.
+        // serde `Option` ở server. UI hiện tại chỉ đổi `enabled`/`token`;
+        // client_id/client_secret sửa qua luồng Kết nối OAuth, không ở đây.
         await api.patchSocialAccount(id, {
           label: null,
           handle: null,
           token: request.token !== undefined && request.token !== "" ? request.token : null,
+          client_id: null,
+          client_secret: null,
           endpoint: null,
           notes: null,
           enabled: request.enabled ?? null,
@@ -168,5 +239,10 @@ export function useSocialAccounts() {
     mutationError,
     patch,
     remove,
+    connectingId,
+    connectError,
+    connectStart,
+    connectComplete,
+    clearConnectError,
   };
 }

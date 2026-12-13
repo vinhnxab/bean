@@ -80,6 +80,7 @@ mod rest_sessions;
 mod rest_settings;
 mod rest_skills;
 mod rest_social;
+mod rest_social_oauth;
 mod rest_social_post;
 mod rest_streamer;
 mod rest_tasks;
@@ -89,6 +90,8 @@ mod rest_voice;
 mod rest_workspace;
 mod restart;
 mod routes;
+mod social_oauth_client;
+mod social_slots;
 mod ui_assets;
 mod ws;
 
@@ -170,6 +173,10 @@ pub struct WebState {
     pub sandbox_mode: Arc<watch::Sender<SandboxMode>>,
     /// Xác minh mật khẩu OS cho step-up host mode (D22.2).
     pub os_auth: Arc<dyn OsAuth>,
+    /// Phiên OAuth social đang chờ callback (M37.5) — bộ nhớ tiến trình,
+    /// TTL + single-use; mất khi restart chỉ cần bấm kết nối lại.
+    /// `pub(crate)` khớp visibility của `OauthSessions` (chi tiết nội bộ server).
+    pub(crate) social_oauth: rest_social_oauth::OauthSessions,
     /// Thời điểm process bắt đầu.
     pub started_at: Instant,
     /// Tham số lắng nghe hiệu lực (D21.7) — guard/handler đọc nóng qua
@@ -268,6 +275,7 @@ impl WebState {
             restart,
             sandbox_mode,
             os_auth,
+            social_oauth: rest_social_oauth::OauthSessions::new(),
             ws_connections: Arc::new(Semaphore::new(MAX_WS_CONNECTIONS)),
             speech: Arc::new(RwLock::new(speech)),
         })

@@ -2061,6 +2061,11 @@ pub struct SocialAccountDto {
     pub notes: String,
     /// Bật = tool publish được dùng tài khoản này.
     pub enabled: bool,
+    /// `true` khi slot token trong `secrets.env` đã có giá trị (tài khoản sẵn
+    /// sàng đăng). `false` ⇒ cần Kết nối OAuth hoặc dán token thủ công.
+    pub has_token: bool,
+    /// `true` khi đã lưu Client ID/Secret — đủ điều kiện mở luồng Kết nối OAuth.
+    pub has_client: bool,
     /// RFC3339 UTC.
     pub created_at: String,
     /// RFC3339 UTC.
@@ -2074,8 +2079,9 @@ pub struct SocialAccountsListResponse {
     pub accounts: Vec<SocialAccountDto>,
 }
 
-/// `POST /api/social/accounts` — thêm tài khoản. Token chỉ đi qua request đúng
-/// một lần, được ghi vào `secrets.env` rồi quên đi.
+/// `POST /api/social/accounts` — thêm tài khoản. Token/Client Secret chỉ đi qua
+/// request đúng một lần, được ghi vào `secrets.env` rồi quên đi. Token được phép
+/// bỏ trống — tài khoản tạo trước, kết nối OAuth sau từ danh sách.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -2087,8 +2093,16 @@ pub struct SocialAccountCreateRequest {
     /// @handle hoặc id trang/tài khoản (tuỳ chọn, ≤ 120 ký tự).
     #[serde(default)]
     pub handle: String,
-    /// Token truy cập của tài khoản (secret, ≤ 4096 ký tự).
+    /// Token truy cập của tài khoản (secret, ≤ 4096 ký tự); rỗng = chưa có.
+    #[serde(default)]
     pub token: String,
+    /// Client ID/App ID của app OAuth trên developer portal (≤ 512 ký tự,
+    /// không khoảng trắng). Kết nối OAuth trong UI cần cặp này.
+    #[serde(default)]
+    pub client_id: String,
+    /// Client Secret/App Secret (secret, ≤ 512 ký tự, không khoảng trắng).
+    #[serde(default)]
+    pub client_secret: String,
     /// Đích đăng riêng (tuỳ chọn, `http(s)://…`, ≤ 500 ký tự).
     #[serde(default)]
     pub endpoint: String,
@@ -2112,6 +2126,12 @@ pub struct SocialAccountPatchRequest {
     /// Token mới (tuỳ chọn — chỉ khi cần đổi key).
     #[serde(default)]
     pub token: Option<String>,
+    /// Client ID mới; chuỗi rỗng = xoá, `None` = giữ nguyên.
+    #[serde(default)]
+    pub client_id: Option<String>,
+    /// Client Secret mới; chuỗi rỗng = xoá, `None` = giữ nguyên.
+    #[serde(default)]
+    pub client_secret: Option<String>,
     /// Đích đăng riêng; chuỗi rỗng = xoá (dùng preset).
     #[serde(default)]
     pub endpoint: Option<String>,
@@ -2131,6 +2151,52 @@ pub struct SocialAccountPatchRequest {
 pub struct SocialAccountDeleteRequest {
     /// Mật khẩu hiện tại để xác minh step-up (D19.5).
     pub password: String,
+}
+
+/// `POST /api/social/oauth/start` — sinh URL ủy quyền OAuth 2.0 cho một tài
+/// khoản (PKCE S256 khi nền tảng hỗ trợ). Chưa ghi gì vào `secrets.env` nên
+/// không cần step-up; hoàn tất ở `complete` mới đòi mật khẩu.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialOauthStartRequest {
+    /// ID tài khoản trong sổ.
+    pub account_id: i64,
+    /// Callback URI đã đăng ký **chính xác** ở developer portal của nền tảng.
+    pub redirect_uri: String,
+}
+
+/// URL ủy quyền để admin mở trong trình duyệt; `expires_in` là TTL của phiên
+/// chờ callback (dán muộn hơn phải bắt đầu lại).
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialOauthStartResponse {
+    pub authorize_url: String,
+    pub expires_in: u64,
+}
+
+/// `POST /api/social/oauth/complete` — dán lại URL callback (có `?code=...`);
+/// server đổi code lấy token, ghi vào `secrets.env` (token + refresh).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialOauthCompleteRequest {
+    /// ID tài khoản đã bắt đầu luồng (phải khớp phiên `start`).
+    pub account_id: i64,
+    /// Nguyên văn URL callback trên thanh địa chỉ trình duyệt.
+    pub callback_url: String,
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5) — bước này ghi secret.
+    pub password: String,
+}
+
+/// Kết quả kết nối — không bao giờ trả lại giá trị token.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialOauthCompleteResponse {
+    /// Scope nền tảng cấp (chuỗi gốc, có thể rỗng).
+    pub scope: String,
+    /// Thời lượng token tính bằng giây; `0` khi nền tảng không báo.
+    pub expires_in: u64,
 }
 
 /// Kết quả tạo/sửa tài khoản — trả bản ghi mới nhất (không secret).
