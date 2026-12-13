@@ -31,6 +31,11 @@ import { useSocialPosts } from "./useSocialPosts";
  * - queued → awaiting (viền tím, cần hành động)
  * - published → working (chấm xanh lá)
  * - failed → danger (chấm đỏ)
+ *
+ * # Progressive disclosure
+ *
+ * Nút "Duyệt" và "Xoá" chỉ hiện khi người dùng hover vào hàng bài đăng đó —
+ * giảm nhiễu trên bảng khi không có ý định thao tác.
  */
 export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] }) {
   const { t } = useI18n();
@@ -43,6 +48,9 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
 
   // Bài đang mở trong modal xem nội dung.
   const [viewing, setViewing] = useState<SocialPostDto | null>(null);
+
+  // ID bài đăng đang được hover để hiện nút hành động (progressive disclosure).
+  const [hoveredId, setHoveredId] = useState<number | null>(null);
 
   const accountLabel = useMemo(() => {
     const map = new Map(accounts?.map((a) => [a.id, a.label]) ?? []);
@@ -146,60 +154,73 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {store.posts.map((post) => (
-              <tr key={post.id} className="group">
-                <td className="font-mono text-xs">{post.id}</td>
-                <td className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium">
-                      {post.title ?? t("marketing.queue.untitled")}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100"
-                      onClick={() => setViewing(post)}
-                      aria-label={t("marketing.queue.viewText")}
-                    >
-                      ?
-                    </Button>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{post.text}</p>
-                </td>
-                <td>
-                  <Badge tone={statusTone(post.status)}>
-                    <StatusDot tone={statusTone(post.status)} />
-                    {t(statusLabel(post.status) as MessageKey)}
-                  </Badge>
-                </td>
-                <td className="font-mono text-xs text-muted-foreground">{post.scheduled_at}</td>
-                <td className="text-sm">{accountLabel(post.account_id)}</td>
-                <td className="text-right">
-                  {(post.status === "draft" || post.status === "failed") && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={store.mutatingId === post.id}
-                      onClick={() => setPending({ kind: "approve", post })}
-                    >
-                      {t("marketing.queue.approve")}
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="border-alert text-alert hover:bg-alert/10"
-                    disabled={store.mutatingId === post.id}
-                    onClick={() => setPending({ kind: "delete", post })}
-                  >
-                    {t("common.delete")}
-                  </Button>
-                </td>
-              </tr>
-            ))}
+            {store.posts.map((post) => {
+              const hovered = hoveredId === post.id;
+              const mutating = store.mutatingId === post.id;
+              return (
+                <tr
+                  key={post.id}
+                  className="group"
+                  onMouseEnter={() => setHoveredId(post.id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                >
+                  <td className="font-mono text-xs">{post.id}</td>
+                  <td className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-medium">
+                        {post.title ?? t("marketing.queue.untitled")}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100"
+                        onClick={() => setViewing(post)}
+                        aria-label={t("marketing.queue.viewText")}
+                      >
+                        ?
+                      </Button>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{post.text}</p>
+                  </td>
+                  <td>
+                    <Badge tone={statusTone(post.status)}>
+                      <StatusDot tone={statusTone(post.status)} />
+                      {t(statusLabel(post.status) as MessageKey)}
+                    </Badge>
+                  </td>
+                  <td className="font-mono text-xs text-muted-foreground">{post.scheduled_at}</td>
+                  <td className="text-sm">{accountLabel(post.account_id)}</td>
+                  <td className="text-right">
+                    {hovered && !mutating ? (
+                      <>
+                        {(post.status === "draft" || post.status === "failed") && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={mutating}
+                            onClick={() => setPending({ kind: "approve", post })}
+                          >
+                            {t("marketing.queue.approve")}
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="border-alert text-alert hover:bg-alert/10"
+                          disabled={mutating}
+                          onClick={() => setPending({ kind: "delete", post })}
+                        >
+                          {t("common.delete")}
+                        </Button>
+                      </>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
