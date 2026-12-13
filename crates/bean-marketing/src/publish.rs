@@ -155,6 +155,7 @@ impl BearerPoster for SafePoster {
 ///
 /// Hai nguồn đích: cấu hình toàn cục (legacy) hoặc sổ tài khoản (M37). Token của
 /// tài khoản **không bao giờ** nằm trong struct này — resolve mỗi lần gọi.
+#[derive(Clone)]
 pub struct PublishClient {
     // Đường legacy (account_id = None).
     base_url: Option<String>,
@@ -168,6 +169,7 @@ pub struct PublishClient {
 
 /// Nguồn dữ liệu cho đường sổ tài khoản: store đọc tài khoản, resolver lấy token
 /// **mỗi lần gọi** (không cache — token thêm qua UI sau khi start phải thấy).
+#[derive(Clone)]
 struct AccountSources {
     store: Arc<dyn Store>,
     resolve_token: TokenResolver,

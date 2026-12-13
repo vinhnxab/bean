@@ -245,6 +245,108 @@ pub struct SocialAccountPatch {
     pub enabled: Option<bool>,
 }
 
+/// Trạng thái vòng đời của một bài đăng trong hàng đợi (M37 Phase 3, D35.10):
+/// `draft → (duyệt) → queued → (runner đăng đúng giờ) → published`, đăng lỗi rơi
+/// về `failed` và duyệt lại để thử lần nữa (D35.12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SocialPostStatus {
+    /// Nháp — chưa duyệt, runner **không bao giờ** đăng.
+    Draft,
+    /// Đã được admin duyệt (D35.11 — ủy quyền một lần), chờ đến giờ đăng.
+    Queued,
+    /// Đã đăng thành công.
+    Published,
+    /// Lần đăng cuối thất bại; duyệt lại để thử thêm (không tự retry).
+    Failed,
+}
+
+impl SocialPostStatus {
+    /// Giá trị lưu trong cột `status` (TEXT) — khớp migration `social_posts`.
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Queued => "queued",
+            Self::Published => "published",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// Parse giá trị raw từ DB; giá trị lạ quy về [`Self::Draft`] — an toàn nhất:
+    /// bài không rõ trạng thái thì runner không bao giờ đăng nó.
+    #[must_use]
+    pub fn from_str_raw(raw: &str) -> Self {
+        match raw {
+            "queued" => Self::Queued,
+            "published" => Self::Published,
+            "failed" => Self::Failed,
+            _ => Self::Draft,
+        }
+    }
+}
+
+/// Dữ liệu đầu vào khi tạo một bài đăng trong hàng đợi (M37 Phase 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSocialPost {
+    /// Tài khoản đăng; phải tồn tại và đang bật (validate ở tầng gọi).
+    pub account_id: i64,
+    /// Nội dung bài đăng (1–3000 ký tự, validate ở tầng gọi).
+    pub text: String,
+    /// Tiêu đề tuỳ chọn (rỗng = không gửi khi đăng).
+    pub title: String,
+    /// Giờ đăng **canonical UTC** (`YYYY-MM-DDTHH:MM:SSZ`) — mọi nơi ghi phải qua
+    /// [`canonical_utc`]; so sánh TEXT trong SQL đòi hỏi format khớp từng byte.
+    pub scheduled_at: String,
+}
+
+/// Một bài đăng đã lưu trong hàng đợi — không có trường secret nào.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SocialPost {
+    pub id: i64,
+    /// Tài khoản đăng (FK `social_accounts` — xoá tài khoản kéo theo bài).
+    pub account_id: i64,
+    /// Nội dung bài đăng.
+    pub text: String,
+    /// Tiêu đề tuỳ chọn (rỗng = không gửi khi đăng).
+    pub title: String,
+    /// Trạng thái vòng đời (xem [`SocialPostStatus`]).
+    pub status: SocialPostStatus,
+    /// Giờ đăng canonical UTC.
+    pub scheduled_at: String,
+    /// Thời điểm đăng thật; `None` khi chưa đăng.
+    pub published_at: Option<String>,
+    /// Id bài trên nền tảng (best-effort trích từ phản hồi, rỗng khi không có).
+    pub platform_post_id: String,
+    /// Phản hồi nền tảng lần đăng (đã cắt ~4000 ký tự).
+    pub response_body: String,
+    /// Lỗi lần đăng cuối (đã cắt ~1000 ký tự); rỗng khi không có lỗi.
+    pub error: String,
+    /// RFC3339 UTC.
+    pub created_at: String,
+    /// RFC3339 UTC.
+    pub updated_at: String,
+}
+
+/// Chuẩn hoá một thời điểm RFC3339 (múi giờ nào cũng được) về **canonical UTC**
+/// `YYYY-MM-DDTHH:MM:SSZ` — giây, hậu tố `Z`, đúng 20 ký tự.
+///
+/// Bắt buộc ở **mọi** nơi ghi `scheduled_at`: runner lọc bài đến hạn bằng so sánh
+/// TEXT (`scheduled_at <= now`) nên lệch format là so sai thứ tự **im lặng** —
+/// bài không bao giờ được đăng mà không có test nào đỏ (D35.10).
+///
+/// # Errors
+/// Thông điệp tiếng Việt khi chuỗi không phải RFC3339 hợp lệ.
+pub fn canonical_utc(input: &str) -> Result<String, String> {
+    let trimmed = input.trim();
+    let parsed = chrono::DateTime::parse_from_rfc3339(trimmed).map_err(|_| {
+        format!("`{input}` không phải thời điểm RFC3339 hợp lệ (ví dụ 2026-12-15T09:30:00Z)")
+    })?;
+    Ok(parsed
+        .with_timezone(&chrono::Utc)
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+}
+
 /// Dữ liệu đầu vào khi tạo tác vụ định kỳ.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewScheduledTask {

@@ -2146,3 +2146,81 @@ pub struct SocialAccountMutationResponse {
 pub struct SocialDeleteResponse {
     pub ok: bool,
 }
+
+// ──────────────── M37 Phase 3: hàng đợi bài đăng mạng xã hội ──────────────
+
+/// Một bài đăng trong hàng đợi (không có secret).
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialPostDto {
+    pub id: i64,
+    pub account_id: i64,
+    /// Nội dung bài đăng.
+    pub text: String,
+    /// Tiêu đề hiển thị trong UI (tuỳ chọn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub title: Option<String>,
+    /// `draft` | `queued` | `published` | `failed`.
+    pub status: String,
+    /// Thời gian đăng dự kiến, RFC3339 UTC.
+    pub scheduled_at: String,
+    /// Thời gian đã đăng thật, RFC3339 UTC (null nếu chưa đăng).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub published_at: Option<String>,
+    /// ID bài đăng trên nền tảng (trả về sau khi đăng thành công).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub platform_post_id: Option<String>,
+    /// Lỗi khi đăng thất bại.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<String>,
+    /// RFC3339 UTC.
+    pub created_at: String,
+    /// RFC3339 UTC.
+    pub updated_at: String,
+}
+
+/// `GET /api/social/posts` — toàn bộ bài đăng trong hàng đợi.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialPostsListResponse {
+    pub posts: Vec<SocialPostDto>,
+}
+
+/// `POST /api/social/posts` — tạo bài đăng mới (draft).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialPostCreateRequest {
+    /// ID tài khoản mạng xã hội (lấy từ /api/social/accounts).
+    pub account_id: i64,
+    /// Nội dung bài đăng (tối đa 2000 ký tự).
+    pub text: String,
+    /// Tiêu đề tuỳ chọn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub title: Option<String>,
+    /// Thời gian đăng dự kiến, RFC3339 UTC.
+    pub scheduled_at: String,
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5).
+    pub password: String,
+}
+
+/// `POST /api/social/posts/:id/approve` — duyệt bài (draft/failed → queued).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialPostApproveRequest {
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5).
+    pub password: String,
+}
+
+/// Kết quả xoá bài đăng.
+#[derive(Debug, Clone, Copy, Serialize, TS)]
+#[ts(export)]
+pub struct SocialPostDeleteResponse {
+    pub ok: bool,
+}

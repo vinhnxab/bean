@@ -58,6 +58,10 @@ import type {
   SocialAccountPatchRequest,
   SocialAccountsListResponse,
   SocialDeleteResponse,
+  SocialPostCreateRequest,
+  SocialPostDeleteResponse,
+  SocialPostDto,
+  SocialPostsListResponse,
   StatusResponse,
   StreamerAnswerResponse,
   StreamerOfferRequest,
@@ -640,6 +644,33 @@ export const api = {
   /** Xoá tài khoản + gỡ token khỏi `secrets.env` (admin + step-up). */
   deleteSocialAccount: (id: number, password: string) =>
     requestJson<SocialDeleteResponse>(`/api/social/accounts/${id}`, {
+      method: "DELETE",
+      body: { password },
+    }),
+
+  // --- Hàng đợi bài đăng mạng xã hội (M37 Phase 3) ---
+
+  /** Liệt kê toàn bộ bài đăng trong hàng đợi. */
+  socialPosts: (signal?: AbortSignal) =>
+    requestJson<SocialPostsListResponse>("/api/social/posts", { signal }),
+
+  /** Tạo bài đăng mới (draft). */
+  createSocialPost: (request: SocialPostCreateRequest) =>
+    requestJson<SocialPostDto>("/api/social/posts", {
+      method: "POST",
+      body: request,
+    }),
+
+  /** Duyệt bài đăng (draft/failed → queued) — admin + step-up. */
+  approveSocialPost: (id: number, password: string) =>
+    requestJson<SocialPostDto>(`/api/social/posts/${id}/approve`, {
+      method: "POST",
+      body: { password },
+    }),
+
+  /** Xoá bài đăng (admin + step-up). */
+  deleteSocialPost: (id: number, password: string) =>
+    requestJson<SocialPostDeleteResponse>(`/api/social/posts/${id}`, {
       method: "DELETE",
       body: { password },
     }),

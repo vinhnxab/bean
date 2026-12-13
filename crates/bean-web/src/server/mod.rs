@@ -80,6 +80,7 @@ mod rest_sessions;
 mod rest_settings;
 mod rest_skills;
 mod rest_social;
+mod rest_social_post;
 mod rest_streamer;
 mod rest_tasks;
 mod rest_update;

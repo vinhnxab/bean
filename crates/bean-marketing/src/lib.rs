@@ -17,12 +17,18 @@
 #![forbid(unsafe_code)]
 
 mod draft;
+mod post;
 mod publish;
+mod queue;
 mod social;
 
 pub use draft::{MarketingDraftParams, marketing_draft};
+pub use post::{
+    SocialPostScheduleParams, SocialPostsListParams, social_post_schedule, social_posts_list,
+};
 pub use publish::{
     BearerPoster, MarketingPublishParams, PublishClient, PublishError, TokenResolver,
     marketing_publish,
 };
+pub use queue::{publish_due_once, run_post_queue_worker};
 pub use social::{SocialAccountsListParams, social_accounts_list};

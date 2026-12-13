@@ -1,0 +1,231 @@
+//! REST hàng đợi bài đăng mạng xã hội (M37 Phase 3).
+//!
+//! Routes:
+//! - `GET /api/social/posts` — liệt kê toàn bộ bài (mọi phiên đã đăng nhập).
+//! - `POST /api/social/posts` — tạo bài mới (draft; admin + step-up).
+//! - `POST /api/social/posts/:id/approve` — duyệt bài (draft/failed → queued; admin + step-up).
+//! - `DELETE /api/social/posts/:id` — xoá bài (admin + step-up).
+//!
+//! Token/Không có secret nào trong payload — bài chỉ chứa văn bản do admin/agent nhập.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum_extra::extract::cookie::CookieJar;
+use bean_memory::{NewSocialPost, SocialPost};
+
+use super::rest_settings::{peer_ip, require_admin, required_audit, step_up};
+use super::{ApiFailure, ApiResult, WebState, require_user};
+use crate::api_types::{
+    SocialPostApproveRequest, SocialPostCreateRequest, SocialPostDeleteResponse, SocialPostDto,
+    SocialPostsListResponse,
+};
+use crate::server::rest_social::record_social_audit;
+
+/// Số ký tự tối đa cho nội dung bài (khớp với tool `social_post_schedule`).
+const POST_TEXT_MAX: usize = 2_000;
+const POST_TITLE_MAX: usize = 200;
+
+/// `GET /api/social/posts` — toàn bộ bài đăng (không secret, mọi phiên đã đăng nhập xem được).
+pub(super) async fn social_posts_list(
+    State(state): State<WebState>,
+    jar: CookieJar,
+) -> ApiResult<Json<SocialPostsListResponse>> {
+    require_user(&state, &jar).await?;
+    let posts = state
+        .store
+        .list_social_posts()
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    Ok(Json(SocialPostsListResponse {
+        posts: posts
+            .into_iter()
+            .map(|post| SocialPostDto {
+                id: post.id,
+                account_id: post.account_id,
+                text: post.text,
+                title: Some(post.title),
+                status: post.status.as_str().to_string(),
+                scheduled_at: post.scheduled_at,
+                published_at: post.published_at,
+                platform_post_id: (!post.platform_post_id.is_empty())
+                    .then_some(post.platform_post_id),
+                error: (!post.error.is_empty()).then_some(post.error),
+                created_at: post.created_at,
+                updated_at: post.updated_at,
+            })
+            .collect(),
+    }))
+}
+
+/// `POST /api/social/posts` — tạo bài mới (admin + step-up).
+pub(super) async fn social_post_create(
+    State(state): State<WebState>,
+    peer: Option<axum::Extension<axum::extract::connect_info::ConnectInfo<std::net::SocketAddr>>>,
+    jar: CookieJar,
+    Json(request): Json<SocialPostCreateRequest>,
+) -> ApiResult<Json<SocialPostDto>> {
+    let user_id = require_user(&state, &jar).await?;
+    require_admin(&state, &user_id)?;
+    step_up(&state, &request.password, peer_ip(&peer))?;
+
+    let text = request.text.trim().to_string();
+    if text.is_empty() || text.chars().count() > POST_TEXT_MAX {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_text",
+            format!("nội dung bài không được rỗng và tối đa {POST_TEXT_MAX} ký tự"),
+        ));
+    }
+    if let Some(title) = &request.title
+        && title.chars().count() > POST_TITLE_MAX
+    {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_title",
+            format!("tiêu đề tối đa {POST_TITLE_MAX} ký tự"),
+        ));
+    }
+
+    // Validate scheduled_at RFC3339 UTC.
+    let _now = bean_memory::canonical_utc(&request.scheduled_at).map_err(|e| {
+        ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_scheduled_at",
+            format!("scheduled_at không hợp lệ: {e}"),
+        )
+    })?;
+
+    let new_post = NewSocialPost {
+        account_id: request.account_id,
+        text,
+        title: request.title.clone().unwrap_or_default(),
+        scheduled_at: request.scheduled_at.clone(),
+    };
+    let post = state
+        .store
+        .create_social_post(&new_post)
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+
+    let audit = required_audit(&state)?;
+    record_social_audit(
+        &audit,
+        &user_id,
+        "social.post.create",
+        &serde_json::json!({ "post_id": post.id, "account_id": post.account_id }),
+    );
+
+    Ok(Json(post_to_dto(post)))
+}
+
+/// `POST /api/social/posts/:id/approve` — duyệt bài (admin + step-up).
+pub(super) async fn social_post_approve(
+    State(state): State<WebState>,
+    peer: Option<axum::Extension<axum::extract::connect_info::ConnectInfo<std::net::SocketAddr>>>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+    Json(request): Json<SocialPostApproveRequest>,
+) -> ApiResult<Json<SocialPostDto>> {
+    let user_id = require_user(&state, &jar).await?;
+    require_admin(&state, &user_id)?;
+    step_up(&state, &request.password, peer_ip(&peer))?;
+
+    let updated = state
+        .store
+        .approve_social_post(id)
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    if !updated {
+        return Err(ApiFailure::new(
+            StatusCode::NOT_FOUND,
+            "post_not_found",
+            "không có bài đăng với id này hoặc bài không ở trạng thái draft/failed",
+        ));
+    }
+
+    let audit = required_audit(&state)?;
+    record_social_audit(
+        &audit,
+        &user_id,
+        "social.post.approve",
+        &serde_json::json!({ "post_id": id }),
+    );
+
+    let posts = state
+        .store
+        .list_social_posts()
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    let post = posts
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(ApiFailure::internal)?;
+    Ok(Json(post_to_dto(post)))
+}
+
+/// `DELETE /api/social/posts/:id` — xoá bài (admin + step-up).
+pub(super) async fn social_post_delete(
+    State(state): State<WebState>,
+    peer: Option<axum::Extension<axum::extract::connect_info::ConnectInfo<std::net::SocketAddr>>>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+    Json(request): Json<SocialPostApproveRequest>,
+) -> ApiResult<Json<SocialPostDeleteResponse>> {
+    let user_id = require_user(&state, &jar).await?;
+    require_admin(&state, &user_id)?;
+    step_up(&state, &request.password, peer_ip(&peer))?;
+
+    let posts = state
+        .store
+        .list_social_posts()
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    let Some(existing) = posts.iter().find(|p| p.id == id) else {
+        return Err(ApiFailure::new(
+            StatusCode::NOT_FOUND,
+            "post_not_found",
+            "không có bài đăng với id này",
+        ));
+    };
+
+    let deleted = state
+        .store
+        .delete_social_post(id)
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    if !deleted {
+        return Err(ApiFailure::new(
+            StatusCode::NOT_FOUND,
+            "post_not_found",
+            "không có bài đăng với id này",
+        ));
+    }
+
+    let audit = required_audit(&state)?;
+    record_social_audit(
+        &audit,
+        &user_id,
+        "social.post.delete",
+        &serde_json::json!({ "post_id": id, "account_id": existing.account_id }),
+    );
+
+    Ok(Json(SocialPostDeleteResponse { ok: true }))
+}
+
+/// Map `SocialPost` từ store → DTO cho client.
+fn post_to_dto(post: SocialPost) -> SocialPostDto {
+    SocialPostDto {
+        id: post.id,
+        account_id: post.account_id,
+        text: post.text,
+        title: Some(post.title),
+        status: post.status.as_str().to_string(),
+        scheduled_at: post.scheduled_at,
+        published_at: post.published_at,
+        platform_post_id: (!post.platform_post_id.is_empty()).then_some(post.platform_post_id),
+        error: (!post.error.is_empty()).then_some(post.error),
+        created_at: post.created_at,
+        updated_at: post.updated_at,
+    }
+}

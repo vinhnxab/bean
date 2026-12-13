@@ -127,10 +127,11 @@ pub fn validate_work_status(s: &str) -> bool {
 pub use trait_def::Store;
 pub use types::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
-    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewWorkNote, NewWorkProject,
-    NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
-    SocialAccount, SocialAccountPatch, StoreError, StoredMessage, WebSessionInfo, WorkNote,
-    WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
+    NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
+    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostStatus, StoreError,
+    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    canonical_utc,
 };
 
 pub use crate::traits::traits::{

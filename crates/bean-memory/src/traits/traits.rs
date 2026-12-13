@@ -28,10 +28,10 @@
 
 use crate::store::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord,
-    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewWorkNote, NewWorkProject,
-    NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
-    SocialAccount, SocialAccountPatch, StoreError, StoredMessage, WebSessionInfo, WorkNote,
-    WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
+    NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
+    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, StoreError, StoredMessage,
+    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 use bean_types::{Message, Outbound, SessionId, Usage};
 
@@ -513,8 +513,46 @@ pub trait SocialStore: Send + Sync {
     ) -> Result<bool, StoreError>;
 
     /// Xoá tài khoản; `false` khi id không tồn tại. Token trong `secrets.env`
-    /// do tầng REST tự xoá — store chỉ quản hàng.
+    /// do tầng REST tự xoá — store chỉ quản hàng. Bài đăng của tài khoản bị
+    /// kéo theo (khớp FK CASCADE của PostgreSQL).
     async fn delete_social_account(&self, id: i64) -> Result<bool, StoreError>;
+
+    // ─── Hàng đợi bài đăng MXH (M37 Phase 3, D35.10) ───
+
+    /// Danh sách bài đăng, xếp theo giờ đăng → id; UI ghép platform/label bằng
+    /// `list_social_accounts`.
+    async fn list_social_posts(&self) -> Result<Vec<SocialPost>, StoreError>;
+
+    /// Tạo bài đăng; trạng thái mặc định `draft` — chưa duyệt thì runner không
+    /// bao giờ đăng (D35.11). Trả bản ghi đầy đủ (id + thời điểm server sinh).
+    async fn create_social_post(&self, post: &NewSocialPost) -> Result<SocialPost, StoreError>;
+
+    /// Duyệt một bài: `draft`/`failed` → `queued`, xoá lỗi cũ. `false` khi id
+    /// không tồn tại hoặc đã `queued`/`published` (duyệt là ủy quyền một lần —
+    /// duyệt lại bài đã duyệt phải là no-op rõ ràng, không reset giờ đăng).
+    async fn approve_social_post(&self, id: i64) -> Result<bool, StoreError>;
+
+    /// Xoá bài đăng; `false` khi id không tồn tại.
+    async fn delete_social_post(&self, id: i64) -> Result<bool, StoreError>;
+
+    /// Bài đến hạn đăng: `queued` **và** `scheduled_at <= now` (so sánh TEXT —
+    /// format canonical là hợp đồng của [`canonical_utc`]), xếp đúng thứ tự để
+    /// runner đăng theo lịch. Chưa duyệt thì không bao giờ nằm trong kết quả.
+    async fn due_social_posts(&self, now: &str) -> Result<Vec<SocialPost>, StoreError>;
+
+    /// Ghi kết quả đăng thành công — chỉ hiệu lực khi bài còn `queued` (bài bị
+    /// xoá/đổi trạng thái song song là chuyện bình thường, không phải lỗi).
+    async fn mark_social_post_published(
+        &self,
+        id: i64,
+        platform_post_id: &str,
+        response_body: &str,
+        published_at: &str,
+    ) -> Result<(), StoreError>;
+
+    /// Ghi kết quả đăng thất bại — chỉ hiệu lực khi bài còn `queued`; duyệt lại
+    /// là con đường retry duy nhất (D35.12 — không tự động thử lại).
+    async fn mark_social_post_failed(&self, id: i64, error: &str) -> Result<(), StoreError>;
 }
 
 // ============================================================================ //

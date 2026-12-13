@@ -7,6 +7,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use bean_channels::TelegramChannel;
 use bean_core::{Channel, Router, RouterDeps, Scheduler};
+use bean_marketing::run_post_queue_worker;
 use bean_skills::SkillCatalog;
 use bean_types::Config;
 use bean_web::{
@@ -260,6 +261,17 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     let mut scheduler_task = tokio::spawn(async move {
         scheduler.run(scheduler_shutdown).await;
     });
+    // M37 Phase 3: worker hàng đợi đăng bài mạng xã hội — chỉ spawn khi marketing bật
+    // và PublishClient đã được cấu hình.
+    let mut queue_worker_task: Option<tokio::task::JoinHandle<()>> = None;
+    if let Some(client) = built.publish_client.as_ref() {
+        let store = store_dyn.clone();
+        let client = Arc::clone(client);
+        let queue_shutdown = shutdown.clone();
+        queue_worker_task = Some(tokio::spawn(async move {
+            run_post_queue_worker(store, client, queue_shutdown).await;
+        }));
+    }
     let web_shutdown = shutdown.clone();
     let telegram_shutdown = shutdown.clone();
     let telegram_router = router.clone();
@@ -334,6 +346,16 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         Err(_) => {
             scheduler_task.abort();
             tracing::warn!("scheduler chưa đóng trong 20s; đã abort worker");
+        }
+    }
+    if let Some(mut queue_task) = queue_worker_task.take() {
+        match tokio::time::timeout(Duration::from_secs(10), &mut queue_task).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => tracing::warn!(%error, "queue worker kết thúc lỗi"),
+            Err(_) => {
+                queue_task.abort();
+                tracing::warn!("queue worker chưa đóng trong 10s; đã abort");
+            }
         }
     }
     if tokio::time::timeout(Duration::from_secs(5), mcp.close())

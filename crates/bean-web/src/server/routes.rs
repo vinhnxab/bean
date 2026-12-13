@@ -46,6 +46,9 @@ use super::rest_skills::{
 use super::rest_social::{
     social_account_create, social_account_delete, social_account_patch, social_accounts_list,
 };
+use super::rest_social_post::{
+    social_post_approve, social_post_create, social_post_delete, social_posts_list,
+};
 use super::rest_streamer::streamer_offer;
 use super::rest_tasks::{create_task, delete_task, list_tasks, update_task};
 use super::rest_update::update_check;
@@ -124,6 +127,13 @@ pub fn build_router(state: WebState) -> AxumRouter {
             "/social/accounts/{id}",
             patch(social_account_patch).delete(social_account_delete),
         )
+        // M37 Phase 3: hàng đợi bài đăng mạng xã hội.
+        .route(
+            "/social/posts",
+            get(social_posts_list).post(social_post_create),
+        )
+        .route("/social/posts/{id}/approve", post(social_post_approve))
+        .route("/social/posts/{id}", delete(social_post_delete))
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))
         // WAV 16 kHz nặng ~32 KB/giây (base64 ~43 KB/s) — nới riêng trần body cho

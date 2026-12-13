@@ -429,7 +429,7 @@ fn invalid_field(field: &str, max: usize) -> ApiFailure {
 }
 
 /// Audit mutation social — chỉ tên biến + platform, không giá trị token.
-fn record_social_audit(
+pub(super) fn record_social_audit(
     audit: &AuditLog,
     user_id: &str,
     event: &'static str,

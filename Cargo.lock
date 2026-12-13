@@ -718,6 +718,7 @@ dependencies = [
  "bean-security",
  "bean-tools",
  "bean-types",
+ "chrono",
  "schemars 1.2.3",
  "secrecy",
  "serde",

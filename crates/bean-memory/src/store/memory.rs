@@ -26,7 +26,8 @@ use super::shared::{now_rfc3339, seq_to_index, slice_start, title_from, truncate
 use super::types::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
     NewScheduledTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
-    SocialAccount, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
+    SocialAccount, SocialPost, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject,
+    WorkTask,
 };
 use super::{MEMORY_HIT_PREVIEW_CHARS, MEMORY_SEARCH_LIMIT, Store};
 use crate::traits::traits::*;
@@ -115,6 +116,11 @@ pub struct MemoryStore {
     pub(super) next_work_note_id: RwLock<u64>,
     /// `pub(super)` vì `memory_social.rs` sinh id khi tạo tài khoản.
     pub(super) next_social_account_id: RwLock<u64>,
+    /// Hàng đợi bài đăng mạng xã hội (M37 Phase 3). `pub(super)` vì impl
+    /// `SocialStore` nằm ở `memory_social_post.rs`.
+    pub(super) social_posts: RwLock<Vec<SocialPost>>,
+    /// `pub(super)` vì `memory_social_post.rs` sinh id khi tạo bài đăng.
+    pub(super) next_social_post_id: RwLock<u64>,
 }
 
 impl Default for MemoryStore {
@@ -146,6 +152,8 @@ impl Default for MemoryStore {
             next_work_task_id: RwLock::new(1),
             next_work_note_id: RwLock::new(1),
             next_social_account_id: RwLock::new(1),
+            social_posts: RwLock::new(Vec::new()),
+            next_social_post_id: RwLock::new(1),
         }
     }
 }

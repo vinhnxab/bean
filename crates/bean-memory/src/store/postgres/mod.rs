@@ -26,6 +26,7 @@
 //! ├─ q_project_allow.rs cho phép tool theo project
 //! ├─ q_push.rs          web push subscription
 //! ├─ q_social.rs        sổ tài khoản mạng xã hội (M37)
+//! ├─ q_social_post.rs   hàng đợi bài đăng MXH (M37 Phase 3)
 //! └─ q_confirm.rs       log xác nhận
 //! ```
 //!
@@ -56,6 +57,7 @@ mod q_push;
 mod q_repair;
 mod q_session;
 mod q_social;
+mod q_social_post;
 mod q_task;
 mod q_tool;
 mod q_usage_web;

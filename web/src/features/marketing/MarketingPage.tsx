@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingState, PageShell, Panel } from "@/compon
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
+import { SocialPostQueue } from "./SocialPostQueue";
 import { StepUpDialog } from "./StepUpDialog";
 import { groupByPlatform, isSocialPlatform, SOCIAL_PLATFORMS } from "./social";
 import { useSocialAccounts } from "./useSocialAccounts";
@@ -32,9 +33,12 @@ export function MarketingPage() {
 
   return (
     <PageShell title={t("marketing.title")} description={t("marketing.desc")}>
-      <div className="grid gap-4">
-        <AccountList store={store} />
-        <CreateAccountForm store={store} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="lg:col-span-2">
+          <AccountList store={store} />
+          <CreateAccountForm store={store} />
+        </div>
+        <SocialPostQueue accounts={store.accounts ?? []} />
       </div>
     </PageShell>
   );

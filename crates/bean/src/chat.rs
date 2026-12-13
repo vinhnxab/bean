@@ -27,7 +27,10 @@ use bean_core::{
     memory_tools, schedule_tools, work_tools,
 };
 use bean_llm::{FakeProvider, LlmProvider};
-use bean_marketing::{PublishClient, marketing_draft, marketing_publish, social_accounts_list};
+use bean_marketing::{
+    PublishClient, marketing_draft, marketing_publish, social_accounts_list, social_post_schedule,
+    social_posts_list,
+};
 use bean_memory::ToolOverride;
 use bean_qa::{SuiteCatalog, qa_test};
 use bean_scan::{ScanScope, ScannerCmd, security_scan};
@@ -382,6 +385,9 @@ pub(crate) struct BuiltRegistry {
     /// Slot lấp `Router` sau khi dựng xong — nguồn provider/model runtime của tool
     /// `system_status`. Caller (`chat`/`serve`/`mcp`) set ngay sau khi tạo Router.
     pub(crate) router_slot: Arc<std::sync::OnceLock<Arc<Router>>>,
+    /// Client xuất bản Marketing (M37 Phase 3). `Some` khi `[marketing].enabled`;
+    /// `serve.rs` dùng để spawn worker hàng đợi đăng bài.
+    pub(crate) publish_client: Option<Arc<PublishClient>>,
 }
 
 /// Xây registry tool từ cấu hình — tự tạo `agent.workspace` nếu chưa tồn tại (mục 4).
@@ -696,6 +702,7 @@ pub(crate) async fn build_registry(
     }
     // (M24) Domain marketing. Chỉ đăng ký khi `marketing.enabled`; credential đọc từ
     // biến môi trường RIÊNG (validate chặn dùng chung với LLM/search/Telegram).
+    let mut publish_client: Option<Arc<PublishClient>> = None;
     if config.marketing.enabled {
         // Tên riêng để không che `store: Arc<dyn Store>` của tham số hàm —
         // `social_accounts_list` cần store dữ liệu, không phải kho secret.
@@ -730,8 +737,13 @@ pub(crate) async fn build_registry(
                  marketing_publish sẽ ở CHẾ ĐỘ STUB, KHÔNG đăng được gì"
             );
         }
+        // Chia sẻ cùng một PublishClient giữa tool `marketing_publish` và worker hàng đợi
+        // (M37 Phase 3). `PublishClient: Clone` — các bên giữ bản sao độc lập nhưng chung
+        // cùng `Arc<dyn BearerPoster>` bên trong qua trường `http`.
+        publish_client = Some(Arc::new(client.clone()));
+        let client_inner = client;
         registry
-            .register(marketing_publish(client))
+            .register(marketing_publish(client_inner))
             .context("đăng ký tool marketing_publish thất bại")?;
         registry
             .register(marketing_draft())
@@ -741,6 +753,13 @@ pub(crate) async fn build_registry(
         registry
             .register(social_accounts_list(store.clone()))
             .context("đăng ký tool social_accounts_list thất bại")?;
+        // (M37 Phase 3) Hàng đợi bài đăng: tạo bài (draft) và liệt kê hàng đợi.
+        registry
+            .register(social_post_schedule(store.clone()))
+            .context("đăng ký tool social_post_schedule thất bại")?;
+        registry
+            .register(social_posts_list(store.clone()))
+            .context("đăng ký tool social_posts_list thất bại")?;
     }
     // (M26) Domain browser nội bộ — nói thẳng CDP, không qua MCP/npm. Chỉ đăng ký
     // khi BẬT `browser.enabled` **và** nhóm tool `browser` bật; Chrome không được
@@ -794,6 +813,7 @@ pub(crate) async fn build_registry(
         browser: browser_session,
         checkpoints,
         router_slot,
+        publish_client,
     })
 }
 
