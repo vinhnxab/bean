@@ -25,7 +25,7 @@ export function SocialAccountsPanel() {
   const store = useSocialAccounts();
 
   return (
-    <PageShell title={t("settings.section.social")} description={t("settings.social.desc")}>
+    <PageShell title="" description={t("settings.social.desc")}>
       <AccountList store={store} />
       <CreateAccountForm store={store} />
     </PageShell>
