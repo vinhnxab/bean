@@ -793,6 +793,10 @@ export const en: Record<MessageKey, string> = {
     'Delete "{label}" and remove its token from secrets.env. The agent will no longer be able to publish to this channel.',
   "settings.social.stepUpDesc": 'Confirm the change for "{label}" with the Bean password.',
   "settings.social.stepUpPassword": "Bean password",
+  "settings.social.edit": "Edit",
+  "settings.social.editTitle": 'Edit "{label}"',
+  "settings.social.editTokenPlaceholder": "Leave empty — keep current token",
+  "settings.social.editClientPlaceholder": "Leave empty — keep current value",
   "settings.social.addTitle": "Add account",
   "settings.social.addHelp":
     "The account's access token (X bearer token, Facebook access token…) passes through this form once and is stored in secrets.env with 0600 permissions. A custom endpoint is only needed when the channel has no plain-text API in Bean (TikTok, YouTube).",

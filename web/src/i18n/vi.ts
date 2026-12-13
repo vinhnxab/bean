@@ -902,6 +902,10 @@ export const vi = {
     'Xoá "{label}" và xoá token khỏi secrets.env. Agent sẽ không còn đăng bài được trên kênh này.',
   "settings.social.stepUpDesc": 'Xác nhận thay đổi cho "{label}" bằng mật khẩu Bean.',
   "settings.social.stepUpPassword": "Mật khẩu Bean",
+  "settings.social.edit": "Sửa",
+  "settings.social.editTitle": 'Sửa "{label}"',
+  "settings.social.editTokenPlaceholder": "Để trống — giữ nguyên token hiện tại",
+  "settings.social.editClientPlaceholder": "Để trống — giữ nguyên giá trị hiện tại",
   "settings.social.addTitle": "Thêm tài khoản",
   "settings.social.addHelp":
     "Access token của tài khoản (bearer token X, access token Facebook…) chỉ đi qua form này một lần rồi được lưu trong secrets.env với quyền 0600. Endpoint tùy chỉnh chỉ cần khi kênh không có API dạng văn bản thuần trong Bean (TikTok, YouTube).",

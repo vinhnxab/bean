@@ -1,4 +1,4 @@
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 
 import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
 import { HelpHint } from "@/components/HelpHint";
@@ -58,6 +58,7 @@ function AccountList({ store }: { store: SocialStore }) {
     reload,
     mutatingId,
     mutationError,
+    clearMutationError,
     patch,
     remove,
     connectingId,
@@ -67,6 +68,7 @@ function AccountList({ store }: { store: SocialStore }) {
     { kind: "toggle"; account: SocialAccountDto } | { kind: "delete"; account: SocialAccountDto } | null
   >(null);
   const [connectFor, setConnectFor] = useState<SocialAccountDto | null>(null);
+  const [editFor, setEditFor] = useState<SocialAccountDto | null>(null);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
 
   const grouped = useMemo(() => (accounts ? groupByPlatform(accounts) : null), [accounts]);
@@ -96,7 +98,7 @@ function AccountList({ store }: { store: SocialStore }) {
         <h2 className="text-sm font-semibold">{t("settings.social.accountsTitle")}</h2>
       </div>
 
-      {mutationError !== null ? (
+      {mutationError !== null && editFor === null ? (
         <p className="mt-2 text-xs font-medium text-destructive" role="alert">
           {mutationError}
         </p>
@@ -166,6 +168,17 @@ function AccountList({ store }: { store: SocialStore }) {
                           type="button"
                           variant="outline"
                           size="sm"
+                          onClick={() => {
+                            clearMutationError();
+                            setEditFor(account);
+                          }}
+                        >
+                          {t("settings.social.edit")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
                           disabled={mutating}
                           onClick={() => setPending({ kind: "toggle", account })}
                         >
@@ -198,6 +211,8 @@ function AccountList({ store }: { store: SocialStore }) {
         store={store}
         onClose={() => setConnectFor(null)}
       />
+
+      <EditAccountDialog account={editFor} store={store} onClose={() => setEditFor(null)} />
 
       <StepUpDialog
         open={pending !== null}
@@ -654,6 +669,247 @@ function OauthConnectDialog({
             </DialogFooter>
           </div>
         ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Dialog sửa tài khoản (M37): metadata (label/handle/endpoint/notes) và tuỳ chọn
+ * token + cặp Client ID/Secret. Admin + step-up mật khẩu vì có thể ghi secret.
+ *
+ * Trường secret để rỗng nghĩa là "giữ nguyên giá trị hiện tại" — dialog chỉ gửi
+ * khi người dùng nhập thật (server từ chối token rỗng, còn client rỗng sẽ xoá
+ * slot chủ ý). Metadata thì gửi nguyên trạng: xoá trắng ô = xoá giá trị.
+ */
+function EditAccountDialog({
+  account,
+  store,
+  onClose,
+}: {
+  account: SocialAccountDto | null;
+  store: SocialStore;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const { clearMutationError } = store;
+  const [label, setLabel] = useState("");
+  const [handle, setHandle] = useState("");
+  const [endpoint, setEndpoint] = useState("");
+  const [notes, setNotes] = useState("");
+  const [token, setToken] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [password, setPassword] = useState("");
+
+  // Prefill metadata mỗi lần mở dialog; secret/password luôn bắt đầu rỗng.
+  // Chỉ phụ thuộc `account` (object đổi khi mở/đóng) — không đưa `store` vào
+  // deps vì identity đổi mỗi render sẽ reset form liên tục.
+  useEffect(() => {
+    if (account === null) return;
+    setLabel(account.label);
+    setHandle(account.handle);
+    setEndpoint(account.endpoint);
+    setNotes(account.notes);
+    setToken("");
+    setClientId("");
+    setClientSecret("");
+    setPassword("");
+  }, [account]);
+
+  const mutating = account !== null && store.mutatingId === account.id;
+  const canSubmit = label.trim() !== "" && password !== "" && !mutating;
+
+  const resetAndClose = () => {
+    clearMutationError();
+    onClose();
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (account === null || !canSubmit) return;
+    const ok = await store.patch(account.id, {
+      password,
+      label: label.trim(),
+      handle: handle.trim(),
+      endpoint: endpoint.trim(),
+      notes: notes.trim(),
+      ...(token !== "" ? { token } : {}),
+      ...(clientId.trim() !== "" ? { clientId: clientId.trim() } : {}),
+      ...(clientSecret !== "" ? { clientSecret } : {}),
+    });
+    if (ok) {
+      clearMutationError();
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog
+      open={account !== null}
+      onOpenChange={(next) => (!next && !mutating ? resetAndClose() : undefined)}
+    >
+      <DialogContent className="sm:max-w-lg" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>
+            {account === null ? "" : t("settings.social.editTitle", { label: account.label })}
+          </DialogTitle>
+          <DialogDescription>
+            {account === null ? "" : t("settings.social.stepUpDesc", { label: account.label })}
+          </DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-3" onSubmit={(e) => void submit(e)}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <label htmlFor="edit-social-label" className="text-sm font-medium">
+                {t("settings.social.nameLabel")}
+              </label>
+              <Input
+                id="edit-social-label"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                autoComplete="off"
+                disabled={mutating}
+                placeholder={t("settings.social.namePlaceholder")}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="edit-social-handle" className="text-sm font-medium">
+                {t("settings.social.handleLabel")}
+              </label>
+              <Input
+                id="edit-social-handle"
+                value={handle}
+                onChange={(e) => setHandle(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={mutating}
+                placeholder={t("settings.social.handlePlaceholder")}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <div className="flex items-center gap-1">
+                <label htmlFor="edit-social-endpoint" className="text-sm font-medium">
+                  {t("settings.social.endpointLabel")}
+                </label>
+                <HelpHint
+                  title={t("settings.social.endpointLabel")}
+                  text={t("settings.social.endpointHint")}
+                  testId="help-hint-social-edit-endpoint"
+                  className="size-4"
+                />
+              </div>
+              <Input
+                id="edit-social-endpoint"
+                value={endpoint}
+                onChange={(e) => setEndpoint(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                inputMode="url"
+                disabled={mutating}
+                placeholder={t("settings.social.endpointPlaceholder")}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="edit-social-notes" className="text-sm font-medium">
+                {t("settings.social.notesLabel")}
+              </label>
+              <Input
+                id="edit-social-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                autoComplete="off"
+                disabled={mutating}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="edit-social-token" className="text-sm font-medium">
+                {t("settings.social.tokenLabel")}
+              </label>
+              <Input
+                id="edit-social-token"
+                type="password"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={mutating}
+                placeholder={t("settings.social.editTokenPlaceholder")}
+              />
+            </div>
+            {account !== null ? (
+              <>
+                <div className="grid gap-1.5">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="edit-social-client-id" className="text-sm font-medium">
+                      {t(`settings.social.oauthId.${account.platform}` as MessageKey)}
+                    </label>
+                    <HelpHint
+                      title={t(`settings.social.oauthId.${account.platform}` as MessageKey)}
+                      text={t("settings.social.oauthHint")}
+                      testId="help-hint-social-edit-client-id"
+                      className="size-4"
+                    />
+                  </div>
+                  <Input
+                    id="edit-social-client-id"
+                    value={clientId}
+                    onChange={(e) => setClientId(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={mutating}
+                    placeholder={t("settings.social.editClientPlaceholder")}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <label htmlFor="edit-social-client-secret" className="text-sm font-medium">
+                    {t(`settings.social.oauthSecret.${account.platform}` as MessageKey)}
+                  </label>
+                  <Input
+                    id="edit-social-client-secret"
+                    type="password"
+                    value={clientSecret}
+                    onChange={(e) => setClientSecret(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={mutating}
+                    placeholder={t("settings.social.editClientPlaceholder")}
+                  />
+                </div>
+              </>
+            ) : null}
+            <div className="grid gap-1.5">
+              <label htmlFor="edit-social-password" className="text-sm font-medium">
+                {t("settings.social.stepUpPassword")}
+              </label>
+              <Input
+                id="edit-social-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                disabled={mutating}
+              />
+            </div>
+          </div>
+          {store.mutationError !== null ? (
+            <p className="text-xs font-medium text-destructive" role="alert">
+              {store.mutationError}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={resetAndClose} disabled={mutating}>
+              {t("common.cancel")}
+            </Button>
+          </DialogFooter>
+          {mutating ? (
+            <p className="text-xs font-medium text-live" role="status">
+              {t("settings.social.saving")}
+            </p>
+          ) : canSubmit ? (
+            <Button type="submit">{t("common.save")}</Button>
+          ) : null}
+        </form>
       </DialogContent>
     </Dialog>
   );

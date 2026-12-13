@@ -166,26 +166,39 @@ export function useSocialAccounts() {
 
   const clearConnectError = useCallback(() => setConnectError(null), []);
 
-  /** Sửa một tài khoản (bật/tắt, đổi metadata, thay token tuỳ chọn). */
+  /**
+   * Sửa một tài khoản (admin + step-up). Trường không có mặt trong `request`
+   * gửi `null` = **giữ nguyên** phía server; chuỗi rỗng của client_id/secret là
+   * xoá slot chủ ý nên dialog chỉ gửi khi người dùng thực sự nhập.
+   */
   const patch = useCallback(
     async (
       id: number,
-      request: { password: string; enabled?: boolean; token?: string },
+      request: {
+        password: string;
+        enabled?: boolean;
+        token?: string;
+        label?: string;
+        handle?: string;
+        endpoint?: string;
+        notes?: string;
+        clientId?: string;
+        clientSecret?: string;
+      },
     ): Promise<boolean> => {
       setMutatingId(id);
       setMutationError(null);
       try {
-        // Kiểu generated yêu cầu đủ trường (`T | null`): `null` = giữ nguyên, khớp
-        // serde `Option` ở server. UI hiện tại chỉ đổi `enabled`/`token`;
-        // client_id/client_secret sửa qua luồng Kết nối OAuth, không ở đây.
+        // Kiểu generated yêu cầu đủ trường (`T | null`): `null` = giữ nguyên,
+        // khớp serde `Option` ở server.
         await api.patchSocialAccount(id, {
-          label: null,
-          handle: null,
+          label: request.label !== undefined ? request.label : null,
+          handle: request.handle !== undefined ? request.handle : null,
           token: request.token !== undefined && request.token !== "" ? request.token : null,
-          client_id: null,
-          client_secret: null,
-          endpoint: null,
-          notes: null,
+          client_id: request.clientId !== undefined ? request.clientId : null,
+          client_secret: request.clientSecret !== undefined ? request.clientSecret : null,
+          endpoint: request.endpoint !== undefined ? request.endpoint : null,
+          notes: request.notes !== undefined ? request.notes : null,
           enabled: request.enabled ?? null,
           password: request.password,
         });
@@ -225,6 +238,7 @@ export function useSocialAccounts() {
   );
 
   const clearCreateOutcome = useCallback(() => setCreated(false), []);
+  const clearMutationError = useCallback(() => setMutationError(null), []);
 
   return {
     accounts,
@@ -237,6 +251,7 @@ export function useSocialAccounts() {
     clearCreateOutcome,
     mutatingId,
     mutationError,
+    clearMutationError,
     patch,
     remove,
     connectingId,
