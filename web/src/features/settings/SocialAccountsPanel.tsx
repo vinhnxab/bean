@@ -901,14 +901,14 @@ function EditAccountDialog({
             <Button type="button" variant="outline" onClick={resetAndClose} disabled={mutating}>
               {t("common.cancel")}
             </Button>
+            {mutating ? (
+              <p className="self-center text-xs font-medium text-live" role="status">
+                {t("settings.social.saving")}
+              </p>
+            ) : canSubmit ? (
+              <Button type="submit">{t("common.save")}</Button>
+            ) : null}
           </DialogFooter>
-          {mutating ? (
-            <p className="text-xs font-medium text-live" role="status">
-              {t("settings.social.saving")}
-            </p>
-          ) : canSubmit ? (
-            <Button type="submit">{t("common.save")}</Button>
-          ) : null}
         </form>
       </DialogContent>
     </Dialog>
