@@ -171,37 +171,29 @@ describe("ChatLayout sidebar", () => {
     expect(document.querySelector(".dash-anim-main")).not.toBeNull();
   });
 
-  // Mở bằng **bàn phím** chứ không bằng `user.click`: Radix bọc nội dung trong
-  // `DismissableLayer` ở phạm vi module, nên cú click chuỗi-pointer ở test sau có
-  // thể bị bỏ qua (triệu chứng: `data-state` vẫn `closed`, lỗi báo sai lệch
-  // "không tìm thấy option"). Xem giải thích dài hơn ở `SessionRow.test.tsx`.
-  it("đổi ngôn ngữ bằng Select, không phải bằng `<select>` native", async () => {
+  it("đổi ngôn ngữ bằng toggle cờ tròn — một bấm thay vì dropdown", async () => {
     const user = userEvent.setup();
     renderSidebar();
 
-    // Nút cho biết ngôn ngữ đang dùng ngay, không bắt mở ra mới biết.
-    // Mặc định là tiếng Anh nên nhãn là "Language: EN".
-    const trigger = await screen.findByRole("combobox", { name: "Language: EN" });
+    // Chỉ hai ngôn ngữ nên toggle một bấm thay vì Select: cờ tròn thể hiện ngôn
+    // ngữ đang dùng, `aria-label` gộp cả trạng thái lẫn hành động (mẫu của
+    // ThemeToggle). Mặc định là tiếng Anh ⇒ nút mang cờ EN.
+    const toggle = await screen.findByRole("button", {
+      name: "Language: English, Switch to Vietnamese",
+    });
+    expect(toggle).toHaveAttribute("data-lang", "en");
     // `<select>` native mở ra là giao diện của hệ điều hành: không nhận token màu
     // của app. Đây là lý do nó không được dùng ở bất kỳ đâu trong UI.
     expect(document.querySelector("select")).toBeNull();
 
-    trigger.focus();
-    await user.keyboard("{Enter}");
-    // `Select` ⇒ mục mang `role="option"` + `aria-selected`, nên trình đọc màn
-    // hình đọc được *đang chọn* chứ không chỉ biết có một mục tên như vậy.
-    // `DropdownMenu` (`menuitemradio`) là sai ở đây: ngôn ngữ là trạng thái,
-    // không phải hành động.
-    const enOption = await screen.findByRole("option", { name: "EN" });
-    expect(enOption).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("menuitemradio")).not.toBeInTheDocument();
-
-    screen.getByRole("option", { name: "VI" }).focus();
-    await user.keyboard("{Enter}");
-    // Chọn xong danh sách đóng và nút cập nật nhãn.
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-    expect(await screen.findByRole("combobox", { name: "Ngôn ngữ: VI" })).toBeInTheDocument();
-  }, 15000);
+    await user.click(toggle);
+    // Đổi xong: cờ và nhãn trợ năng phản chiếu ngôn ngữ mới ngay trên nút.
+    expect(
+      await screen.findByRole("button", {
+        name: "Ngôn ngữ: Tiếng Việt, Chuyển sang English",
+      }),
+    ).toHaveAttribute("data-lang", "vi");
+  });
 
   // `Suspense` nằm quanh `<Outlet />` chứ không quanh cả `ChatLayout` (xem `App.tsx`).
   // Nếu ai đó chuyển nó ra ngoài, lúc chunk đang tải **cả khung** biến mất: sidebar

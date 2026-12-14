@@ -2,6 +2,7 @@ import { LogOutIcon, MenuIcon, PanelRightIcon } from "lucide-react";
 import { useNavigate } from "react-router";
 
 import { BeanAvatar } from "@/components/brand/BeanAvatar";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { NotifyToggle } from "@/components/NotifyToggle";
 import { SoundToggle } from "@/components/SoundToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -11,54 +12,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLogout } from "@/features/auth/queries";
-import { type Lang, useI18n } from "@/i18n";
-
-/** Ngôn ngữ hỗ trợ, kèm tên hiển thị **viết tắt** — không dịch. */
-const LANGUAGES: { code: Lang; label: string }[] = [
-  { code: "vi", label: "VI" },
-  { code: "en", label: "EN" },
-];
-
-/**
- * Chọn ngôn ngữ.
- *
- * Dùng `Select` chứ không phải `DropdownMenu`: hai ngôn ngữ là hai **trạng thái**
- * song song (chọn `en` thì `vi` tự tắt), không phải những hành động. Radix cho
- * mục `role="option"` + `aria-selected`, nên trình đọc màn hình đọc "đang chọn
- * Tiếng Việt" thay vì chỉ biết có một mục tên Tiếng Việt trong menu.
- *
- * Vì sao không phải `<select>` native: mở ra là giao diện của hệ điều hành —
- * không nhận token màu của app, nền trắng đụng nền tối.
- */
-function LanguageSelect() {
-  const { t, lang, setLang } = useI18n();
-  const current = LANGUAGES.find((language) => language.code === lang) ?? LANGUAGES[0];
-
-  return (
-    <Select value={lang} onValueChange={(next) => setLang(next as Lang)}>
-      <SelectTrigger
-        size="sm"
-        className="h-8 w-auto gap-2 px-2 text-sm"
-        // Nhãn nói rõ đang ở ngôn ngữ nào, không bắt người dùng mở ra mới biết;
-        // đây là nội dung của nút chứ không phải tooltip. `current` tra cùng
-        // `LANGUAGES` với `SelectValue` nên không thể lệch với danh sách hiện ra.
-        aria-label={`${t("common.language")}: ${current.label}`}
-        data-slot="language-select"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {LANGUAGES.map((language) => (
-          <SelectItem key={language.code} value={language.code}>
-            {language.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
+import { useI18n } from "@/i18n";
 
 /**
  * Thanh điều hướng trên cùng — một "hòn đảo" kính độc lập ở đầu cột giữa
@@ -129,7 +84,7 @@ export function TopNav({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        <LanguageSelect />
+        <LanguageToggle />
         {/* Icon trơn: top nav là hàng công cụ toàn icon, nhãn chữ sẽ phá nhịp —
             `aria-label` của `ThemeToggle` vẫn nói đủ "Chuyển sang giao diện sáng". */}
         <ThemeToggle className="size-8" />
