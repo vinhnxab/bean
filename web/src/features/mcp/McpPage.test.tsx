@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 
@@ -7,15 +8,15 @@ import { renderManagement } from "@/test/management";
 import { MCP_FIXTURE, testServer } from "@/test/server";
 
 describe("McpPage", () => {
-  it("hiển thị lệnh đầy đủ, số tool đã discovery, trạng thái và mức tin cậy", async () => {
+  it("hiển thị số tool đã discovery, trạng thái, mức tin cậy; lệnh nằm trong dấu hỏi", async () => {
+    const user = userEvent.setup();
     testServer.use(http.get("/api/mcp", () => HttpResponse.json(MCP_FIXTURE)));
     renderManagement(<McpPage />);
 
     expect(await screen.findByText("siem")).toBeInTheDocument();
     expect(screen.getByText("weather")).toBeInTheDocument();
-    // Nguyên văn lệnh khởi động: người dùng phải thấy server chạy bằng gì.
-    expect(screen.getByText("docker run --rm siem-mcp")).toBeInTheDocument();
-    expect(screen.getByText("/usr/local/bin/weather-mcp")).toBeInTheDocument();
+    // Lệnh khởi động KHÔNG còn nằm trên card — chỉ hiện khi mở dấu hỏi.
+    expect(screen.queryByText(/siem-mcp/)).not.toBeInTheDocument();
 
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.getByText("Not connected")).toBeInTheDocument();
@@ -28,12 +29,10 @@ describe("McpPage", () => {
     expect(screen.getByText("300 seconds")).toBeInTheDocument();
     expect(screen.getByText("Default 60 seconds")).toBeInTheDocument();
     expect(screen.getByText("infra-read")).toBeInTheDocument();
-  });
 
-  it("giải thích 'đã kết nối' không phải health check sống/chết", async () => {
-    testServer.use(http.get("/api/mcp", () => HttpResponse.json(MCP_FIXTURE)));
-    renderManagement(<McpPage />);
-    await screen.findByText("siem");
+    // Mở dấu hỏi của card siem: nguyên văn lệnh + ý nghĩa trạng thái.
+    await user.click(screen.getByRole("button", { name: "About siem" }));
+    expect(await screen.findByText(/docker run --rm siem-mcp/)).toBeInTheDocument();
     expect(screen.getByText(/not a liveness check/)).toBeInTheDocument();
   });
 

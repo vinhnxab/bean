@@ -562,8 +562,9 @@ export const en: Record<MessageKey, string> = {
   "tools.allowlist.revokeFailed": "Failed to revoke — try again.",
   "mcp.title": "MCP servers",
   "mcp.description": "External servers Bean loads into the registry at startup.",
-  "mcp.hint":
-    "'Connected' means the server started and discovered its tools successfully; it is not a liveness check.",
+  "mcp.hintAria": "About {name}",
+  "mcp.hintText":
+    "'{command}' — 'Connected' means the server started and discovered its tools successfully; it is not a liveness check.",
   "mcp.empty.title": "No MCP servers",
   "mcp.empty.description": "Add [[mcp_servers]] to bean.toml to let Bean load external tools.",
   "mcp.connected": "Connected",

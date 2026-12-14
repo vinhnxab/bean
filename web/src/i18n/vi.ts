@@ -564,8 +564,9 @@ export const vi = {
   "tools.allowlist.revokeFailed": "Thu hồi thất bại — thử lại.",
   "mcp.title": "MCP server",
   "mcp.description": "Server ngoài mà Bean nạp tool vào registry lúc khởi động.",
-  "mcp.hint":
-    "'Đã kết nối' nghĩa là server đã khởi động và khám phá tool thành công, không phải kiểm tra sống/chết.",
+  "mcp.hintAria": "Chi tiết server {name}",
+  "mcp.hintText":
+    "'{command}' — 'Đã kết nối' nghĩa là server đã khởi động và khám phá tool thành công, không phải kiểm tra sống/chết.",
   "mcp.empty.title": "Chưa có MCP server nào",
   "mcp.empty.description": "Khai báo [[mcp_servers]] trong bean.toml để Bean nạp tool từ ngoài.",
   "mcp.connected": "Đã kết nối",
