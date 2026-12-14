@@ -36,7 +36,7 @@ function mockSettings(rows: SettingDto[], writable = true) {
 }
 
 describe("GeneralPanel — khoá tầng A chưa có panel riêng (M29)", () => {
-  it("hiển thị các khoá theo mô tả + giá trị hiệu lực; nút Lưu khoá khi chưa đổi", async () => {
+  it("hiển thị các khoá theo mô tả + giá trị hiệu lực; nút Lưu ẩn khi chưa đổi", async () => {
     mockSettings([
       mkRow({
         key: "security.daily_token_budget",
@@ -59,7 +59,10 @@ describe("GeneralPanel — khoá tầng A chưa có panel riêng (M29)", () => {
 
     const row = screen.getByTestId("general-row-security.daily_token_budget");
     expect(within(row).getByText("bean.toml")).toBeInTheDocument();
-    expect(within(row).getByRole("button", { name: "Save: security.daily_token_budget" })).toBeDisabled();
+    // Chưa đổi gì → nút Lưu ẩn (ẩn thay vì disable).
+    expect(
+      within(row).queryByRole("button", { name: "Save: security.daily_token_budget" }),
+    ).not.toBeInTheDocument();
   });
 
   it("sửa ngân sách rồi Lưu: PATCH đúng {key, value}, hiện 'Saved' sau khi refetch", async () => {
@@ -185,6 +188,9 @@ describe("GeneralPanel — khoá tầng A chưa có panel riêng (M29)", () => {
 
     expect(await screen.findByText(/view only/)).toBeInTheDocument();
     expect(screen.getByLabelText("Daily token budget")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Save: security.daily_token_budget" })).toBeDisabled();
+    // Chỉ xem: nút Lưu không bao giờ xuất hiện.
+    expect(
+      screen.queryByRole("button", { name: "Save: security.daily_token_budget" }),
+    ).not.toBeInTheDocument();
   });
 });

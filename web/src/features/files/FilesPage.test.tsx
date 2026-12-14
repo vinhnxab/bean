@@ -55,7 +55,7 @@ describe("FilesPage", () => {
     });
   });
 
-  it("Lưu khoá khi chưa sửa, sửa qua view thì bật và PUT đúng body", async () => {
+  it("chưa sửa thì ẩn nút Lưu, sửa qua view thì hiện và PUT đúng body", async () => {
     stubWorkspace();
     let putBody: { path?: string; content?: string } | null = null;
     testServer.use(
@@ -72,8 +72,8 @@ describe("FilesPage", () => {
       expect(content).toHaveTextContent("fn main() {}");
     });
 
-    const save = screen.getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
+    // Chưa sửa → nút Lưu ẩn (ẩn thay vì disable).
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
 
     // Dispatch qua handle view (đường duy nhất jsdom hỗ trợ cho CM6).
     const view = currentView();
@@ -82,14 +82,15 @@ describe("FilesPage", () => {
         changes: { from: 0, to: view.state.doc.length, insert: 'fn main() { println!("hi"); }\n' },
       });
     });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(save);
     await waitFor(() => {
       expect(putBody).toEqual({ path: "src/main.rs", content: 'fn main() { println!("hi"); }\n' });
     });
-    // Sau khi lưu xong, nút Lưu khoá lại (dirty reset).
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+    // Sau khi lưu xong, dirty reset → nút Lưu ẩn lại.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument());
   });
 
   it("file nhị phân (422) hiện lỗi riêng, không mở editor", async () => {

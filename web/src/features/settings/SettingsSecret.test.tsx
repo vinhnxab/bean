@@ -58,8 +58,9 @@ describe("SecretField — ô nhập secret write-only", () => {
     renderManagement(<SecretField slot={slot({ set: true, source: "env", shadowed_by_env: true })} />);
 
     expect(screen.getByText("environment variable")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Replace" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    // Bị env ghi đè: nút Thay/Xoá ẩn hẳn (ẩn thay vì disable).
+    expect(screen.queryByRole("button", { name: "Replace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.getByText("Locked — value is overridden by environment variable.")).toBeInTheDocument();
   });
 

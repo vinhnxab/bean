@@ -33,8 +33,8 @@ describe("SettingsPage — Providers", () => {
     // Trạng thái key xuất hiện 2 lần: card profile mặc định + panel thông tin.
     expect(screen.getAllByText("Configured in the environment")).toHaveLength(2);
 
-    // Lưu khoá khi chưa đổi: nút phải disabled.
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Chưa đổi gì: nút Lưu ẩn (ẩn thay vì disable).
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("key thiếu trong môi trường là cảnh báo destructive, không phải lỗi im lặng", async () => {
@@ -115,8 +115,8 @@ describe("SettingsPage — Providers", () => {
     // Profile ollama: base URL tự host + không cần key.
     expect(screen.getByText("openai_compat · http://localhost:11434/v1")).toBeInTheDocument();
     expect(screen.getByText("No API key needed (self-hosted)")).toBeInTheDocument();
-    // Lưu khoá khi chưa đổi gì.
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Chưa đổi gì: nút Lưu ẩn.
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("chọn profile khác rồi Lưu: PUT /provider đúng body, UI phản chiếu snapshot mới", async () => {
@@ -619,9 +619,9 @@ describe("SettingsPage — Voice", () => {
         "Voice is not fully configured — pick a provider and enter a key (or declare local models in bean.toml) right here, no restart needed.",
       ),
     ).toBeInTheDocument();
-    // Form cấu hình vẫn hiện được (đó là cách cấu hình chính); nút Lưu bị khoá vì
-    // form chưa dirty (provider/language vẫn bằng seed) — không có gì để lưu.
-    expect(screen.getByRole("button", { name: "Save & enable" })).toBeDisabled();
+    // Form cấu hình vẫn hiện được (đó là cách cấu hình chính); form chưa dirty
+    // (provider/language vẫn bằng seed) → nút Lưu ẩn — không có gì để lưu.
+    expect(screen.queryByRole("button", { name: "Save & enable" })).not.toBeInTheDocument();
     // disabled ⇒ không thể click; guard phòng hờ: PATCH không bao giờ được gọi.
     await user.click(toggle);
     await waitFor(() => expect(patchCount).toBe(0));
@@ -717,7 +717,7 @@ describe("SettingsPage — Voice", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Voice settings saved.");
   });
 
-  it("chế độ api chưa có key: nút Lưu và công tắc bị khoá, không gửi PATCH", async () => {
+  it("chế độ api chưa có key: nút Lưu ẩn và công tắc bị khoá, không gửi PATCH", async () => {
     const user = userEvent.setup();
     let patchCount = 0;
     testServer.use(
@@ -745,7 +745,8 @@ describe("SettingsPage — Voice", () => {
     await user.keyboard("{Enter}");
     await user.click(await screen.findByRole("option", { name: "ElevenLabs API (cloud)" }));
 
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Đã dirty (đổi provider) nhưng chưa có key → canSubmit = false → nút Lưu ẩn.
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     const toggle = screen.getByRole("switch", { name: "Toggle voice" });
     expect(toggle).toBeDisabled();
     await user.click(toggle);
