@@ -1,3 +1,4 @@
+import { Check, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
@@ -18,7 +19,8 @@ import { useSocialPosts } from "./useSocialPosts";
  * Cột: ID, tiêu đề (kèm dấu `?` — bấm mở popover nội dung, không chen chữ bài
  * đăng vào hàng; với bài draft/failed tiêu đề là nút mở hộp thoại sửa), trạng
  * thái (bài failed kèm chi tiết lỗi từ nền tảng), nền tảng, lên lịch, tài
- * khoản, hành động (Duyệt / Xoá — đều cần step-up mật khẩu).
+ * khoản, hành động (Duyệt / Xoá — đều cần step-up mật khẩu) dạng nút icon
+ * (`aria-label` + `title` mang nhãn gốc — truy cập bàn phím và tooltip giữ nguyên).
  *
  * # Màu trạng thái (không chỉ dựa vào màu)
  *
@@ -169,9 +171,9 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
               <th className="text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colAccount")}
               </th>
-              {/* min-w đủ chứa cả hai nút khi hover — cột không giãn làm các cột
+              {/* min-w đủ chứa hai nút icon khi hover — cột không giãn làm các cột
                   khác bị đẩy (bảng dùng table-layout tự động). */}
-              <th className="min-w-44 text-right text-xs font-semibold text-muted-foreground">
+              <th className="min-w-24 text-right text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colAction")}
               </th>
             </tr>
@@ -237,22 +239,27 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                             <Button
                               type="button"
                               variant="outline"
-                              size="sm"
+                              size="icon"
+                              className="size-8"
                               disabled={mutating}
+                              aria-label={t("marketing.queue.approve")}
+                              title={t("marketing.queue.approve")}
                               onClick={() => setPending({ kind: "approve", post })}
                             >
-                              {t("marketing.queue.approve")}
+                              <Check />
                             </Button>
                           )}
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
-                            className="border-alert text-alert hover:bg-alert/10"
+                            size="icon"
+                            className="size-8 border-alert text-alert hover:bg-alert/10"
                             disabled={mutating}
+                            aria-label={t("common.delete")}
+                            title={t("common.delete")}
                             onClick={() => setPending({ kind: "delete", post })}
                           >
-                            {t("common.delete")}
+                            <Trash2 />
                           </Button>
                         </>
                       ) : null}

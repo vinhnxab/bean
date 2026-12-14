@@ -1,3 +1,4 @@
+import { Link2, Power, SquarePen, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 
 import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
@@ -158,41 +159,54 @@ function AccountList({ store }: { store: SocialStore }) {
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
+                            size="icon"
+                            className="size-8"
+                            aria-label={t("settings.social.connect")}
+                            title={t("settings.social.connect")}
                             onClick={() => setConnectFor(account)}
                           >
-                            {t("settings.social.connect")}
+                            <Link2 />
                           </Button>
                         ) : null}
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="icon"
+                          className="size-8"
+                          aria-label={t("settings.social.edit")}
+                          title={t("settings.social.edit")}
                           onClick={() => {
                             clearMutationError();
                             setEditFor(account);
                           }}
                         >
-                          {t("settings.social.edit")}
+                          <SquarePen />
                         </Button>
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="icon"
+                          className="size-8"
                           disabled={mutating}
+                          aria-label={
+                            account.enabled ? t("settings.social.disable") : t("settings.social.enable")
+                          }
+                          title={account.enabled ? t("settings.social.disable") : t("settings.social.enable")}
                           onClick={() => setPending({ kind: "toggle", account })}
                         >
-                          {account.enabled ? t("settings.social.disable") : t("settings.social.enable")}
+                          <Power />
                         </Button>
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
-                          className="border-alert text-alert hover:bg-alert/10"
+                          size="icon"
+                          className="size-8 border-alert text-alert hover:bg-alert/10"
                           disabled={mutating}
+                          aria-label={t("common.delete")}
+                          title={t("common.delete")}
                           onClick={() => setPending({ kind: "delete", account })}
                         >
-                          {t("common.delete")}
+                          <Trash2 />
                         </Button>
                       </div>
                     ) : null}
