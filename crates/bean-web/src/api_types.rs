@@ -2275,6 +2275,31 @@ pub struct SocialPostCreateRequest {
     pub password: String,
 }
 
+/// `PATCH /api/social/posts/:id` — sửa bài đăng (chỉ draft/failed).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialPostUpdateRequest {
+    /// Đổi tài khoản đích (tuỳ chọn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub account_id: Option<i64>,
+    /// Tiêu đề mới (tuỳ chọn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub title: Option<String>,
+    /// Nội dung mới (tuỳ chọn; tối đa 2000 ký tự).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<String>,
+    /// Giờ đăng mới, RFC3339 UTC (tuỳ chọn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub scheduled_at: Option<String>,
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5).
+    pub password: String,
+}
+
 /// `POST /api/social/posts/:id/approve` — duyệt bài (draft/failed → queued).
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(deny_unknown_fields)]

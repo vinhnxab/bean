@@ -66,6 +66,7 @@ import type {
   SocialPostDeleteResponse,
   SocialPostDto,
   SocialPostsListResponse,
+  SocialPostUpdateRequest,
   StatusResponse,
   StreamerAnswerResponse,
   StreamerOfferRequest,
@@ -691,6 +692,14 @@ export const api = {
     requestJson<SocialPostDto>("/api/social/posts", {
       method: "POST",
       body: request,
+    }),
+
+  /** Sửa bài đăng (chỉ draft/failed) — admin + step-up. */
+  updateSocialPost: (id: number, request: SocialPostUpdateRequest) =>
+    requestJson<SocialPostDto>(`/api/social/posts/${id}`, {
+      method: "PATCH",
+      body: request,
+      redirectOnUnauthorized: false,
     }),
 
   /** Duyệt bài đăng (draft/failed → queued) — admin + step-up. */

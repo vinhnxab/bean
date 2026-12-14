@@ -245,6 +245,18 @@ pub struct SocialAccountPatch {
     pub enabled: Option<bool>,
 }
 
+/// Các trường cho phép sửa trên một bài đăng — `None` = giữ nguyên. Chỉ áp dụng
+/// cho bài còn `draft`/`failed`; bài `queued`/`published` là bất biến (đã ủy
+/// quyền đăng / đã đăng thật thì không sửa được nội dung).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SocialPostPatch {
+    pub account_id: Option<i64>,
+    pub title: Option<String>,
+    pub text: Option<String>,
+    /// Giờ đăng mới, RFC3339 UTC (đã qua [`canonical_utc`] ở tầng REST).
+    pub scheduled_at: Option<String>,
+}
+
 /// Trạng thái vòng đời của một bài đăng trong hàng đợi (M37 Phase 3, D35.10):
 /// `draft → (duyệt) → queued → (runner đăng đúng giờ) → published`, đăng lỗi rơi
 /// về `failed` và duyệt lại để thử lần nữa (D35.12).

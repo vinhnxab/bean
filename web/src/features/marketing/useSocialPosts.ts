@@ -4,6 +4,7 @@ import { api } from "@/api/client";
 import type { SocialPostCreateRequest } from "@/api/generated/SocialPostCreateRequest";
 import type { SocialPostDto } from "@/api/generated/SocialPostDto";
 import type { SocialPostsListResponse } from "@/api/generated/SocialPostsListResponse";
+import type { SocialPostUpdateRequest } from "@/api/generated/SocialPostUpdateRequest";
 
 /**
  * State của hàng đợi bài đăng mạng xã hội (M37 Phase 3) — tách khỏi component để
@@ -84,6 +85,27 @@ export function useSocialPosts() {
     [reload],
   );
 
+  /** Sửa bài (chỉ draft/failed) — admin + step-up. */
+  const update = useCallback(
+    async (id: number, request: SocialPostUpdateRequest): Promise<boolean> => {
+      setMutatingId(id);
+      setMutationError(null);
+      try {
+        await api.updateSocialPost(id, request);
+        await reload();
+        return true;
+      } catch (error) {
+        if (mounted.current) {
+          setMutationError(error instanceof Error && error.message !== "" ? error.message : null);
+        }
+        return false;
+      } finally {
+        if (mounted.current) setMutatingId(null);
+      }
+    },
+    [reload],
+  );
+
   /** Duyệt bài (draft/failed → queued) — admin + step-up. */
   const approve = useCallback(
     async (id: number, password: string): Promise<boolean> => {
@@ -127,6 +149,7 @@ export function useSocialPosts() {
   );
 
   const clearCreateOutcome = useCallback(() => setCreated(false), []);
+  const clearMutationError = useCallback(() => setMutationError(null), []);
 
   return {
     posts,
@@ -139,7 +162,9 @@ export function useSocialPosts() {
     clearCreateOutcome,
     mutatingId,
     mutationError,
+    clearMutationError,
     approve,
+    update,
     remove,
   };
 }

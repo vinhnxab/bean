@@ -7,82 +7,21 @@
 //!
 //! sqlx 0.9 từ chối SQL động lúc compile (`SqlSafeStr`) nên mọi câu là literal:
 //! `update_social_account` đọc hàng hiện tại, áp patch trong bộ nhớ rồi ghi đè
-//! đủ cột — hai truy vấn nhưng không ghép chuỗi SQL.
+//! đủ cột — hai truy vấn nhưng không ghép chuỗi SQL. Macro SELECT và hàm map
+//! hàng nằm ở `q_social_rows.rs` (dùng chung cho cả hai bảng social_*).
 //! Các method hàng đợi `social_posts` được thêm vào cùng impl `SocialStore`
 //! này vì Rust không cho tách impl trait ra nhiều file (E0119).
 
 use async_trait::async_trait;
-use sqlx::Row;
-use sqlx::postgres::PgRow;
 
 use super::PostgresStore;
+use super::q_social_rows::{account_from_row, post_from_row, social_post_select, social_select};
 use crate::store::shared::now_rfc3339;
 use crate::store::{
     NewSocialAccount, NewSocialPost, SocialAccount, SocialAccountPatch, SocialPost,
-    SocialPostStatus, StoreError, canonical_utc,
+    SocialPostPatch, StoreError, canonical_utc,
 };
 use crate::traits::traits::*;
-
-/// sqlx 0.9 yêu cầu SQL là literal tĩnh (`SqlSafeStr`) — định nghĩa sẵn từng câu,
-/// phần biến (now, id) đều qua bind.
-macro_rules! social_select {
-    ($suffix:expr) => {
-        concat!(
-            "SELECT id, platform, label, handle, credential_env, endpoint, notes, \
-             enabled, created_at, updated_at FROM social_accounts ",
-            $suffix
-        )
-    };
-}
-
-/// sqlx 0.9 yêu cầu SQL là literal tĩnh (`SqlSafeStr`) — định nghĩa sẵn từng câu
-/// cho bảng `social_posts`.
-macro_rules! social_post_select {
-    ($suffix:expr) => {
-        concat!(
-            "SELECT id, account_id, text, title, status, scheduled_at, published_at, \
-             platform_post_id, response_body, error, created_at, updated_at FROM social_posts \
-            ",
-            $suffix
-        )
-    };
-}
-
-/// Map một hàng `social_posts` → [`SocialPost`] (infallible: mọi cột NOT NULL,
-/// `status` qua `SocialPostStatus::from_str_raw`).
-fn post_from_row(row: &PgRow) -> SocialPost {
-    SocialPost {
-        id: row.get("id"),
-        account_id: row.get("account_id"),
-        text: row.get("text"),
-        title: row.get("title"),
-        status: SocialPostStatus::from_str_raw(row.get::<String, _>("status").as_str()),
-        scheduled_at: row.get("scheduled_at"),
-        published_at: row.get::<Option<String>, _>("published_at"),
-        platform_post_id: row.get::<String, _>("platform_post_id"),
-        response_body: row.get::<String, _>("response_body"),
-        error: row.get::<String, _>("error"),
-        created_at: row.get("created_at"),
-        updated_at: row.get("updated_at"),
-    }
-}
-
-/// Map một hàng `social_accounts` → [`SocialAccount`] (infallible: mọi cột đều
-/// NOT NULL, `enabled` là INTEGER 0/1).
-fn account_from_row(row: &PgRow) -> SocialAccount {
-    SocialAccount {
-        id: row.get("id"),
-        platform: row.get("platform"),
-        label: row.get("label"),
-        handle: row.get("handle"),
-        credential_env: row.get("credential_env"),
-        endpoint: row.get("endpoint"),
-        notes: row.get("notes"),
-        enabled: row.get::<i32, _>("enabled") != 0,
-        created_at: row.get("created_at"),
-        updated_at: row.get("updated_at"),
-    }
-}
 
 #[async_trait]
 impl SocialStore for PostgresStore {
@@ -202,6 +141,34 @@ impl SocialStore for PostgresStore {
         .fetch_one(&self.pool)
         .await?;
         Ok(post_from_row(&row))
+    }
+
+    async fn update_social_post(
+        &self,
+        id: i64,
+        patch: &SocialPostPatch,
+    ) -> Result<bool, StoreError> {
+        // Chỉ hiệu lực khi bài còn draft/failed (queued/published là bất biến).
+        // COALESCE giữ nguyên trường không được gửi (`None` → NULL → giữ cũ).
+        let changed = sqlx::query(
+            "UPDATE social_posts \
+             SET account_id = COALESCE($1, account_id), \
+                 title = COALESCE($2, title), \
+                 text = COALESCE($3, text), \
+                 scheduled_at = COALESCE($4, scheduled_at), \
+                 updated_at = $5 \
+             WHERE id = $6 AND status IN ('draft', 'failed')",
+        )
+        .bind(patch.account_id)
+        .bind(patch.title.as_deref())
+        .bind(patch.text.as_deref())
+        .bind(patch.scheduled_at.as_deref())
+        .bind(now_rfc3339())
+        .bind(id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        Ok(changed > 0)
     }
 
     async fn approve_social_post(&self, id: i64) -> Result<bool, StoreError> {

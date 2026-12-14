@@ -10,7 +10,7 @@ use super::memory::MemoryStore;
 use super::shared::{now_rfc3339, truncate_chars};
 use super::types::{
     NewSocialAccount, NewSocialPost, SocialAccount, SocialAccountPatch, SocialPost,
-    SocialPostStatus, StoreError,
+    SocialPostPatch, SocialPostStatus, StoreError,
 };
 use crate::traits::traits::SocialStore;
 
@@ -141,6 +141,36 @@ impl SocialStore for MemoryStore {
         };
         self.social_posts.write().await.push(record.clone());
         Ok(record)
+    }
+
+    async fn update_social_post(
+        &self,
+        id: i64,
+        patch: &SocialPostPatch,
+    ) -> Result<bool, StoreError> {
+        let mut posts = self.social_posts.write().await;
+        let Some(post) = posts.iter_mut().find(|post| post.id == id) else {
+            return Ok(false);
+        };
+        // Bài queued đã được ủy quyền đăng, published đã đăng thật — bất biến.
+        match post.status {
+            SocialPostStatus::Draft | SocialPostStatus::Failed => {}
+            SocialPostStatus::Queued | SocialPostStatus::Published => return Ok(false),
+        }
+        if let Some(account_id) = patch.account_id {
+            post.account_id = account_id;
+        }
+        if let Some(title) = &patch.title {
+            post.title = title.clone();
+        }
+        if let Some(text) = &patch.text {
+            post.text = text.clone();
+        }
+        if let Some(scheduled_at) = &patch.scheduled_at {
+            post.scheduled_at = scheduled_at.clone();
+        }
+        post.updated_at = now_rfc3339();
+        Ok(true)
     }
 
     async fn approve_social_post(&self, id: i64) -> Result<bool, StoreError> {

@@ -101,6 +101,7 @@ export type { SocialPostCreateRequest } from "./generated/SocialPostCreateReques
 export type { SocialPostDeleteResponse } from "./generated/SocialPostDeleteResponse";
 export type { SocialPostDto } from "./generated/SocialPostDto";
 export type { SocialPostsListResponse } from "./generated/SocialPostsListResponse";
+export type { SocialPostUpdateRequest } from "./generated/SocialPostUpdateRequest";
 export type { StatusResponse } from "./generated/StatusResponse";
 export type { StreamerAnswerResponse } from "./generated/StreamerAnswerResponse";
 export type { StreamerOfferRequest } from "./generated/StreamerOfferRequest";

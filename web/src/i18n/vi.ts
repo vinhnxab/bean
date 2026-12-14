@@ -431,6 +431,10 @@ export const vi = {
   "marketing.queue.deleteTitle": "Xoá bài đăng?",
   "marketing.queue.deleteDesc": 'Xoá "{label}" khỏi hàng đợi.',
   "marketing.queue.created": "Đã tạo bài đăng.",
+  "marketing.queue.editTitle": 'Sửa "{label}"',
+  "marketing.queue.editDesc": "Chỉ bài nháp hoặc bài lỗi mới sửa được. Lưu cần mật khẩu Bean (step-up).",
+  "marketing.queue.textLabel": "Nội dung",
+  "marketing.queue.saving": "Đang lưu…",
   "work.title": "Bean World",
   "work.description":
     "Bảng công việc chung giữa bạn và agent: project → task → ghi chú. Agent đọc/cập nhật qua tool work_* ở cùng một nguồn sự thật, nên việc agent đang làm luôn khớp với bảng này.",

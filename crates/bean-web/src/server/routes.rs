@@ -48,7 +48,8 @@ use super::rest_social::{
 };
 use super::rest_social_oauth::{social_oauth_complete, social_oauth_start};
 use super::rest_social_post::{
-    social_post_approve, social_post_create, social_post_delete, social_posts_list,
+    social_post_approve, social_post_create, social_post_delete, social_post_update,
+    social_posts_list,
 };
 use super::rest_streamer::streamer_offer;
 use super::rest_tasks::{create_task, delete_task, list_tasks, update_task};
@@ -138,7 +139,10 @@ pub fn build_router(state: WebState) -> AxumRouter {
             get(social_posts_list).post(social_post_create),
         )
         .route("/social/posts/{id}/approve", post(social_post_approve))
-        .route("/social/posts/{id}", delete(social_post_delete))
+        .route(
+            "/social/posts/{id}",
+            patch(social_post_update).delete(social_post_delete),
+        )
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))
         // WAV 16 kHz nặng ~32 KB/giây (base64 ~43 KB/s) — nới riêng trần body cho

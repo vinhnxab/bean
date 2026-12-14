@@ -427,6 +427,11 @@ export const en: Record<MessageKey, string> = {
   "marketing.queue.deleteTitle": "Delete post?",
   "marketing.queue.deleteDesc": 'Delete "{label}" from the queue.',
   "marketing.queue.created": "Post created.",
+  "marketing.queue.editTitle": 'Edit "{label}"',
+  "marketing.queue.editDesc":
+    "Only drafts and failed posts can be edited. Saving requires the Bean password (step-up).",
+  "marketing.queue.textLabel": "Content",
+  "marketing.queue.saving": "Saving…",
   "work.title": "Bean World",
   "work.description":
     "A shared task board for you and the agent: project → task → notes. The agent reads and updates it via the work_* tools against the same source of truth, so what it is doing always matches this board.",

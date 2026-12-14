@@ -3,6 +3,7 @@
 //! Routes:
 //! - `GET /api/social/posts` — liệt kê toàn bộ bài (mọi phiên đã đăng nhập).
 //! - `POST /api/social/posts` — tạo bài mới (draft; admin + step-up).
+//! - `PATCH /api/social/posts/:id` — sửa bài (chỉ draft/failed; admin + step-up).
 //! - `POST /api/social/posts/:id/approve` — duyệt bài (draft/failed → queued; admin + step-up).
 //! - `DELETE /api/social/posts/:id` — xoá bài (admin + step-up).
 //!
@@ -12,13 +13,13 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum_extra::extract::cookie::CookieJar;
-use bean_memory::{NewSocialPost, SocialPost};
+use bean_memory::{NewSocialPost, SocialPost, SocialPostPatch, SocialPostStatus};
 
 use super::rest_settings::{peer_ip, require_admin, required_audit, step_up};
 use super::{ApiFailure, ApiResult, WebState, require_user};
 use crate::api_types::{
     SocialPostApproveRequest, SocialPostCreateRequest, SocialPostDeleteResponse, SocialPostDto,
-    SocialPostsListResponse,
+    SocialPostUpdateRequest, SocialPostsListResponse,
 };
 use crate::server::rest_social::record_social_audit;
 
@@ -116,6 +117,122 @@ pub(super) async fn social_post_create(
         &serde_json::json!({ "post_id": post.id, "account_id": post.account_id }),
     );
 
+    Ok(Json(post_to_dto(post)))
+}
+
+/// `PATCH /api/social/posts/:id` — sửa bài đăng (chỉ `draft`/`failed`; admin + step-up).
+///
+/// Bài `queued` đã được ủy quyền đăng và `published` đã đăng thật — sửa nội dung
+/// sẽ sai lệch với thế giới ngoài nên bị chặn rõ ràng (409).
+pub(super) async fn social_post_update(
+    State(state): State<WebState>,
+    peer: Option<axum::Extension<axum::extract::connect_info::ConnectInfo<std::net::SocketAddr>>>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+    Json(request): Json<SocialPostUpdateRequest>,
+) -> ApiResult<Json<SocialPostDto>> {
+    let user_id = require_user(&state, &jar).await?;
+    require_admin(&state, &user_id)?;
+    step_up(&state, &request.password, peer_ip(&peer))?;
+
+    let text = request.text.as_deref().map(str::trim).map(str::to_string);
+    if let Some(text) = &text
+        && (text.is_empty() || text.chars().count() > POST_TEXT_MAX)
+    {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_text",
+            format!("nội dung bài không được rỗng và tối đa {POST_TEXT_MAX} ký tự"),
+        ));
+    }
+    if let Some(title) = &request.title
+        && title.chars().count() > POST_TITLE_MAX
+    {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_title",
+            format!("tiêu đề tối đa {POST_TITLE_MAX} ký tự"),
+        ));
+    }
+    let scheduled_at = match &request.scheduled_at {
+        Some(value) => Some(bean_memory::canonical_utc(value).map_err(|e| {
+            ApiFailure::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_scheduled_at",
+                format!("scheduled_at không hợp lệ: {e}"),
+            )
+        })?),
+        None => None,
+    };
+
+    let posts = state
+        .store
+        .list_social_posts()
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    let existing = posts
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| {
+            ApiFailure::new(
+                StatusCode::NOT_FOUND,
+                "post_not_found",
+                "không có bài đăng với id này",
+            )
+        })?
+        .clone();
+    if !matches!(
+        existing.status,
+        SocialPostStatus::Draft | SocialPostStatus::Failed
+    ) {
+        return Err(ApiFailure::new(
+            StatusCode::CONFLICT,
+            "post_not_editable",
+            format!(
+                "bài đang ở trạng thái `{}` — chỉ bài nháp hoặc bài lỗi mới sửa được",
+                existing.status.as_str()
+            ),
+        ));
+    }
+
+    let patch = SocialPostPatch {
+        account_id: request.account_id,
+        title: request.title,
+        text,
+        scheduled_at,
+    };
+    let updated = state
+        .store
+        .update_social_post(id, &patch)
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    if !updated {
+        // Đổi trạng thái song song giữa lúc kiểm tra và lúc UPDATE — coi như
+        // bài không còn sửa được nữa.
+        return Err(ApiFailure::new(
+            StatusCode::CONFLICT,
+            "post_not_editable",
+            "bài vừa đổi trạng thái — không còn sửa được",
+        ));
+    }
+
+    let audit = required_audit(&state)?;
+    record_social_audit(
+        &audit,
+        &user_id,
+        "social.post.update",
+        &serde_json::json!({ "post_id": id, "account_id": patch.account_id }),
+    );
+
+    let posts = state
+        .store
+        .list_social_posts()
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    let post = posts
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(ApiFailure::internal)?;
     Ok(Json(post_to_dto(post)))
 }
 

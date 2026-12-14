@@ -129,9 +129,9 @@ pub use types::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
     NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
     NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
-    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostStatus, StoreError,
-    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
-    canonical_utc,
+    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch,
+    SocialPostStatus, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
+    WorkTaskFilter, WorkTaskUpdate, canonical_utc,
 };
 
 pub use crate::traits::traits::{

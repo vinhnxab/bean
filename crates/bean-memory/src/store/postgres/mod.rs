@@ -58,6 +58,7 @@ mod q_repair;
 mod q_session;
 mod q_social;
 mod q_social_post;
+mod q_social_rows;
 mod q_task;
 mod q_tool;
 mod q_usage_web;

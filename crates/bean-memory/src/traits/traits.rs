@@ -30,8 +30,8 @@ use crate::store::{
     ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord,
     NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
     NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
-    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, StoreError, StoredMessage,
-    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch, StoreError,
+    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 use bean_types::{Message, Outbound, SessionId, Usage};
 
@@ -526,6 +526,15 @@ pub trait SocialStore: Send + Sync {
     /// Tạo bài đăng; trạng thái mặc định `draft` — chưa duyệt thì runner không
     /// bao giờ đăng (D35.11). Trả bản ghi đầy đủ (id + thời điểm server sinh).
     async fn create_social_post(&self, post: &NewSocialPost) -> Result<SocialPost, StoreError>;
+
+    /// Sửa các trường của một bài: chỉ hiệu lực khi bài còn `draft`/`failed` —
+    /// bài `queued` đã được ủy quyền đăng, bài `published` đã đăng thật, đều là
+    /// bất biến. `false` khi id không tồn tại hoặc trạng thái không cho sửa.
+    async fn update_social_post(
+        &self,
+        id: i64,
+        patch: &SocialPostPatch,
+    ) -> Result<bool, StoreError>;
 
     /// Duyệt một bài: `draft`/`failed` → `queued`, xoá lỗi cũ. `false` khi id
     /// không tồn tại hoặc đã `queued`/`published` (duyệt là ủy quyền một lần —

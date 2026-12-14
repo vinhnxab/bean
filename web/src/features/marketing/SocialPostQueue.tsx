@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState, Panel } from "@/components/ui/Page";
 import { useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
+import { EditPostDialog } from "./EditPostDialog";
 import { StepUpDialog } from "./StepUpDialog";
 import { useSocialPosts } from "./useSocialPosts";
 
@@ -15,8 +16,9 @@ import { useSocialPosts } from "./useSocialPosts";
  * Bảng hàng đợi bài đăng mạng xã hội (M37 Phase 3).
  *
  * Cột: ID, tiêu đề (kèm dấu `?` — bấm mở popover nội dung, không chen chữ bài
- * đăng vào hàng), trạng thái (bài failed kèm chi tiết lỗi từ nền tảng), nền
- * tảng, lên lịch, tài khoản, hành động (Duyệt / Xoá — đều cần step-up mật khẩu).
+ * đăng vào hàng; với bài draft/failed tiêu đề là nút mở hộp thoại sửa), trạng
+ * thái (bài failed kèm chi tiết lỗi từ nền tảng), nền tảng, lên lịch, tài
+ * khoản, hành động (Duyệt / Xoá — đều cần step-up mật khẩu).
  *
  * # Màu trạng thái (không chỉ dựa vào màu)
  *
@@ -42,6 +44,9 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
 
   // ID bài đăng đang được hover để hiện nút hành động (progressive disclosure).
   const [hoveredId, setHoveredId] = useState<number | null>(null);
+
+  // Bài đăng đang mở hộp thoại sửa — chỉ draft/failed (queued/published bất biến).
+  const [editFor, setEditFor] = useState<SocialPostDto | null>(null);
 
   const accountLabel = useMemo(() => {
     const map = new Map(accounts?.map((a) => [a.id, a.label]) ?? []);
@@ -184,9 +189,19 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                   <td className="font-mono text-xs">{post.id}</td>
                   <td className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-medium">
-                        {post.title ?? t("marketing.queue.untitled")}
-                      </span>
+                      {post.status === "draft" || post.status === "failed" ? (
+                        <button
+                          type="button"
+                          className="min-w-0 truncate text-left text-sm font-medium hover:underline"
+                          onClick={() => setEditFor(post)}
+                        >
+                          {post.title ?? t("marketing.queue.untitled")}
+                        </button>
+                      ) : (
+                        <span className="truncate text-sm font-medium">
+                          {post.title ?? t("marketing.queue.untitled")}
+                        </span>
+                      )}
                       <HelpHint
                         title={post.title ?? t("marketing.queue.untitled")}
                         text={post.text}
@@ -287,6 +302,7 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
         onConfirm={confirm}
         onCancel={() => setPending(null)}
       />
+      <EditPostDialog post={editFor} store={store} onClose={() => setEditFor(null)} />
     </Panel>
   );
 }
