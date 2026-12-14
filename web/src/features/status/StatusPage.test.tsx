@@ -36,7 +36,10 @@ describe("StatusPage", () => {
     expect(await screen.findByText("0.1.0")).toBeInTheDocument();
     expect(screen.getByText("test-model")).toBeInTheDocument();
     expect(screen.getByText("25")).toBeInTheDocument();
-    expect(screen.getByText("500 / 2,000")).toBeInTheDocument();
+    // Giá trị ngân sách tách thành 2 phần tử (số + "/ tổng") do tránh bão output.
+    expect(
+      await screen.findByText((_node, element) => element?.textContent === "500 / 2,000"),
+    ).toBeInTheDocument();
     expect(screen.getByText("telegram")).toBeInTheDocument();
   });
 
@@ -58,7 +61,9 @@ describe("StatusPage", () => {
       ),
     );
     renderManagement(<StatusPage />);
-    expect(await screen.findByText("750 / 1,000")).toBeInTheDocument();
+    expect(
+      await screen.findByText((_node, element) => element?.textContent === "750 / 1,000"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Tokens today — role developer")).toBeInTheDocument();
   });
 
@@ -77,7 +82,9 @@ describe("StatusPage", () => {
       ),
     );
     renderManagement(<StatusPage />);
-    expect(await screen.findByText("500 / 2,000")).toBeInTheDocument();
+    expect(
+      await screen.findByText((_node, element) => element?.textContent === "500 / 2,000"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/role /)).not.toBeInTheDocument();
   });
 

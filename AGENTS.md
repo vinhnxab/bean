@@ -565,7 +565,16 @@ Quy tắc:
 
 Yêu cầu chung: giao diện **mặc định là tối**, chất liệu **kính mờ kiểu iOS (Liquid Glass)** với accent nâu đỏ Bean, người dùng đổi sang sáng được bằng nút chuyển chủ đề — **KHÔNG** phụ thuộc cài đặt hệ thống. **responsive** (dùng được trên điện thoại), truy cập bàn phím và `aria` cơ bản, hai ngôn ngữ `vi` (mặc định) và `en`, thời gian hiển thị theo múi giờ trình duyệt.
 
-**Ứng dụng một màn hình (bắt buộc):** mọi UI nằm gọn trong một viewport; cửa sổ trình duyệt không bao giờ cuộn (`html, body { overflow: hidden }` — đã khoá sẵn trong `web/src/index.css`). Khi nội dung dài hơn màn hình, khung chứa bó chiều cao (`max-h`/`flex` + `min-h-0`) và chỉ **component con** cuộn bên trong (`overflow-y-auto`) — panel danh sách không được phình theo dữ liệu làm cả trang dài ra. Ví dụ mẫu: `SessionList` (cuộn trong `nav`) và `MemoryList` (cuộn trong panel, `max-h-[calc(100svh_-_16rem)]`).
+**Ứng dụng một màn hình (bắt buộc):** mọi UI nằm gọn trong một viewport; cửa sổ trình duyệt không bao giờ cuộn (html, body { overflow: hidden } — đã khoá sẵn trong web/src/index.css). Khi nội dung dài hơn màn hình, khung chứa bó chiều cao (max-h/flex + min-h-0) và chỉ component con cuộn bên trong (overflow-y-auto) — panel danh sách không được phình theo dữ liệu làm cả trang dài ra. Ví dụ mẫu: SessionList (cuộn trong nav) và MemoryList (cuộn trong panel, max-h-[calc(100svh_-_16rem)]).
+
+**Pattern chi tiết cho panel cuộn bên trong** (áp dụng cho FilesPage, MemoryList, SkillsPage, SocialAccountsPanel …): mỗi Panel chứa danh sách/nội dung dài phải tuân theo 4 lớp, không được overflow-y-auto trên thẻ cha ngoài cùng của trang:
+
+1. PageShell (hoặc phần tử gốc của màn hình): className="flex min-h-0 flex-col" — cho phép bó chiều cao xuống con.
+2. Khung lưới/flex cha chứa các panel: className="flex-1 min-h-0 max-h-[calc(100svh_-_16rem)] ..." — 16rem khớp padding + header của PageShell, không được đoán số khác.
+3. Mỗi Panel: className="flex max-h-[calc(100svh_-_16rem)] flex-col" — tiêu đề/buttons dùng shrink-0 để không bị nén khi cuộn.
+4. Khung chứa danh sách/nội dung bên trong panel: className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" — chỉ phần này cuộn, panel và trang không phattern.
+
+Lưu ý: max-h-[calc(100svh_-_16rem)] phải dùng dấu gạch dưới _ (không khoảng trắng) trong giá trị Tailwind arbitrary. Không được viết style={{ maxHeight: "calc(100svh - 14rem)" }} với con số đoán — sẽ gây tràn và thanh cuộn không kích hoạt.
 
 **Hệ màu và chủ đề (Token) — iOS Liquid Glass (cập nhật 2026-10):**
 - Chất liệu UI là **kính mờ kiểu iOS** (class `.glass`): `backdrop-filter: blur + saturate`, nền bán trong suốt `--glass-bg`, sheen specular mép trên và bóng đổ riêng. Class `.glass` tự có `box-shadow` — **không kèm class `shadow-*`** của Tailwind vì utility sẽ đè mất sheen. Trình duyệt không hỗ trợ `backdrop-filter` tự rơi về nền đặc `--glass-solid`.

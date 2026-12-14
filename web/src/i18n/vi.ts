@@ -392,7 +392,7 @@ export const vi = {
   "marketing.stepUpPassword": "Mật khẩu Bean",
   "marketing.addTitle": "Thêm tài khoản",
   "marketing.addHelp":
-    "Token truy cập của tài khoản (Bearer token của X, access token của Facebook…) chỉ đi qua biểu mẫu một lần rồi ghi vào secrets.env với quyền 0600. Đích đăng riêng chỉ cần khi kênh không có API mặc định trong Bean (TikTok, YouTube).",
+    "Token truy cập của tài khoản (Bearer token của X, access token của Facebook…) chỉ đi qua biểu mẫu một lần rồi ghi vào secrets.env với quyền 0600. X, Facebook, TikTok và YouTube có endpoint sẵn — để trống đích đăng riêng để dùng chúng. Chỉ cần đích đăng riêng đối với các kênh khác.",
   "marketing.platformLabel": "Nền tảng",
   "marketing.nameLabel": "Tên hiển thị",
   "marketing.namePlaceholder": "X chính thức",
@@ -401,7 +401,7 @@ export const vi = {
   "marketing.endpointLabel": "Đích đăng riêng (tuỳ chọn)",
   "marketing.endpointPlaceholder": "https://proxy.example/tweet",
   "marketing.endpointHint":
-    "URL nhận POST JSON có nội dung bài — dùng cho kênh không có API thuần văn bản. Bỏ trống để dùng đích mặc định của nền tảng.",
+    "URL nhận JSON bài đăng — dùng cho kênh không có endpoint sẵn của Bean. Bỏ trống để dùng đích mặc định của nền tảng.",
   "marketing.tokenLabel": "Token truy cập",
   "marketing.notesLabel": "Ghi chú",
   "marketing.saving": "Đang lưu…",
@@ -926,7 +926,7 @@ export const vi = {
   "settings.social.editClientPlaceholder": "Để trống — giữ nguyên giá trị hiện tại",
   "settings.social.addTitle": "Thêm tài khoản",
   "settings.social.addHelp":
-    "Access token của tài khoản (bearer token X, access token Facebook…) chỉ đi qua form này một lần rồi được lưu trong secrets.env với quyền 0600. Endpoint tùy chỉnh chỉ cần khi kênh không có API dạng văn bản thuần trong Bean (TikTok, YouTube).",
+    "Access token của tài khoản (bearer token X, access token Facebook…) chỉ đi qua form này một lần rồi được lưu trong secrets.env với quyền 0600. X, Facebook, TikTok và YouTube có endpoint sẵn — để trống endpoint tùy chỉnh để dùng chúng. Chỉ cần endpoint tùy chỉnh đối với các kênh khác.",
   "settings.social.platformLabel": "Nền tảng",
   "settings.social.nameLabel": "Tên hiển thị",
   "settings.social.namePlaceholder": "X chính thức",
@@ -935,7 +935,7 @@ export const vi = {
   "settings.social.endpointLabel": "Endpoint tùy chỉnh (tùy chọn)",
   "settings.social.endpointPlaceholder": "https://proxy.example/tweet",
   "settings.social.endpointHint":
-    "URL nhận POST với bài viết dưới dạng JSON — dành cho kênh không có API văn bản thuần. Để trống để dùng mặc định của nền tảng.",
+    "URL nhận JSON bài đăng — dành cho kênh không có endpoint sẵn của Bean. Để trống để dùng mặc định của nền tảng.",
   "settings.social.tokenLabel": "Access token",
   "settings.social.tokenPlaceholder": "Để trống — kết nối OAuth sau",
   "settings.social.notesLabel": "Ghi chú",

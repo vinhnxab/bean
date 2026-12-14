@@ -153,6 +153,8 @@ async fn posts_behaviour(store: &dyn Store) {
             text: "Bài nháp 1".into(),
             title: String::new(),
             scheduled_at: future.clone(),
+            session_id: None,
+            chat_id: None,
         })
         .await
         .unwrap();
@@ -163,6 +165,8 @@ async fn posts_behaviour(store: &dyn Store) {
             title: String::new(),
             scheduled_at: (chrono::Utc::now() - chrono::Duration::seconds(3600))
                 .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            session_id: None,
+            chat_id: None,
         })
         .await
         .unwrap();
@@ -172,6 +176,8 @@ async fn posts_behaviour(store: &dyn Store) {
             text: "Bài quá hạn".into(),
             title: String::new(),
             scheduled_at: future.clone(),
+            session_id: None,
+            chat_id: None,
         })
         .await
         .unwrap();
@@ -285,6 +291,8 @@ async fn postgres_store_social_posts_survives_reopen() {
                 title: String::new(),
                 scheduled_at: (chrono::Utc::now() - chrono::Duration::seconds(60))
                     .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                session_id: None,
+                chat_id: None,
             })
             .await
             .unwrap()

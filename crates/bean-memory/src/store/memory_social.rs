@@ -136,6 +136,8 @@ impl SocialStore for MemoryStore {
             platform_post_id: String::new(),
             response_body: String::new(),
             error: String::new(),
+            session_id: post.session_id,
+            chat_id: post.chat_id.clone(),
             created_at: now.clone(),
             updated_at: now,
         };

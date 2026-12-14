@@ -102,6 +102,8 @@ pub(super) async fn social_post_create(
         text,
         title: request.title.clone().unwrap_or_default(),
         scheduled_at: request.scheduled_at.clone(),
+        session_id: None,
+        chat_id: None,
     };
     let post = state
         .store

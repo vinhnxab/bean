@@ -310,6 +310,11 @@ pub struct NewSocialPost {
     /// Giờ đăng **canonical UTC** (`YYYY-MM-DDTHH:MM:SSZ`) — mọi nơi ghi phải qua
     /// [`canonical_utc`]; so sánh TEXT trong SQL đòi hỏi format khớp từng byte.
     pub scheduled_at: String,
+    /// Phiên hội thoại sở hữu bài (nếu có) — dùng để gửi thông báo đăng thành công/
+    /// thất bại về đúng kênh qua `Router::notify`; `None` ⇒ không gửi thông báo.
+    pub session_id: Option<i64>,
+    /// Chat ID của phiên (đúng định dạng kênh) — đi cùng `session_id`.
+    pub chat_id: Option<String>,
 }
 
 /// Một bài đăng đã lưu trong hàng đợi — không có trường secret nào.
@@ -337,6 +342,10 @@ pub struct SocialPost {
     /// và cắt ~1000 ký tự. Rỗng khi không có lỗi. Bài cũ trước quy ước này có
     /// thể thiếu tiền tố — UI phải có nhánh dự phòng.
     pub error: String,
+    /// Phiên hội thoại sở hữu bài (nếu có) — dùng để gửi thông báo.
+    pub session_id: Option<i64>,
+    /// Chat ID của phiên (đúng định dạng kênh).
+    pub chat_id: Option<String>,
     /// RFC3339 UTC.
     pub created_at: String,
     /// RFC3339 UTC.

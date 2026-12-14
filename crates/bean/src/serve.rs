@@ -267,9 +267,10 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     if let Some(client) = built.publish_client.as_ref() {
         let store = store_dyn.clone();
         let client = Arc::clone(client);
+        let queue_router = router.clone();
         let queue_shutdown = shutdown.clone();
         queue_worker_task = Some(tokio::spawn(async move {
-            run_post_queue_worker(store, client, queue_shutdown).await;
+            run_post_queue_worker(store, client, queue_router, queue_shutdown).await;
         }));
     }
     let web_shutdown = shutdown.clone();

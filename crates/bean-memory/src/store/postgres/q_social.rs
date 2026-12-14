@@ -128,15 +128,17 @@ impl SocialStore for PostgresStore {
             .map_err(|e| StoreError::Internal(format!("scheduled_at không hợp lệ: {e}")))?;
         let row = sqlx::query(
             "INSERT INTO social_posts \
-             (account_id, text, title, status, scheduled_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, 'draft', $4, $5, $5) \
+             (account_id, text, title, status, scheduled_at, session_id, chat_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'draft', $4, $5, $6, $7, $7) \
              RETURNING id, account_id, text, title, status, scheduled_at, published_at, \
-                       platform_post_id, response_body, error, created_at, updated_at",
+                       platform_post_id, response_body, error, session_id, chat_id, created_at, updated_at",
         )
         .bind(post.account_id)
         .bind(&post.text)
         .bind(&post.title)
         .bind(&now)
+        .bind(post.session_id)
+        .bind(post.chat_id.as_deref())
         .bind(&now)
         .fetch_one(&self.pool)
         .await?;

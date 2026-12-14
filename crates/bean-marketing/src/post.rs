@@ -183,7 +183,7 @@ impl Tool for SocialPostScheduleTool {
         false
     }
 
-    async fn call(&self, _ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
+    async fn call(&self, ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
         let params: SocialPostScheduleParams =
             bean_tools::typed::deserialize_params(args, &self.spec.parameters)
                 .map_err(|err| ToolError::InvalidArgs(err.to_string()))?;
@@ -207,11 +207,20 @@ impl Tool for SocialPostScheduleTool {
         let _ = canonical_utc(&params.scheduled_at)
             .map_err(|e| ToolError::InvalidArgs(format!("scheduled_at không hợp lệ: {e}")))?;
 
+        // Lấy chat_id của phiên để worker sau này biết gửi thông báo đăng thành
+        // công/thất bại về đúng kênh (Router::notify, mục 10 AGENTS.md).
+        let (session_id, chat_id) = match self.store.session_info(ctx.session).await {
+            Ok(Some(info)) => (Some(info.id.get()), Some(info.chat_id)),
+            Ok(None) | Err(_) => (None, None),
+        };
+
         let new_post = NewSocialPost {
             account_id: params.account_id,
             text: params.text.trim().to_string(),
             title: params.title.clone().unwrap_or_default(),
             scheduled_at: params.scheduled_at.clone(),
+            session_id,
+            chat_id,
         };
         let post = self
             .store

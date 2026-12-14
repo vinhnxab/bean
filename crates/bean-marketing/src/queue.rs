@@ -3,10 +3,15 @@
 //! Worker chạy mỗi 30 giây, quét các bài `queued` đến hạn (`scheduled_at <= now`),
 //! gọi `PublishClient::publish` rồi cập nhật trạng thái thành `published`/`failed`.
 //! Không tự động retry (fail-closed theo D35.12).
+//!
+//! Khi đăng thành công/thất bại, gửi thông báo chủ động về đúng phiên sở hữu bài
+//! qua `Router::notify` (kênh Telegram hoặc WebSocket `Notification` event).
 
 use std::sync::Arc;
 
+use bean_core::Router;
 use bean_memory::StoreError;
+use bean_types::{Outbound, OutboundKind, SessionId};
 use chrono::Utc;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
@@ -17,6 +22,45 @@ use crate::{MarketingPublishParams, PublishClient};
 /// Thời gian ticks của worker (giây) — cân bằng giữa độ trễ đăng và tải CPU.
 const QUEUE_TICK_SECS: u64 = 30;
 
+/// Gửi thông báo đăng bài thành công/thất bại về đúng kênh sở hữu bài.
+///
+/// Bỏ qua (không lỗi) khi bài không gắn phiên (`session_id`/`chat_id` trống) hoặc
+/// không tra được thông tin phiên. Lỗi gửi chỉ được log, không làm fail bài —
+/// trạng thái `published`/`failed` đã được ghi DB trước khi gọi đây.
+async fn notify_post_result(
+    store: &Arc<dyn bean_memory::Store>,
+    router: &Arc<Router>,
+    post: &bean_memory::SocialPost,
+    ok: bool,
+    detail: &str,
+) {
+    let Some(session_id) = post.session_id else {
+        return;
+    };
+    let Some(chat_id) = post.chat_id.as_deref() else {
+        return;
+    };
+    let Ok(Some(info)) = store.session_info(SessionId::new(session_id)).await else {
+        return;
+    };
+
+    let text = if ok {
+        format!("✅ Đã đăng bài [{}] thành công: {}", post.id, detail)
+    } else {
+        format!("❌ Đăng bài [{}] thất bại: {}", post.id, detail)
+    };
+    let out = Outbound {
+        session_id: SessionId::new(session_id),
+        message_id: post.id,
+        text,
+        kind: OutboundKind::Notification,
+        action: None,
+    };
+    if let Err(e) = router.notify(&info.channel, chat_id, out).await {
+        warn!(post_id = post.id, error = %e, "gửi thông báo đăng bài lỗi; lưu outbox");
+    }
+}
+
 /// Chạy một lượt xuất hàng đợi: lấy các bài đến hạn, đăng từng bài, cập nhật trạng thái.
 ///
 /// # Returns
@@ -24,6 +68,7 @@ const QUEUE_TICK_SECS: u64 = 30;
 pub async fn publish_due_once(
     store: Arc<dyn bean_memory::Store>,
     client: &PublishClient,
+    router: Arc<Router>,
     now: &str,
 ) -> Result<usize, StoreError> {
     let due = store.due_social_posts(now).await?;
@@ -51,6 +96,14 @@ pub async fn publish_due_once(
                     "[account_not_found] tài khoản không tồn tại hoặc đã tắt",
                 )
                 .await?;
+            notify_post_result(
+                &store,
+                &router,
+                &post,
+                false,
+                "tài khoản không tồn tại hoặc đã tắt",
+            )
+            .await;
             processed += 1;
             continue;
         };
@@ -77,6 +130,14 @@ pub async fn publish_due_once(
                         platform = %account.platform,
                         "đã đăng bài thành công"
                     );
+                    notify_post_result(
+                        &store,
+                        &router,
+                        &post,
+                        true,
+                        &platform_post_id.unwrap_or_else(|| response_body.clone()),
+                    )
+                    .await;
                 }
             }
             Err(e) => {
@@ -84,6 +145,7 @@ pub async fn publish_due_once(
                 if let Err(e) = store.mark_social_post_failed(post.id, &e.tagged()).await {
                     error!(post_id = post.id, error = %e, "không cập nhật failed");
                 }
+                notify_post_result(&store, &router, &post, false, &e.tagged()).await;
             }
         }
         processed += 1;
@@ -98,6 +160,7 @@ pub async fn publish_due_once(
 pub async fn run_post_queue_worker(
     store: Arc<dyn bean_memory::Store>,
     client: Arc<PublishClient>,
+    router: Arc<Router>,
     cancel: CancellationToken,
 ) {
     let mut interval = tokio::time::interval(std::time::Duration::from_secs(QUEUE_TICK_SECS));
@@ -111,7 +174,7 @@ pub async fn run_post_queue_worker(
         tokio::select! {
             _ = interval.tick() => {
                 let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-                if let Err(e) = publish_due_once(Arc::clone(&store), &client, &now).await {
+                if let Err(e) = publish_due_once(Arc::clone(&store), &client, Arc::clone(&router), &now).await {
                     error!(error = %e, "lỗi khi xử lý hàng đợi đăng bài");
                 }
             }

@@ -567,21 +567,37 @@ async fn account_publish_facebook_requires_handle_then_uses_graph_url() {
     assert_eq!(calls[0].token, "tok-fb");
 }
 
-/// (M37-5) TikTok/YouTube không có preset thuần văn bản ⇒ bắt buộc endpoint riêng.
+/// (M37-5) TikTok/YouTube có preset, không cần endpoint riêng ⇒ đăng trực tiếp qua URL preset.
 #[tokio::test]
-async fn account_publish_tiktok_and_youtube_require_endpoint() {
-    for (platform, env) in [("tiktok", "BEAN_T_TT"), ("youtube", "BEAN_T_YT")] {
-        let poster = Arc::new(FakePoster::new("{}"));
+async fn account_publish_tiktok_and_youtube_use_preset() {
+    let cases = [
+        (
+            "tiktok",
+            "BEAN_T_TT",
+            "https://open.tiktokapis.com/v2/post/publish/video/init/",
+        ),
+        (
+            "youtube",
+            "BEAN_T_YT",
+            "https://youtube.googleapis.com/youtube/v3/videos",
+        ),
+    ];
+    for (platform, env, expected_url) in cases {
+        let poster = Arc::new(FakePoster::new(r#"{"ok":true}"#));
         let store = store_with(&[social_input(platform, env, "", "@bean")]).await;
-        let client = client_with_accounts(store, resolver_with("tok"), poster);
-        let err = client
+        let client = client_with_accounts(store, resolver_with("tok"), poster.clone());
+        client
             .publish(&account_params(1))
             .await
-            .expect_err("thiếu endpoint phải lỗi");
-        assert!(
-            matches!(&err, PublishError::NoEndpoint { platform: got } if got == platform),
-            "{platform}: {err}"
+            .expect("{platform} preset phải đăng thành công");
+        let calls = poster.recorded();
+        assert_eq!(calls.len(), 1, "{platform}: gọi đúng 1 lần");
+        assert_eq!(calls[0].url, expected_url, "{platform}: URL preset đúng");
+        assert_eq!(
+            calls[0].payload["text"], "hello",
+            "{platform}: trường text đúng"
         );
+        assert_eq!(calls[0].token, "tok", "{platform}: token đúng");
     }
 }
 

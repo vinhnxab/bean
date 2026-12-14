@@ -388,7 +388,7 @@ export const en: Record<MessageKey, string> = {
   "marketing.stepUpPassword": "Bean password",
   "marketing.addTitle": "Add account",
   "marketing.addHelp":
-    "The account's access token (X bearer token, Facebook access token…) passes through this form once and is stored in secrets.env with 0600 permissions. A custom endpoint is only needed when the channel has no plain-text API in Bean (TikTok, YouTube).",
+    "The account's access token (X bearer token, Facebook access token…) passes through this form once and is stored in secrets.env with 0600 permissions. X, Facebook, TikTok and YouTube have built-in endpoints — leave the custom endpoint empty to use them. Add a custom endpoint only for other channels.",
   "marketing.platformLabel": "Platform",
   "marketing.nameLabel": "Display name",
   "marketing.namePlaceholder": "Official X",
@@ -397,7 +397,7 @@ export const en: Record<MessageKey, string> = {
   "marketing.endpointLabel": "Custom endpoint (optional)",
   "marketing.endpointPlaceholder": "https://proxy.example/tweet",
   "marketing.endpointHint":
-    "URL that receives a POST with the post as JSON — for channels without a plain-text API. Leave empty to use the platform default.",
+    "URL that receives a POST with the post as JSON — for channels without a built-in Bean endpoint. Leave empty to use the platform default.",
   "marketing.tokenLabel": "Access token",
   "marketing.notesLabel": "Notes",
   "marketing.saving": "Saving…",
@@ -818,7 +818,7 @@ export const en: Record<MessageKey, string> = {
   "settings.social.editClientPlaceholder": "Leave empty — keep current value",
   "settings.social.addTitle": "Add account",
   "settings.social.addHelp":
-    "The account's access token (X bearer token, Facebook access token…) passes through this form once and is stored in secrets.env with 0600 permissions. A custom endpoint is only needed when the channel has no plain-text API in Bean (TikTok, YouTube).",
+    "The account's access token (X bearer token, Facebook access token…) passes through this form once and is stored in secrets.env with 0600 permissions. X, Facebook, TikTok and YouTube have built-in endpoints — leave the custom endpoint empty to use them. Add a custom endpoint only for other channels.",
   "settings.social.platformLabel": "Platform",
   "settings.social.nameLabel": "Display name",
   "settings.social.namePlaceholder": "Official X",
@@ -827,7 +827,7 @@ export const en: Record<MessageKey, string> = {
   "settings.social.endpointLabel": "Custom endpoint (optional)",
   "settings.social.endpointPlaceholder": "https://proxy.example/tweet",
   "settings.social.endpointHint":
-    "URL that receives a POST with the post as JSON — for channels without a plain-text API. Leave empty to use the platform default.",
+    "URL that receives a POST with the post as JSON — for channels without a built-in Bean endpoint. Leave empty to use the platform default.",
   "settings.social.tokenLabel": "Access token",
   "settings.social.tokenPlaceholder": "Leave empty — connect via OAuth later",
   "settings.social.notesLabel": "Notes",

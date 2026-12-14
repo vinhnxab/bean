@@ -11,6 +11,16 @@ import {
 } from "@/features/skills/queries";
 import { useI18n } from "@/i18n";
 
+/**
+ * Màn **Skills** — hai ngăn bo góc: danh sách bên trái, nội dung + nháp bên phải.
+ *
+ * # Bó chiều cao, cuộn bên trong (quy tắc 12.1)
+ *
+ * Mỗi `Panel` tự `max-h-[calc(100svh_-_16rem)] flex-col` (khớp padding + header của
+ * `PageShell`), nội dung dài nằm trong `div.min-h-0.flex-1.overflow-y-auto` để
+ * cuộn **độc lập bên trong khung** thay vì làm cả trang phattern. Cùng mẫu với
+ * `FilesPage` / `MemoryList`.
+ */
 export function SkillsPage() {
   const { t } = useI18n();
   const { name } = useParams();
@@ -20,40 +30,47 @@ export function SkillsPage() {
   return (
     <PageShell title={t("skills.title")} description={t("skills.description")}>
       <div className="grid gap-6 lg:grid-cols-[minmax(16rem,0.7fr)_minmax(0,1.3fr)]">
-        <Panel>
-          <h2 className="mb-3 font-semibold">{t("skills.listTitle")}</h2>
+        {/* Danh sách skill — cuộn bên trong nếu dài hơn màn hình. */}
+        <Panel className="flex max-h-[calc(100svh_-_16rem)] flex-col">
+          <h2 className="mb-3 shrink-0 font-semibold">{t("skills.listTitle")}</h2>
           {skills.isPending ? <LoadingState label={t("common.loading")} /> : null}
           {skills.isError ? <ErrorState onRetry={() => void skills.refetch()} /> : null}
           {skills.data?.skills.length === 0 ? (
             <EmptyState title={t("skills.empty")} description={t("skills.emptyDescription")} />
           ) : null}
-          <ul className="space-y-1">
-            {skills.data?.skills.map((skill) => (
-              // Dấu hỏi là SIBLING của nút, không lồng vào: nút con trong nút là
-              // HTML không hợp lệ và bấm dấu hỏi sẽ vừa mở popover vừa đổi skill.
-              <li
-                key={skill.name}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${name === skill.name ? "brand-wash" : "hover:bg-accent"}`}
-              >
-                <button
-                  type="button"
-                  onClick={() => navigate(`/skills/${encodeURIComponent(skill.name)}`)}
-                  className={`min-w-0 flex-1 truncate text-left font-mono text-sm ${name === skill.name ? "font-semibold text-brand" : ""}`}
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+            <ul className="space-y-1">
+              {skills.data?.skills.map((skill) => (
+                // Dấu hỏi là SIBLING của nút, không lồng vào: nút con trong nút là
+                // HTML không hợp lệ và bấm dấu hỏi sẽ vừa mở popover vừa đổi skill.
+                <li
+                  key={skill.name}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${name === skill.name ? "brand-wash" : "hover:bg-accent"}`}
                 >
-                  {skill.name}
-                </button>
-                {skill.description ? (
-                  <HelpHint
-                    title={skill.name}
-                    text={skill.description}
-                    testId={`help-hint-skill-${skill.name}`}
-                  />
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/skills/${encodeURIComponent(skill.name)}`)}
+                    className={`min-w-0 flex-1 truncate text-left font-mono text-sm ${name === skill.name ? "font-semibold text-brand" : ""}`}
+                  >
+                    {skill.name}
+                  </button>
+                  {skill.description ? (
+                    <HelpHint
+                      title={skill.name}
+                      text={skill.description}
+                      testId={`help-hint-skill-${skill.name}`}
+                    />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
         </Panel>
-        <div className="space-y-6">
+
+        {/* Nội dung skill (phải) và skill nháp — cột này cuộn làm một khi cả hai
+            panel cùng cao hơn viewport. Mỗi panel giữ chiều cao tự nhiên, nội dung
+            dài cuộn trong cột thay vì đẩy cả trang. */}
+        <div className="flex flex-col gap-6 max-h-[calc(100svh_-_16rem)] overflow-y-auto">
           {name ? (
             <SkillDetail name={name} />
           ) : (
@@ -75,7 +92,7 @@ function SkillDrafts() {
   const mutationError = approve.error ?? reject.error;
 
   return (
-    <Panel className="border-dashed">
+    <Panel className="border-dashed flex flex-col min-h-0">
       <h2 className="font-semibold">{t("skills.draftsTitle")}</h2>
       {drafts.isPending ? <LoadingState label={t("common.loading")} /> : null}
       {drafts.isError ? <ErrorState onRetry={() => void drafts.refetch()} /> : null}
@@ -140,11 +157,11 @@ function SkillDetail({ name }: { name: string }) {
   const { t } = useI18n();
   const skill = useSkill(name);
   return (
-    <Panel>
+    <Panel className="flex flex-col min-h-0">
       {skill.isPending ? <LoadingState label={t("common.loading")} /> : null}
       {skill.isError ? <ErrorState onRetry={() => void skill.refetch()} /> : null}
       {skill.data ? (
-        <>
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mb-4">
             <div className="flex items-center gap-1.5">
               <h2 className="font-mono text-lg font-bold">{skill.data.name}</h2>
@@ -157,10 +174,10 @@ function SkillDetail({ name }: { name: string }) {
             <p className="mt-2 break-all text-xs text-muted-foreground">{skill.data.directory}</p>
           </div>
           <h3 className="mb-2 text-sm font-semibold">{t("skills.content")}</h3>
-          <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-card p-4 font-mono text-xs leading-5 text-foreground">
+          <pre className="whitespace-pre-wrap break-words rounded-lg bg-card p-4 font-mono text-xs leading-5 text-foreground">
             {skill.data.content}
           </pre>
-        </>
+        </div>
       ) : null}
     </Panel>
   );

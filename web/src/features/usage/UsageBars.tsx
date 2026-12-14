@@ -48,9 +48,9 @@ export function UsageBars({ days, budget }: { days: UsageDayDto[]; budget: numbe
     <Panel>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-semibold">{t("usage.title")}</h2>
-          <p className="hub-num mt-1 text-2xl font-bold">{total.toLocaleString()}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <h2 className="text-sm font-semibold">{t("usage.title")}</h2>
+          <p className="hub-num mt-0.5 text-sm font-semibold">{total.toLocaleString()}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {t("usage.range", { from: formatDay(first.day, lang), to: formatDay(last.day, lang) })}
           </p>
         </div>
@@ -81,7 +81,7 @@ export function UsageBars({ days, budget }: { days: UsageDayDto[]; budget: numbe
           peak: peak.total_tokens.toLocaleString(),
           peakDay: formatDay(peak.day, lang),
         })}
-        className="mt-4 flex h-24 items-end gap-1"
+        className="mt-3 flex h-20 items-end gap-1"
       >
         {days.map((day) => {
           const percent = Math.round((day.total_tokens / scale) * 100);

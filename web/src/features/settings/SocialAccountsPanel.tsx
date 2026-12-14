@@ -34,8 +34,8 @@ export function SocialAccountsPanel() {
   const hasAccounts = store.accounts !== null && store.accounts.length > 0;
 
   return (
-    <PageShell title="" description="">
-      <div className="grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
+    <PageShell title="" description="" className="flex min-h-0 flex-col">
+      <div className="flex-1 min-h-0 grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
         {store.loadError ? (
           <ErrorState onRetry={() => void store.reload()} />
         ) : hasAccounts ? (
@@ -94,9 +94,9 @@ function AccountList({ store }: { store: SocialStore }) {
     return <LoadingState label={t("common.loading")} />;
   }
   return (
-    <Panel>
-      <div className="flex items-center gap-2">
-        <h2 className="text-sm font-semibold">{t("settings.social.accountsTitle")}</h2>
+    <Panel className="flex max-h-[calc(100svh_-_16rem)] flex-col">
+      <div className="flex items-center gap-2 shrink-0">
+        <h2 className="mb-3 shrink-0 font-semibold">{t("settings.social.accountsTitle")}</h2>
       </div>
 
       {mutationError !== null && editFor === null ? (
@@ -105,118 +105,122 @@ function AccountList({ store }: { store: SocialStore }) {
         </p>
       ) : null}
 
-      <ul className="mt-3 grid gap-3">
-        {grouped.map((group) => (
-          <li key={group.platform}>
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              {t(`settings.social.platform.${group.platform}` as MessageKey)}
-            </p>
-            <ul className="mt-1.5 grid gap-2">
-              {group.accounts.map((account) => {
-                const hovered = hoveredId === account.id;
-                const mutating = mutatingId === account.id;
-                return (
-                  <li
-                    key={account.id}
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 transition-colors ${
-                      hovered ? "bg-muted/50" : ""
-                    }`}
-                    onMouseEnter={() => setHoveredId(account.id)}
-                    onMouseLeave={() => setHoveredId(null)}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium">{account.label}</span>
-                        {account.handle !== "" ? (
-                          <span className="truncate text-xs text-muted-foreground">@{account.handle}</span>
-                        ) : null}
-                        {account.enabled ? (
-                          <Badge tone="working">
-                            <StatusDot tone="working" />
-                            {t("settings.social.enabled")}
-                          </Badge>
-                        ) : (
-                          <Badge tone="idle">
-                            <StatusDot tone="idle" />
-                            {t("settings.social.disabled")}
-                          </Badge>
-                        )}
-                        {!account.has_token ? (
-                          <Badge tone="idle">{t("settings.social.oauthNoToken")}</Badge>
+      <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <ul className="grid gap-3">
+          {grouped.map((group) => (
+            <li key={group.platform}>
+              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                {t(`settings.social.platform.${group.platform}` as MessageKey)}
+              </p>
+              <ul className="mt-1.5 grid gap-2">
+                {group.accounts.map((account) => {
+                  const hovered = hoveredId === account.id;
+                  const mutating = mutatingId === account.id;
+                  return (
+                    <li
+                      key={account.id}
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 transition-colors ${
+                        hovered ? "bg-muted/50" : ""
+                      }`}
+                      onMouseEnter={() => setHoveredId(account.id)}
+                      onMouseLeave={() => setHoveredId(null)}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">{account.label}</span>
+                          {account.handle !== "" ? (
+                            <span className="truncate text-xs text-muted-foreground">@{account.handle}</span>
+                          ) : null}
+                          {account.enabled ? (
+                            <Badge tone="working">
+                              <StatusDot tone="working" />
+                              {t("settings.social.enabled")}
+                            </Badge>
+                          ) : (
+                            <Badge tone="idle">
+                              <StatusDot tone="idle" />
+                              {t("settings.social.disabled")}
+                            </Badge>
+                          )}
+                          {!account.has_token ? (
+                            <Badge tone="idle">{t("settings.social.oauthNoToken")}</Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
+                          {account.credential_env}
+                          {account.endpoint !== "" ? ` · ${account.endpoint}` : ""}
+                        </p>
+                        {account.notes !== "" ? (
+                          <p className="mt-1 truncate text-xs text-muted-foreground">{account.notes}</p>
                         ) : null}
                       </div>
-                      <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                        {account.credential_env}
-                        {account.endpoint !== "" ? ` · ${account.endpoint}` : ""}
-                      </p>
-                      {account.notes !== "" ? (
-                        <p className="mt-1 truncate text-xs text-muted-foreground">{account.notes}</p>
-                      ) : null}
-                    </div>
-                    {hovered && !mutating && connectingId !== account.id ? (
-                      <div className="flex shrink-0 items-center gap-2">
-                        {account.has_client ? (
+                      {hovered && !mutating && connectingId !== account.id ? (
+                        <div className="flex shrink-0 items-center gap-2">
+                          {account.has_client ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="size-8"
+                              aria-label={t("settings.social.connect")}
+                              title={t("settings.social.connect")}
+                              onClick={() => setConnectFor(account)}
+                            >
+                              <Link2 />
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             variant="outline"
                             size="icon"
                             className="size-8"
-                            aria-label={t("settings.social.connect")}
-                            title={t("settings.social.connect")}
-                            onClick={() => setConnectFor(account)}
+                            aria-label={t("settings.social.edit")}
+                            title={t("settings.social.edit")}
+                            onClick={() => {
+                              clearMutationError();
+                              setEditFor(account);
+                            }}
                           >
-                            <Link2 />
+                            <SquarePen />
                           </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className="size-8"
-                          aria-label={t("settings.social.edit")}
-                          title={t("settings.social.edit")}
-                          onClick={() => {
-                            clearMutationError();
-                            setEditFor(account);
-                          }}
-                        >
-                          <SquarePen />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className="size-8"
-                          disabled={mutating}
-                          aria-label={
-                            account.enabled ? t("settings.social.disable") : t("settings.social.enable")
-                          }
-                          title={account.enabled ? t("settings.social.disable") : t("settings.social.enable")}
-                          onClick={() => setPending({ kind: "toggle", account })}
-                        >
-                          <Power />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className="size-8 border-alert text-alert hover:bg-alert/10"
-                          disabled={mutating}
-                          aria-label={t("common.delete")}
-                          title={t("common.delete")}
-                          onClick={() => setPending({ kind: "delete", account })}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </li>
-        ))}
-      </ul>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="size-8"
+                            disabled={mutating}
+                            aria-label={
+                              account.enabled ? t("settings.social.disable") : t("settings.social.enable")
+                            }
+                            title={
+                              account.enabled ? t("settings.social.disable") : t("settings.social.enable")
+                            }
+                            onClick={() => setPending({ kind: "toggle", account })}
+                          >
+                            <Power />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="size-8 border-alert text-alert hover:bg-alert/10"
+                            disabled={mutating}
+                            aria-label={t("common.delete")}
+                            title={t("common.delete")}
+                            onClick={() => setPending({ kind: "delete", account })}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <OauthConnectDialog
         account={connectFor}

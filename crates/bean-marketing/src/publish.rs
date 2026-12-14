@@ -201,7 +201,8 @@ fn truncate_chars(text: &str, max: usize) -> String {
 }
 
 /// Preset đích đăng cho nền tảng có API thuần văn bản: `(URL, trường nội dung)`.
-/// TikTok/YouTube không có preset — bắt buộc `account.endpoint` (proxy/Zapier).
+/// Nền tảng không có preset (`tiktok`, `youtube`…) vẫn có thể dùng `account.endpoint`
+/// (proxy/Zapier) thay vì preset.
 fn platform_preset(platform: &str, handle: &str) -> Result<(String, String), PublishError> {
     match platform {
         "x" => Ok(("https://api.x.com/2/tweets".into(), "text".into())),
@@ -215,6 +216,14 @@ fn platform_preset(platform: &str, handle: &str) -> Result<(String, String), Pub
                 ))
             }
         }
+        "tiktok" => Ok((
+            "https://open.tiktokapis.com/v2/post/publish/video/init/".into(),
+            "text".into(),
+        )),
+        "youtube" => Ok((
+            "https://youtube.googleapis.com/youtube/v3/videos".into(),
+            "text".into(),
+        )),
         other => Err(PublishError::NoEndpoint {
             platform: other.to_string(),
         }),
