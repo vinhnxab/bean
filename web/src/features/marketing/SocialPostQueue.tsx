@@ -7,7 +7,7 @@ import { HelpHint } from "@/components/HelpHint";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState, Panel } from "@/components/ui/Page";
-import { useI18n } from "@/i18n";
+import { type Translate, useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
 import { EditPostDialog } from "./EditPostDialog";
 import { StepUpDialog } from "./StepUpDialog";
@@ -18,10 +18,26 @@ function errorCode(error: string): string | null {
   return /^\[([a-z0-9_]+)\]/.exec(error)?.[1] ?? null;
 }
 
-/** Nhãn hiển thị: `http_403` → "HTTP 403"; mã khác giữ nguyên dạng. */
-function errorCodeLabel(code: string): string {
+/** Mã lỗi ≠ `http_NNN` → khoá i18n. Whitelist tường minh: mã lạ hiển thị nguyên
+ * dạng thay vì gọi `t()` với khoá không tồn tại (`t` trả `undefined`). */
+const ERROR_CODE_KEYS: Record<string, MessageKey> = {
+  account_not_found: "marketing.queue.errCode.account_not_found",
+  http_error: "marketing.queue.errCode.http_error",
+  missing_handle: "marketing.queue.errCode.missing_handle",
+  missing_token: "marketing.queue.errCode.missing_token",
+  no_endpoint: "marketing.queue.errCode.no_endpoint",
+  not_configured: "marketing.queue.errCode.not_configured",
+  not_utf8: "marketing.queue.errCode.not_utf8",
+  store_error: "marketing.queue.errCode.store_error",
+};
+
+/** Nhãn hiển thị: `http_403` → "HTTP 403" (ngôn ngữ trung tính); mã khác qua
+ * i18n; mã lạ (backend mới hơn UI) giữ nguyên dạng thay vì hiện trống. */
+function errorCodeLabel(code: string, t: Translate): string {
   const http = /^http_(\d{3})$/.exec(code);
-  return http !== null ? `HTTP ${http[1]}` : code;
+  if (http !== null) return `HTTP ${http[1]}`;
+  const key = ERROR_CODE_KEYS[code];
+  return key !== undefined ? t(key) : code;
 }
 
 /**
@@ -238,7 +254,7 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                     >
                       <StatusDot tone={statusTone(post.status)} />
                       {failedCode !== null
-                        ? errorCodeLabel(failedCode)
+                        ? errorCodeLabel(failedCode, t)
                         : t(statusLabel(post.status) as MessageKey)}
                     </Badge>
                   </td>

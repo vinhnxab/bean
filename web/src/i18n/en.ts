@@ -432,6 +432,15 @@ export const en: Record<MessageKey, string> = {
     "Only drafts and failed posts can be edited. Saving requires the Bean password (step-up).",
   "marketing.queue.textLabel": "Content",
   "marketing.queue.saving": "Saving…",
+  // Labels for publish error codes (codes prefixed by bean-marketing on `error`).
+  "marketing.queue.errCode.not_configured": "Not configured",
+  "marketing.queue.errCode.account_not_found": "Account missing",
+  "marketing.queue.errCode.missing_token": "Missing token",
+  "marketing.queue.errCode.missing_handle": "Missing page/handle",
+  "marketing.queue.errCode.no_endpoint": "No publish endpoint",
+  "marketing.queue.errCode.http_error": "HTTP error",
+  "marketing.queue.errCode.not_utf8": "Unreadable response",
+  "marketing.queue.errCode.store_error": "Storage error",
   "work.title": "Bean World",
   "work.description":
     "A shared task board for you and the agent: project → task → notes. The agent reads and updates it via the work_* tools against the same source of truth, so what it is doing always matches this board.",

@@ -435,6 +435,15 @@ export const vi = {
   "marketing.queue.editDesc": "Chỉ bài nháp hoặc bài lỗi mới sửa được. Lưu cần mật khẩu Bean (step-up).",
   "marketing.queue.textLabel": "Nội dung",
   "marketing.queue.saving": "Đang lưu…",
+  // Nhãn mã lỗi đăng bài (mã do bean-marketing gắn đầu trường `error`).
+  "marketing.queue.errCode.not_configured": "Chưa cấu hình",
+  "marketing.queue.errCode.account_not_found": "Không có tài khoản",
+  "marketing.queue.errCode.missing_token": "Thiếu token",
+  "marketing.queue.errCode.missing_handle": "Thiếu trang/handle",
+  "marketing.queue.errCode.no_endpoint": "Chưa có đích đăng",
+  "marketing.queue.errCode.http_error": "Lỗi HTTP",
+  "marketing.queue.errCode.not_utf8": "Phản hồi không đọc được",
+  "marketing.queue.errCode.store_error": "Lỗi lưu trữ",
   "work.title": "Bean World",
   "work.description":
     "Bảng công việc chung giữa bạn và agent: project → task → ghi chú. Agent đọc/cập nhật qua tool work_* ở cùng một nguồn sự thật, nên việc agent đang làm luôn khớp với bảng này.",
