@@ -332,7 +332,10 @@ pub struct SocialPost {
     pub platform_post_id: String,
     /// Phản hồi nền tảng lần đăng (đã cắt ~4000 ký tự).
     pub response_body: String,
-    /// Lỗi lần đăng cuối (đã cắt ~1000 ký tự); rỗng khi không có lỗi.
+    /// Lỗi lần đăng cuối dạng `[mã] thông báo` — mã ổn định do bean-marketing
+    /// gắn (ví dụ `[http_403]`) để UI hiển thị mã thay thông báo dài; đã redact
+    /// và cắt ~1000 ký tự. Rỗng khi không có lỗi. Bài cũ trước quy ước này có
+    /// thể thiếu tiền tố — UI phải có nhánh dự phòng.
     pub error: String,
     /// RFC3339 UTC.
     pub created_at: String,

@@ -94,6 +94,31 @@ pub enum PublishError {
     Store(String),
 }
 
+impl PublishError {
+    /// Chuỗi ghi vào trường `error` của bài đăng: `[mã] thông báo`. Mã ngắn,
+    /// ổn định để UI hiển thị thay thông báo dài (ví dụ `http_403`,
+    /// `missing_token`) — hợp đồng hiển thị giữa bean-marketing và UI, UI rút
+    /// mã bằng tiền tố `[...]` chứ không parse văn bản tự do.
+    pub fn tagged(&self) -> String {
+        format!("[{}] {}", self.code(), self)
+    }
+
+    /// Mã lỗi ngắn, ổn định (xem [`PublishError::tagged`]).
+    fn code(&self) -> Cow<'_, str> {
+        match self {
+            Self::NotConfigured => Cow::Borrowed("not_configured"),
+            Self::AccountNotFound(_) => Cow::Borrowed("account_not_found"),
+            Self::MissingToken(_) => Cow::Borrowed("missing_token"),
+            Self::MissingHandle => Cow::Borrowed("missing_handle"),
+            Self::NoEndpoint { .. } => Cow::Borrowed("no_endpoint"),
+            Self::Http(_) => Cow::Borrowed("http_error"),
+            Self::HttpStatus { status, .. } => Cow::Owned(format!("http_{status}")),
+            Self::NotUtf8 => Cow::Borrowed("not_utf8"),
+            Self::Store(_) => Cow::Borrowed("store_error"),
+        }
+    }
+}
+
 /// Thông báo khi chưa cấu hình — nói rõ **chưa có gì được đăng**.
 const STUB_NOTICE: &str = "\
 CHƯA CẤU HÌNH: chưa có gì được đăng cả. Có hai cách: (1) đặt [marketing].base_url và \
@@ -526,6 +551,16 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+
+    #[test]
+    fn tagged_prefixes_the_stable_code() {
+        let error = PublishError::HttpStatus {
+            status: 403,
+            detail: "forbidden".into(),
+        };
+        assert_eq!(error.code(), "http_403");
+        assert_eq!(error.tagged(), "[http_403] máy chủ trả HTTP 403: forbidden");
+    }
 
     #[test]
     fn error_detail_parses_x_problem_json() {

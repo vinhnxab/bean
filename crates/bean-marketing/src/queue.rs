@@ -46,7 +46,10 @@ pub async fn publish_due_once(
                 "tài khoản không tồn tại hoặc đã tắt — đánh failed"
             );
             store
-                .mark_social_post_failed(post.id, "tài khoản không tồn tại hoặc đã tắt")
+                .mark_social_post_failed(
+                    post.id,
+                    "[account_not_found] tài khoản không tồn tại hoặc đã tắt",
+                )
                 .await?;
             processed += 1;
             continue;
@@ -78,7 +81,7 @@ pub async fn publish_due_once(
             }
             Err(e) => {
                 warn!(post_id = post.id, error = %e, "đăng bài thất bại");
-                if let Err(e) = store.mark_social_post_failed(post.id, &e.to_string()).await {
+                if let Err(e) = store.mark_social_post_failed(post.id, &e.tagged()).await {
                     error!(post_id = post.id, error = %e, "không cập nhật failed");
                 }
             }

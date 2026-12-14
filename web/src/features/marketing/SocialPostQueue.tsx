@@ -13,6 +13,17 @@ import { EditPostDialog } from "./EditPostDialog";
 import { StepUpDialog } from "./StepUpDialog";
 import { useSocialPosts } from "./useSocialPosts";
 
+/** Mã lỗi ở đầu chuỗi `error` — backend ghi dạng `[code] message` (vd. `[http_403]`). */
+function errorCode(error: string): string | null {
+  return /^\[([a-z0-9_]+)\]/.exec(error)?.[1] ?? null;
+}
+
+/** Nhãn hiển thị: `http_403` → "HTTP 403"; mã khác giữ nguyên dạng. */
+function errorCodeLabel(code: string): string {
+  const http = /^http_(\d{3})$/.exec(code);
+  return http !== null ? `HTTP ${http[1]}` : code;
+}
+
 /**
  * Bảng hàng đợi bài đăng mạng xã hội (M37 Phase 3).
  *
@@ -21,6 +32,12 @@ import { useSocialPosts } from "./useSocialPosts";
  * thái (bài failed kèm chi tiết lỗi từ nền tảng), nền tảng, lên lịch, tài
  * khoản, hành động (Duyệt / Xoá — đều cần step-up mật khẩu) dạng nút icon
  * (`aria-label` + `title` mang nhãn gốc — truy cập bàn phím và tooltip giữ nguyên).
+ *
+ * # Lỗi hiển thị gọn
+ *
+ * Bài `failed` hiện **mã lỗi** trong badge (`HTTP 403`, `missing_token`…)
+ * thay cho chữ "Lỗi" — mã do backend gắn đầu chuỗi `error` dạng `[code]`.
+ * Thông báo đầy đủ chỉ ở tooltip hover trên badge, không chen vào bảng.
  *
  * # Màu trạng thái (không chỉ dựa vào màu)
  *
@@ -182,6 +199,7 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
             {store.posts.map((post) => {
               const hovered = hoveredId === post.id;
               const mutating = store.mutatingId === post.id;
+              const failedCode = post.status === "failed" && post.error ? errorCode(post.error) : null;
               return (
                 <tr
                   key={post.id}
@@ -214,15 +232,15 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                     </div>
                   </td>
                   <td>
-                    <Badge tone={statusTone(post.status)}>
+                    <Badge
+                      tone={statusTone(post.status)}
+                      title={post.status === "failed" && post.error ? post.error : undefined}
+                    >
                       <StatusDot tone={statusTone(post.status)} />
-                      {t(statusLabel(post.status) as MessageKey)}
+                      {failedCode !== null
+                        ? errorCodeLabel(failedCode)
+                        : t(statusLabel(post.status) as MessageKey)}
                     </Badge>
-                    {post.status === "failed" && post.error ? (
-                      <p className="mt-1 max-w-72 text-xs leading-snug text-destructive" title={post.error}>
-                        {post.error}
-                      </p>
-                    ) : null}
                   </td>
                   <td className="text-sm text-muted-foreground">
                     {platformLabel(accountPlatform(post.account_id)) || "—"}
