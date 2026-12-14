@@ -256,8 +256,15 @@ proposal_interval_minutes = 60
 # args = []
 
 [[roles]]
-name = "admin"
+name = "administrator"
 tool_tags = ["*"]
+
+[[roles]]
+name = "designer"
+tool_tags = []
+# (M37.1) Role chuyên thiết kế UI/UX. tool_tags để trống: không thấy tool nào cho đến
+# khi bạn bổ sung chi tiết quyền (xem mục administrator sau). Thêm `dev-write`/`dev-read`
+# nếu designer cần đọc/ghi source, hoặc để trống nếu chỉ xem xét giao diện.
 
 [[roles]]
 name = "it-security"

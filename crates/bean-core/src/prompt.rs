@@ -223,14 +223,14 @@ mod tests {
     #[test]
     fn delegation_guidance_lists_configured_roles() {
         let roles = vec![
-            "admin".to_string(),
+            "administrator".to_string(),
             "developer".to_string(),
             "qa".to_string(),
         ];
         let guidance = delegation_guidance(&roles).expect("có role ⇒ phải có guidance");
         assert!(guidance.contains("spawn_agent(role, task)"), "{guidance}");
         assert!(
-            guidance.contains("Available roles: admin, developer, qa"),
+            guidance.contains("Available roles: administrator, developer, qa"),
             "{guidance}"
         );
         // Model phải hiểu agent con không thấy hội thoại để viết `task` tự đủ.
@@ -248,7 +248,7 @@ mod tests {
     /// chèn qua `build_full` khi có dispatcher, system_prompt không tự biết về nó.
     #[test]
     fn base_system_prompt_does_not_mention_delegation() {
-        let prompt = prompt_for("admin");
+        let prompt = prompt_for("administrator");
         assert!(!prompt.contains("Delegation"), "{prompt}");
     }
 
@@ -271,7 +271,7 @@ mod tests {
             "developer",
             "qa",
             "it-security",
-            "admin",
+            "administrator",
             "marketing-lead",
         ] {
             let prompt = prompt_for(role);
