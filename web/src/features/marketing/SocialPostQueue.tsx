@@ -187,26 +187,28 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
+            {/* py-2 cho mọi ô: dòng một dòng chữ cũng cao hơn nút action (h-8)
+                — nút không chạm border header hay hàng liền kề. */}
             <tr className="border-b border-border">
-              <th className="text-left text-xs font-semibold text-muted-foreground w-12">ID</th>
-              <th className="text-left text-xs font-semibold text-muted-foreground">
+              <th className="py-2 text-left text-xs font-semibold text-muted-foreground w-12">ID</th>
+              <th className="py-2 text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colTitle")}
               </th>
-              <th className="text-left text-xs font-semibold text-muted-foreground">
+              <th className="py-2 text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colStatus")}
               </th>
-              <th className="text-left text-xs font-semibold text-muted-foreground">
+              <th className="py-2 text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colPlatform")}
               </th>
-              <th className="text-left text-xs font-semibold text-muted-foreground">
+              <th className="py-2 text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colScheduled")}
               </th>
-              <th className="text-left text-xs font-semibold text-muted-foreground">
+              <th className="py-2 text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colAccount")}
               </th>
               {/* min-w đủ chứa hai nút icon khi hover — cột không giãn làm các cột
                   khác bị đẩy (bảng dùng table-layout tự động). */}
-              <th className="min-w-24 text-right text-xs font-semibold text-muted-foreground">
+              <th className="min-w-24 py-2 text-right text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colAction")}
               </th>
             </tr>
@@ -222,8 +224,8 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                   onMouseEnter={() => setHoveredId(post.id)}
                   onMouseLeave={() => setHoveredId(null)}
                 >
-                  <td className="font-mono text-xs">{post.id}</td>
-                  <td className="min-w-0">
+                  <td className="py-2 font-mono text-xs">{post.id}</td>
+                  <td className="min-w-0 py-2">
                     <div className="flex items-center gap-1.5">
                       {post.status === "draft" || post.status === "failed" ? (
                         <button
@@ -247,7 +249,7 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                       />
                     </div>
                   </td>
-                  <td>
+                  <td className="py-2">
                     <Badge
                       tone={statusTone(post.status)}
                       title={post.status === "failed" && post.error ? post.error : undefined}
@@ -258,12 +260,12 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                         : t(statusLabel(post.status) as MessageKey)}
                     </Badge>
                   </td>
-                  <td className="text-sm text-muted-foreground">
+                  <td className="py-2 text-sm text-muted-foreground">
                     {platformLabel(accountPlatform(post.account_id)) || "—"}
                   </td>
-                  <td className="font-mono text-xs text-muted-foreground">{post.scheduled_at}</td>
-                  <td className="text-sm">{accountLabel(post.account_id)}</td>
-                  <td className="text-right">
+                  <td className="py-2 font-mono text-xs text-muted-foreground">{post.scheduled_at}</td>
+                  <td className="py-2 text-sm">{accountLabel(post.account_id)}</td>
+                  <td className="py-2 text-right">
                     {/* Khung luôn render với chiều cao cố định để hover hiện nút
                         không làm dòng nhảy (min-height trên <tr> không hoạt động). */}
                     <div className="flex h-8 items-center justify-end gap-2">
