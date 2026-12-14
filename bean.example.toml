@@ -258,10 +258,15 @@ proposal_interval_minutes = 60
 [[roles]]
 name = "administrator"
 tool_tags = ["*"]
-# (M37.2) Quản trị viên hệ thống production: hosting, VPS, cloud server, domain, DNS,
-# SSL/TLS, chi phí cloud (billing), logs infra, quét bảo mật. Có tag `*` => thấy mọi tool
-# và gọi mọi tool (trừ cổng hard chặn của MCP server — xem M25). Dùng cho người quản lý
-# toàn bộ môi trường production của Bean.
+# (M37.2) Quản trị viên hệ thống production: hosting, VPS, cloud server, domain,
+# DNS, SSL/TLS, chi phí cloud (billing), logs infra, quét bảo mật, restart dịch vụ.
+# Có tag `*` => thấy mọi tool và gọi mọi tool (trừ cổng hard chặn của MCP server —
+# xem M25: client MCP không bao giờ là administrator).
+#
+# Dành cho người quản lý toàn bộ môi trường production của Bean. Khi RBAC bật,
+# map identity production vào role này trong [agent.user_roles], ví dụ:
+#   "web:admin" = "administrator"
+#   "cli:local" = "administrator"
 
 [[roles]]
 name = "designer"
