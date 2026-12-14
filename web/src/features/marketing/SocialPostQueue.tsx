@@ -229,7 +229,7 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
                       {post.status === "draft" || post.status === "failed" ? (
                         <button
                           type="button"
-                          className="min-w-0 truncate text-left text-sm font-medium hover:underline"
+                          className="min-w-0 cursor-pointer truncate text-left text-sm font-medium transition-colors hover:text-live"
                           onClick={() => setEditFor(post)}
                         >
                           {post.title ?? t("marketing.queue.untitled")}
