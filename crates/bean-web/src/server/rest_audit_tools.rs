@@ -8,7 +8,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum_extra::extract::cookie::CookieJar;
-use bean_types::Risk;
+use bean_types::{ADMIN_ROLE, Risk};
 
 use crate::api_types::{
     AuditListResponse, AuditQuery, McpServerDto, McpServerListResponse, ProjectAllowDto,
@@ -135,7 +135,7 @@ pub(super) async fn set_tool_enabled(
 ) -> ApiResult<Json<ToolToggleResponse>> {
     let user_id = require_user(&state, &jar).await?;
     let permissions = state.config.permissions_for(&user_id);
-    if state.config.rbac_enabled() && permissions.role != "admin" {
+    if state.config.rbac_enabled() && permissions.role != ADMIN_ROLE {
         return Err(ApiFailure::new(
             axum::http::StatusCode::FORBIDDEN,
             "admin_required",
@@ -201,7 +201,7 @@ pub(super) async fn revoke_project_allow(
 ) -> ApiResult<Json<ProjectAllowRevokeResponse>> {
     let user_id = require_user(&state, &jar).await?;
     let permissions = state.config.permissions_for(&user_id);
-    if state.config.rbac_enabled() && permissions.role != "admin" {
+    if state.config.rbac_enabled() && permissions.role != ADMIN_ROLE {
         return Err(ApiFailure::new(
             axum::http::StatusCode::FORBIDDEN,
             "admin_required",

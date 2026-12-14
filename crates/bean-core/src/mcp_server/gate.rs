@@ -121,7 +121,7 @@ mod tests {
 
     use async_trait::async_trait;
     use bean_tools::{Tool, ToolAccess, ToolCtx, ToolError, ToolRegistry};
-    use bean_types::{Risk, RolePermissions, ToolSpec};
+    use bean_types::{ADMIN_ROLE, Risk, RolePermissions, ToolSpec};
 
     use super::*;
 
@@ -185,7 +185,7 @@ mod tests {
     fn admin_wildcard_still_cannot_reach_write_tools() {
         let reg = registry();
         // `*` là mọi quyền theo RBAC — nhưng cổng expose phải chặn vẫn.
-        let admin = RolePermissions::unrestricted("admin");
+        let admin = RolePermissions::unrestricted(ADMIN_ROLE);
         assert!(allows("billing_read_cost", &reg, &admin));
         assert_eq!(
             expose_gate("dev_write", &reg, &admin),

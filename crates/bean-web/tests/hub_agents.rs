@@ -24,7 +24,7 @@ use bean_security::CapWorkspace;
 use bean_skills::SkillCatalog;
 use bean_tools::ToolRegistry;
 use bean_types::config::RoleConfig;
-use bean_types::{Config, LlmResponse};
+use bean_types::{ADMIN_ROLE, Config, LlmResponse};
 use bean_web::{
     AuthService, NoopRebind, NoopRestart, WebState, WebStateDeps, build_router, set_password,
 };
@@ -53,7 +53,7 @@ fn role(name: &str, tags: &[&str], forbid: &[&str]) -> RoleConfig {
 /// và tài chính đọc-only.
 fn roles() -> Vec<RoleConfig> {
     vec![
-        role("admin", &["*"], &[]),
+        role(ADMIN_ROLE, &["*"], &[]),
         role("developer", &["dev-write"], &[]),
         // four-eyes: được review nhưng không bao giờ được sửa.
         role(QA, &["dev-read", "test-run"], &["dev-write"]),
@@ -145,7 +145,7 @@ fn fixture_raw(tweak: impl FnOnce(&mut Config)) -> (tempfile::TempDir, PathBuf, 
     let workspace = dir.path().join("workspace");
     std::fs::create_dir_all(&data).unwrap();
     std::fs::create_dir_all(&workspace).unwrap();
-    let mut config = config_for(&data, &workspace, Some(("web:admin", "admin")));
+    let mut config = config_for(&data, &workspace, Some(("web:admin", ADMIN_ROLE)));
     tweak(&mut config);
     config.validate().unwrap();
     (dir, data, workspace, config)
@@ -210,7 +210,7 @@ fn relation_of(body: &str, role: &str) -> String {
 
 #[tokio::test]
 async fn agents_endpoint_requires_login() {
-    let (_dir, app) = fixture(Some(("web:admin", "admin")));
+    let (_dir, app) = fixture(Some(("web:admin", ADMIN_ROLE)));
     let (status, _body) = get_agents(&app, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
@@ -229,7 +229,7 @@ async fn finance_readonly_response_excludes_every_other_agent() {
     // Điều kiện cốt lõi: agent bị chặn không xuất hiện trong payload. Không chỉ
     // thiếu ở `agents[]` — tên nó không được xuất hiện ở BẤT KỲ đâu trong body,
     // vì lọc sót ở một mảng con vẫn là rò dữ liệu.
-    for hidden in ["developer", "qa", "security-scan", "admin"] {
+    for hidden in ["developer", "qa", "security-scan", ADMIN_ROLE] {
         assert!(
             !body.contains(hidden),
             "response chứa `{hidden}` — dữ liệu agent ngoài billing-read đã lọt ra API"
@@ -266,7 +266,7 @@ async fn finance_readonly_gets_exactly_its_own_domain() {
 
 #[tokio::test]
 async fn admin_sees_every_agent_with_its_own_status() {
-    let (_dir, app) = fixture(Some(("web:admin", "admin")));
+    let (_dir, app) = fixture(Some(("web:admin", ADMIN_ROLE)));
     let token = login(&app).await;
     let (status, body) = get_agents(&app, Some(&token)).await;
     assert_eq!(status, StatusCode::OK);

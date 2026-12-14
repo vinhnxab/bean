@@ -32,7 +32,7 @@ use bean_memory::{MemoryStore, Store};
 use bean_security::CapWorkspace;
 use bean_tools::{Tool, ToolAccess, ToolCtx, ToolError, ToolRegistry};
 use bean_types::config::{McpClientConfig, RoleConfig};
-use bean_types::{Config, Risk, RolePermissions, ToolSpec};
+use bean_types::{ADMIN_ROLE, Config, Risk, RolePermissions, ToolSpec};
 use tempfile::TempDir;
 
 /// Tool ghi lại **tham số thật sự nhận được** để chứng minh việc làm sạch có hiệu lực.
@@ -92,7 +92,7 @@ fn setup() -> (TempDir, Arc<Router>, Config, Arc<EchoArgs>) {
     let mut config = Config::default();
     config.agent.workspace = dir.path().to_path_buf();
     config.roles = vec![
-        role("admin", &["*"]),
+        role(ADMIN_ROLE, &["*"]),
         role("finance-readonly", &["billing-read"]),
         role("monitor", &["infra-read"]),
     ];
@@ -286,8 +286,8 @@ async fn calling_a_non_exposed_tool_directly_is_denied() {
 #[test]
 fn admin_wildcard_cannot_reach_write_tools_through_mcp() {
     let (_dir, router, _config, _billing) = setup();
-    let admin = RolePermissions::unrestricted("admin");
-    // Theo RBAC, `admin` thấy *mọi* tool…
+    let admin = RolePermissions::unrestricted(ADMIN_ROLE);
+    // Theo RBAC, `administrator` thấy *mọi* tool…
     assert!(router.registry().allows("dev_write", &admin));
     // …nhưng cổng expose của MCP server vẫn chặn.
     assert_eq!(
@@ -348,7 +348,7 @@ async fn client_arguments_are_sanitised_before_reaching_the_tool() {
 #[test]
 fn exposed_tool_list_is_sorted_and_stable() {
     let (_dir, router, _config, _billing) = setup();
-    let admin = RolePermissions::unrestricted("admin");
+    let admin = RolePermissions::unrestricted(ADMIN_ROLE);
     let first = mcp_server::gate::visible_names(router.registry(), &admin);
     let second = mcp_server::gate::visible_names(router.registry(), &admin);
     assert_eq!(first, second);

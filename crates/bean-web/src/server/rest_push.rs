@@ -23,6 +23,8 @@ use crate::api_types::{
     PushKeyResponse, PushStatusResponse, PushSubscribeRequest, PushSubscriptionDto,
     PushTestResponse, PushUnsubscribeRequest,
 };
+use bean_types::ADMIN_ROLE;
+
 use crate::push::{self, PushSendOutcome};
 
 use super::{ApiFailure, ApiResult, WebState, require_user};
@@ -33,7 +35,7 @@ const USER_AGENT_MAX_CHARS: usize = 200;
 /// Guard admin dùng chung cho các endpoint push thay đổi dữ liệu/danh sách.
 fn require_admin(state: &WebState, user_id: &str) -> Result<(), ApiFailure> {
     let permissions = state.config.permissions_for(user_id);
-    if state.config.rbac_enabled() && permissions.role != "admin" {
+    if state.config.rbac_enabled() && permissions.role != ADMIN_ROLE {
         return Err(ApiFailure::new(
             StatusCode::FORBIDDEN,
             "admin_required",

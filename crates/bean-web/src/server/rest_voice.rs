@@ -31,6 +31,7 @@ use axum_extra::extract::cookie::CookieJar;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use bean_speech::{AudioInput, SpeechError, SpeechProvider};
+use bean_types::ADMIN_ROLE;
 use bean_types::config::{
     SettingsState, SpeechProviderKind, VoiceConfig, settings_state_path_from_config,
 };
@@ -141,7 +142,7 @@ pub(super) async fn voice_update(
 ) -> ApiResult<Json<VoiceStatusResponse>> {
     let user_id = require_user(&state, &jar).await?;
     let permissions = state.config.permissions_for(&user_id);
-    if state.config.rbac_enabled() && permissions.role != "admin" {
+    if state.config.rbac_enabled() && permissions.role != ADMIN_ROLE {
         return Err(ApiFailure::new(
             StatusCode::FORBIDDEN,
             "admin_required",

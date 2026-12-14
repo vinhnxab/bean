@@ -29,7 +29,7 @@ use bean_settings::{
     ProbeOutcome, SecretSlot, SecretSlotRegistry, SettingApply, SettingKind, SettingSource,
     SettingsError,
 };
-use bean_types::config::SpeechProviderKind;
+use bean_types::{ADMIN_ROLE, config::SpeechProviderKind};
 use secrecy::SecretString;
 
 use crate::api_types::{
@@ -358,7 +358,7 @@ async fn test_search(state: &WebState) -> ProbeOutcome {
 /// Gate admin cho mọi mutation — cùng quy tắc với toggle tool (mẫu `rest_audit_tools`).
 pub(super) fn require_admin(state: &WebState, user_id: &str) -> Result<(), ApiFailure> {
     let permissions = state.config.permissions_for(user_id);
-    if state.config.rbac_enabled() && permissions.role != "admin" {
+    if state.config.rbac_enabled() && permissions.role != ADMIN_ROLE {
         return Err(ApiFailure::new(
             StatusCode::FORBIDDEN,
             "admin_required",

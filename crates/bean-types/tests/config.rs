@@ -675,7 +675,7 @@ name = "monitor"
 tool_tags = ["infra-read", "memory-read"]
 
 [[roles]]
-name = "admin"
+name = "administrator"
 tool_tags = ["*"]
 
 [agent]

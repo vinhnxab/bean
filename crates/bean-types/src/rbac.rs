@@ -37,6 +37,10 @@ pub const WILDCARD_TAG: &str = "*";
 /// An toàn theo mặc định — tuyệt đối không đổi thành `admin`.
 pub const NO_ACCESS_ROLE: &str = "no-access";
 
+/// Tên role quản trị cao nhất (full access, tag `*`).
+/// Được dùng làm nguồn sự thật duy nhất để so sánh quyền admin trên mọi kênh.
+pub const ADMIN_ROLE: &str = "administrator";
+
 /// Alias đọc rõ ở nơi gọi (`allows_all`).
 pub const ALL_TAGS: &str = WILDCARD_TAG;
 
@@ -286,7 +290,7 @@ impl RolePermissions {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{RolePermissions, WILDCARD_TAG};
+    use super::{ADMIN_ROLE, RolePermissions, WILDCARD_TAG};
 
     use std::collections::BTreeSet;
 
@@ -305,7 +309,7 @@ mod tests {
 
     #[test]
     fn wildcard_sees_everything() {
-        let perms = RolePermissions::unrestricted("admin");
+        let perms = RolePermissions::unrestricted(ADMIN_ROLE);
         assert!(perms.allows(&[], &[]));
         assert!(perms.allows(&["dev-write"], &[]));
         assert!(perms.allows(&["billing-read"], &[]));
@@ -364,7 +368,7 @@ mod tests {
 
     #[test]
     fn wildcard_role_sees_every_agent() {
-        let admin = RolePermissions::unrestricted("admin");
+        let admin = RolePermissions::unrestricted(ADMIN_ROLE);
         assert!(admin.can_view_agent(&tags(&["dev-write"])));
         assert!(admin.can_view_agent(&tags(&["billing-read"])));
         assert!(admin.can_view_agent(&tags(&[])));

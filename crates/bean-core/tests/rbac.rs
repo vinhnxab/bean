@@ -27,7 +27,7 @@ use bean_security::CapWorkspace;
 use bean_tools::{Tool, ToolAccess, ToolCtx, ToolError, ToolRegistry};
 use bean_types::config::{ProjectConfig, RoleConfig};
 use bean_types::{
-    Config, LlmDelta, LlmResponse, Risk, RolePermissions, SessionId, ToolCall, ToolSpec,
+    ADMIN_ROLE, Config, LlmDelta, LlmResponse, Risk, RolePermissions, SessionId, ToolCall, ToolSpec,
 };
 use futures_util::stream;
 use tempfile::TempDir;
@@ -154,7 +154,7 @@ fn role(name: &str, tags: &[&str], forbid: &[&str]) -> RoleConfig {
 /// Bảng `[[roles]]` + `agent.user_roles` theo đúng Plan.md mục 2/2b.
 fn with_roles(config: &mut Config) {
     config.roles = vec![
-        role("admin", &["*"], &[]),
+        role(ADMIN_ROLE, &["*"], &[]),
         role("it-security", &["infra-read", "infra-scan"], &[]),
         role("finance-readonly", &["billing-read"], &[]),
         role("developer", &["dev-write"], &[]),
@@ -162,7 +162,7 @@ fn with_roles(config: &mut Config) {
         role("qa", &["dev-read", "test-run"], &["dev-write"]),
     ];
     config.agent.user_roles = [
-        ("web:admin".to_string(), "admin".to_string()),
+        ("web:admin".to_string(), ADMIN_ROLE.to_string()),
         ("cli:local".to_string(), "developer".to_string()),
     ]
     .into_iter()

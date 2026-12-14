@@ -19,8 +19,10 @@
 //!   endpoint subscribe chỉ dành cho admin.
 //! * Endpoint không hợp lệ (404/410) bị xoá khỏi store — push service nói rõ
 //!   subscription đã chết, giữ lại chỉ làm mỗi lần gửi đều lỗi.
-//! * URL endpoint là dữ liệu không tin cậy từ client: chỉ chấp nhận `https`,
+// * URL endpoint là dữ liệu không tin cậy từ client: chỉ chấp nhận `https`,
 //!   không log nguyên văn (chứa token định danh subscription).
+
+use bean_types::ADMIN_ROLE;
 
 mod ece;
 mod vapid;
@@ -159,7 +161,7 @@ fn visible_to_admin(config: &Config, role: &Option<String>) -> bool {
         .agent
         .user_roles
         .iter()
-        .find(|(_, mapped)| mapped.as_str() == "admin")
+        .find(|(_, mapped)| mapped.as_str() == ADMIN_ROLE)
     else {
         // RBAC bật nhưng không có admin → không xác định được người nhận; hiếm
         // và vô hại: ứng dụng một người dùng, để sự kiện qua như ws.rs với
