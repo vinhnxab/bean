@@ -418,7 +418,7 @@ export const vi = {
   "marketing.queue.colPlatform": "Nền tảng",
   "marketing.queue.colScheduled": "Lên lịch",
   "marketing.queue.colAccount": "Tài khoản",
-  "marketing.queue.colAction": "Hành động",
+
   "marketing.queue.statusDraft": "Bản nháp",
   "marketing.queue.statusQueued": "Đang chờ",
   "marketing.queue.statusPublished": "Đã đăng",

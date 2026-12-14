@@ -206,11 +206,10 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
               <th className="py-2 text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colAccount")}
               </th>
-              {/* min-w đủ chứa hai nút icon khi hover — cột không giãn làm các cột
-                  khác bị đẩy (bảng dùng table-layout tự động). */}
-              <th className="min-w-24 py-2 text-right text-xs font-semibold text-muted-foreground">
-                {t("marketing.queue.colAction")}
-              </th>
+              {/* Cột hành động không có tiêu đề — nút icon tự mô tả qua aria-label.
+                  min-w đủ chứa hai nút khi hover — cột không giãn làm các cột khác
+                  bị đẩy (bảng dùng table-layout tự động). */}
+              <th className="min-w-24 py-2" />
             </tr>
           </thead>
           <tbody className="divide-y divide-border">

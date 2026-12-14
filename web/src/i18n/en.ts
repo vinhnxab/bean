@@ -414,7 +414,7 @@ export const en: Record<MessageKey, string> = {
   "marketing.queue.colPlatform": "Platform",
   "marketing.queue.colScheduled": "Scheduled",
   "marketing.queue.colAccount": "Account",
-  "marketing.queue.colAction": "Action",
+
   "marketing.queue.statusDraft": "Draft",
   "marketing.queue.statusQueued": "Queued",
   "marketing.queue.statusPublished": "Published",
