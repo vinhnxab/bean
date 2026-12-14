@@ -31,9 +31,16 @@ describe("McpPage", () => {
     expect(screen.getByText("infra-read")).toBeInTheDocument();
 
     // Mở dấu hỏi của card siem: nguyên văn lệnh + ý nghĩa trạng thái.
-    await user.click(screen.getByRole("button", { name: "About siem" }));
+    // Mở dấu hỏi của card siem: nguyên văn lệnh khởi động.
+    await user.click(screen.getByRole("button", { name: "Launch command for siem" }));
     expect(await screen.findByText(/docker run --rm siem-mcp/)).toBeInTheDocument();
-    expect(screen.getByText(/not a liveness check/)).toBeInTheDocument();
+  });
+
+  it("câu giải thích liveness không còn hiển thị ở bất kỳ đâu", async () => {
+    testServer.use(http.get("/api/mcp", () => HttpResponse.json(MCP_FIXTURE)));
+    renderManagement(<McpPage />);
+    await screen.findByText("siem");
+    expect(screen.queryByText(/not a liveness check/)).not.toBeInTheDocument();
   });
 
   it("không có server nào thì hướng dẫn cách khai báo", async () => {

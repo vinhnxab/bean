@@ -13,8 +13,7 @@ import { type Translate, useI18n } from "@/i18n";
  * Server được đánh dấu đã kết nối khi tool của nó **đang nằm trong registry**, tức
  * initialize + discovery đã thành công lúc khởi động. Đây không phải health check
  * sống/chết: một server treo giữa chừng vẫn hiện "đã kết nối" cho tới khi Bean khởi
- * động lại. Giải thích này nằm trong dấu `?` của từng card (góc trên phải), không
- * chiếm dòng riêng trên trang.
+ * động lại. (Không hiển thị trên UI — chỉ chốt ở đây cho người đọc code.)
  *
  * API cũng **không** trả `env` của server — màn này vì thế không có cách nào lỡ in
  * ra credential, kể cả khi ai đó thêm tính năng "xem cấu hình".
@@ -61,7 +60,7 @@ function ServerCard({ server, t }: { server: McpServerDto; t: Translate }) {
           </span>
         </div>
         <HelpHint
-          title={server.name}
+          title={t("mcp.hintTitle")}
           text={t("mcp.hintText", { command: [server.command, ...server.args].join(" ") })}
           label={t("mcp.hintAria", { name: server.name })}
         />
