@@ -164,7 +164,9 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
               <th className="text-left text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colAccount")}
               </th>
-              <th className="text-right text-xs font-semibold text-muted-foreground w-24">
+              {/* min-w đủ chứa cả hai nút khi hover — cột không giãn làm các cột
+                  khác bị đẩy (bảng dùng table-layout tự động). */}
+              <th className="min-w-44 text-right text-xs font-semibold text-muted-foreground">
                 {t("marketing.queue.colAction")}
               </th>
             </tr>
