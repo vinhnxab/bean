@@ -258,13 +258,17 @@ proposal_interval_minutes = 60
 [[roles]]
 name = "administrator"
 tool_tags = ["*"]
+# (M37.2) Quản trị viên hệ thống production: hosting, VPS, cloud server, domain, DNS,
+# SSL/TLS, chi phí cloud (billing), logs infra, quét bảo mật. Có tag `*` => thấy mọi tool
+# và gọi mọi tool (trừ cổng hard chặn của MCP server — xem M25). Dùng cho người quản lý
+# toàn bộ môi trường production của Bean.
 
 [[roles]]
 name = "designer"
 tool_tags = []
-# (M37.1) Role chuyên thiết kế UI/UX. tool_tags để trống: không thấy tool nào cho đến
-# khi bạn bổ sung chi tiết quyền (xem mục administrator sau). Thêm `dev-write`/`dev-read`
-# nếu designer cần đọc/ghi source, hoặc để trống nếu chỉ xem xét giao diện.
+# (M37.1) Chuyên thiết kế UI/UX. tool_tags để trống: không thấy tool nào cho đến khi
+# bạn bổ sung chi tiết quyền (thêm `dev-read`/`dev-write` nếu cần đọc/ghi source,
+# hoặc để trống nếu chỉ xem xét giao diện).
 
 [[roles]]
 name = "it-security"
