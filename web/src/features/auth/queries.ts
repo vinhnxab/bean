@@ -50,6 +50,8 @@ export const queryKeys = {
   lanAccess: ["lan-access"] as const,
   /** Trạng thái host mode (D22.2) — mode đĩa vs đang chạy, cần mật khẩu OS không. */
   hostMode: ["host-mode"] as const,
+  /** Bảng role RBAC + map gán identity (M38) — đọc từ đĩa, không secret. */
+  roles: ["roles"] as const,
   /** Secret slot (M29) — chỉ cờ `set`/`source`, không giá trị nên cache được. */
   secrets: ["secrets"] as const,
   /** Trạng thái Web Push + danh sách subscription đã đăng ký (admin). */

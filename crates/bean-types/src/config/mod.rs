@@ -75,6 +75,7 @@ mod llm_state;
 mod llm_store;
 mod load;
 mod products;
+mod roles_store;
 mod secrets;
 mod settings_state;
 mod tools;
@@ -106,6 +107,7 @@ pub use products::{
     BillingConfig, MarketingConfig, QaConfig, QaSandboxConfig, QaSuiteConfig, ScanSandboxConfig,
     ScanScopeEntry, SecurityScanConfig,
 };
+pub use roles_store::{roles_to_array_of_tables, write_roles, write_user_roles};
 pub use settings_state::{
     SETTINGS_STATE_FILE, SettingsState, apply_persisted_settings_state, settings_state_path,
     settings_state_path_from_config,
@@ -211,6 +213,14 @@ pub const STREAMER_TAG: &str = "streamer-control";
 /// Tag RBAC của domain live stream (M36) — thấy/cọp `live_status`/`live_control`.
 /// `live_start` là `Dangerous` (phát công khai, không thu hồi), không có "cho phép\n/// trong phiên".
 pub const LIVE_TAG: &str = "live-control";
+
+/// Tag RBAC của domain quản lý tên miền (M37.3) — xem/sửa domain, DNS, SSL/TLS.
+/// Dùng cho tool quản lý domain nhà cung cấp (Cloudflare, GoDaddy, v.v.).
+pub const DOMAIN_TAG: &str = "domain-control";
+
+/// Tag RBAC của domain quản lý hosting/VPS/cloud server (M37.3) — khởi động,
+/// dừng, khởi động lại dịch vụ, xem log hệ thống.
+pub const HOSTING_TAG: &str = "hosting-control";
 
 /// Tên project mặc định — ánh xạ tới `agent.workspace` (M21.1).
 pub const DEFAULT_PROJECT: &str = "default";

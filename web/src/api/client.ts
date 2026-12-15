@@ -105,6 +105,10 @@ import type { ApiError as ApiErrorDto } from "@/api/generated/ApiError";
 import type { HostModeDto } from "@/api/generated/HostModeDto";
 import type { HostModeMutateResponse } from "@/api/generated/HostModeMutateResponse";
 import type { HostModeRequest } from "@/api/generated/HostModeRequest";
+import type { RoleAssignmentsRequest } from "@/api/generated/RoleAssignmentsRequest";
+import type { RoleCreateRequest } from "@/api/generated/RoleCreateRequest";
+import type { RoleMutateResponse } from "@/api/generated/RoleMutateResponse";
+import type { RoleUpdateRequest } from "@/api/generated/RoleUpdateRequest";
 import type { UpdateCheckDto } from "@/api/generated/UpdateCheckDto";
 
 /** Lỗi HTTP có mã ổn định từ API. */
@@ -541,6 +545,57 @@ export const api = {
       body: request,
       // 401 ở đây là step-up mật khẩu máy (thiếu/sai), không phải hết phiên —
       // hiện lỗi tại form, không điều hướng về /login (như `login`).
+      redirectOnUnauthorized: false,
+    }),
+
+  /**
+   * Danh sách role RBAC + map gán identity (M38) — đọc từ đĩa, mọi user đã đăng
+   * nhập. Chỉ đọc; mutation cần admin + step-up mật khẩu.
+   */
+  roles: (signal?: AbortSignal) => requestJson<RoleMutateResponse>("/api/settings/roles", { signal }),
+
+  /**
+   * Tạo role mới trong `[[roles]]` (M38) — admin + step-up mật khẩu. Ghi
+   * `bean.toml` + validate fail-closed; hiệu lực sau restart. Lỗi: 401
+   * `invalid_password`, 403 `admin_required`, 409 `role_exists`,
+   * 422 `role_required`/`role_reserved`, 503 `config_readonly`.
+   */
+  createRole: (request: RoleCreateRequest) =>
+    requestJson<RoleMutateResponse>("/api/settings/roles", {
+      method: "POST",
+      body: request,
+      redirectOnUnauthorized: false,
+    }),
+
+  /**
+   * Sửa role (ghi đè toàn bộ tag) — admin + step-up mật khẩu. Lỗi: 404
+   * `role_not_found`, 409 `last_admin`, 422 `role_required`.
+   */
+  updateRole: (name: string, request: RoleUpdateRequest) =>
+    requestJson<RoleMutateResponse>(`/api/settings/roles/${encodeURIComponent(name)}`, {
+      method: "PUT",
+      body: request,
+      redirectOnUnauthorized: false,
+    }),
+
+  /**
+   * Xoá role — admin + step-up mật khẩu (qua query). Chặn 409 `role_in_use` nếu
+   * role đang được gán cho identity nào đó.
+   */
+  deleteRole: (name: string, password: string) =>
+    requestJson<RoleMutateResponse>(
+      `/api/settings/roles/${encodeURIComponent(name)}?password=${encodeURIComponent(password)}`,
+      { method: "DELETE", redirectOnUnauthorized: false },
+    ),
+
+  /**
+   * Gán lại toàn bộ map identity → role (`agent.user_roles`) — admin + step-up.
+   * Map rỗng ⇒ RBAC tắt. Lỗi: 409 `would_lock_out_admin`, 422 `role_not_found`.
+   */
+  setRoleAssignments: (request: RoleAssignmentsRequest) =>
+    requestJson<RoleMutateResponse>("/api/settings/roles/assignments", {
+      method: "POST",
+      body: request,
       redirectOnUnauthorized: false,
     }),
 

@@ -24,7 +24,7 @@ use bean_security::CapWorkspace;
 use bean_skills::SkillCatalog;
 use bean_tools::{ToolRegistry, builtin::files::tool::read_file};
 use bean_types::config::RoleConfig;
-use bean_types::{Config, LlmResponse};
+use bean_types::{ADMIN_ROLE, Config, LlmResponse};
 use bean_web::{
     AuthService, NoopRebind, NoopRestart, WebState, WebStateDeps, build_router, set_password,
 };
@@ -59,7 +59,7 @@ fn config_for(data: &Path, workspace: &Path, viewer: Option<(&str, &str)>) -> Co
             .insert(user.to_string(), role_name.to_string());
         config.agent.allowed_users = vec![user.to_string()];
         config.web.user_id = user.to_string();
-        config.roles = vec![role("admin", &["*"]), role("dev", &["dev-read"])];
+        config.roles = vec![role(ADMIN_ROLE, &["*"]), role("dev", &["dev-read"])];
     }
     config.validate().unwrap();
     config
@@ -286,7 +286,7 @@ async fn toggle_requires_admin_role_when_rbac_enabled() {
 
 #[tokio::test]
 async fn toggle_admin_role_is_allowed_when_rbac_enabled() {
-    let (_dir, app) = fixture(Some(("web:admin", "admin")));
+    let (_dir, app) = fixture(Some(("web:admin", ADMIN_ROLE)));
     let token = login(&app).await;
     let (status, body) = toggle(&app, Some(&token), r#"{"enabled":false}"#).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");

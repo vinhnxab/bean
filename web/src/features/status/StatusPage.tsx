@@ -6,6 +6,7 @@ import { useUsage } from "@/features/usage/queries";
 import { UsageBars } from "@/features/usage/UsageBars";
 import { useI18n } from "@/i18n";
 import { formatUptime } from "@/lib/format";
+import { roleName } from "@/lib/roles";
 
 /**
  * Màn **Trạng thái** — ba lớp thông tin khác nhau, đặt cạnh nhau nhưng không trộn:
@@ -246,7 +247,7 @@ function SystemPanel({ system }: { system: SystemResponse }) {
               <ul className="mt-2 space-y-1.5">
                 {system.roles.map((role) => (
                   <li key={role.name} className="flex flex-wrap items-center gap-1.5 text-sm">
-                    <span className="font-mono text-xs font-semibold">{role.name}</span>
+                    <span className="font-mono text-xs font-semibold">{roleName(t, role.name)}</span>
                     {role.tool_tags.map((tag) => (
                       <Chip key={tag} text={tag} />
                     ))}

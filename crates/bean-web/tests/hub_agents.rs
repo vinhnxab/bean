@@ -280,7 +280,7 @@ async fn admin_sees_every_agent_with_its_own_status() {
     assert_eq!(
         roles,
         [
-            "admin",
+            ADMIN_ROLE,
             "developer",
             "finance-readonly",
             "qa",
@@ -301,7 +301,7 @@ async fn admin_sees_every_agent_with_its_own_status() {
 
 #[tokio::test]
 async fn relations_come_from_configured_tags() {
-    let (_dir, app) = fixture(Some(("web:admin", "admin")));
+    let (_dir, app) = fixture(Some(("web:admin", ADMIN_ROLE)));
     let token = login(&app).await;
     let (_status, body) = get_agents(&app, Some(&token)).await;
 

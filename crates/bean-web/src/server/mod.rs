@@ -76,6 +76,7 @@ mod rest_live;
 mod rest_memories;
 mod rest_push;
 mod rest_restart;
+mod rest_roles;
 mod rest_sessions;
 mod rest_settings;
 mod rest_skills;

@@ -20,12 +20,13 @@
 //! `[[mcp_clients]]`, `agent.user_roles`…) cũng không có dòng trong bảng: `config set`
 //! từ chối và hướng người dùng sửa trực tiếp `bean.toml` (tầng B, cần restart).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bean_security::{AuditLog, entry_now};
 use bean_types::config::{
-    Config, DEFAULT_CONFIG_FILE, SETTINGS_STATE_FILE, SettingsState, SpeechProviderKind,
-    apply_persisted_settings_state,
+    Config, DEFAULT_CONFIG_FILE, RoleConfig, SETTINGS_STATE_FILE, SettingsState,
+    SpeechProviderKind, apply_persisted_settings_state,
 };
 use serde_json::json;
 
@@ -1214,6 +1215,15 @@ impl SettingsService {
         }
         // Validate file sau khi sửa — cấu hình sai bị từ chối ngay, không đợi lần
         // khởi động sau mới chết (M29 mục 4.3).
+        self.validate_and_write_doc(&doc)
+    }
+
+    /// Đuôi chung của mọi đường ghi `bean.toml`: parse lại toàn bộ file thành
+    /// `Config`, `validate()` một lần, chỉ khi đó mới ghi đĩa. Dùng chung cho khoá
+    /// vô hướng (`apply_toml_writes`), `[[roles]]` và `agent.user_roles` (M38) vì
+    /// cả ba đều có thể phá bất biến chéo nhau (`validate_rbac`: user_roles trỏ
+    /// role không tồn tại, four-eyes, danh sách trắng mồ côi…).
+    fn validate_and_write_doc(&self, doc: &toml_edit::DocumentMut) -> Result<(), SettingsError> {
         let mut new_config: Config =
             toml::from_str(&doc.to_string()).map_err(|error| SettingsError::Toml {
                 path: self.config_path.clone(),
@@ -1224,7 +1234,7 @@ impl SettingsService {
             .map_err(|error| SettingsError::ConfigRejected {
                 message: error.to_string(),
             })?;
-        self.write_doc(&doc)
+        self.write_doc(doc)
     }
 
     /// Xoá một khoá khỏi `bean.toml` (về giá trị serde mặc định). Trả `false` khi khoá
@@ -1241,18 +1251,83 @@ impl SettingsService {
         if table.remove(key).is_none() {
             return Ok(false);
         }
-        let mut new_config: Config =
-            toml::from_str(&doc.to_string()).map_err(|error| SettingsError::Toml {
-                path: self.config_path.clone(),
-                reason: error.to_string(),
-            })?;
-        new_config
-            .validate()
-            .map_err(|error| SettingsError::ConfigRejected {
-                message: error.to_string(),
-            })?;
-        self.write_doc(&doc)?;
+        self.validate_and_write_doc(&doc)?;
         Ok(true)
+    }
+
+    /// Đọc bảng `[[roles]]` + map `agent.user_roles` **từ đĩa** — nguồn sự thật cho
+    /// UI sau khi ghi (như lan-access: "sau khi POST ghi file, GET phải phản ánh
+    /// trạng thái mới", lỗi thật 2026-11-08). File rỗng/chưa có ⇒ cấu hình trống.
+    ///
+    /// # Errors
+    /// [`SettingsError::Io`]/[`Toml`] khi đĩa lỗi hoặc file không parse được TOML.
+    pub fn read_roles_on_disk(
+        &self,
+    ) -> Result<(Vec<RoleConfig>, BTreeMap<String, String>), SettingsError> {
+        let doc = self.load_doc()?;
+        let raw = doc.to_string();
+        if raw.trim().is_empty() {
+            return Ok((Vec::new(), BTreeMap::new()));
+        }
+        let config: Config = toml::from_str(&raw).map_err(|error| SettingsError::Toml {
+            path: self.config_path.clone(),
+            reason: error.to_string(),
+        })?;
+        Ok((config.roles, config.agent.user_roles))
+    }
+
+    /// Ghi đè toàn bộ `[[roles]]` (M38): sửa bằng `toml_edit` giữ định dạng, rồi
+    /// validate toàn file **một lần** trước khi ghi atomic — toàn bộ hoặc không gì.
+    ///
+    /// # Errors
+    /// [`SettingsError::ConfigRejected`] khi cấu hình mới vi phạm bất biến RBAC
+    /// (four-eyes, trùng tên, danh sách trắng mồ côi, `user_roles` trỏ role không
+    /// còn tồn tại…); [`SettingsError::Io`]/[`Toml`] khi đĩa lỗi.
+    pub fn set_roles(&self, roles: &[RoleConfig]) -> Result<(), SettingsError> {
+        let mut doc = self.load_doc()?;
+        if roles.is_empty() {
+            doc.remove("roles");
+        } else {
+            let array = bean_types::config::roles_to_array_of_tables(roles);
+            doc.insert("roles", toml_edit::Item::ArrayOfTables(array));
+        }
+        self.validate_and_write_doc(&doc)
+    }
+
+    /// Ghi lại map `agent.user_roles` (gán identity → role từ UI, M38). Map rỗng ⇒
+    /// xoá khoá — RBAC tắt, hành vi một-người-dùng cũ (D10.3). Validate toàn file
+    /// trước khi ghi như [`Self::set_roles`].
+    ///
+    /// # Errors
+    /// Như [`Self::set_roles`].
+    pub fn set_user_roles(
+        &self,
+        user_roles: &BTreeMap<String, String>,
+    ) -> Result<(), SettingsError> {
+        let mut doc = self.load_doc()?;
+        let agent = doc.entry("agent").or_insert(toml_edit::table());
+        if !agent.is_table() {
+            *agent = toml_edit::table();
+        }
+        let Some(table) = agent.as_table_like_mut() else {
+            return Err(SettingsError::Toml {
+                path: self.config_path.clone(),
+                reason: "`[agent]` không phải bảng TOML".to_string(),
+            });
+        };
+        if user_roles.is_empty() {
+            table.remove("user_roles");
+        } else {
+            let mut inline = toml_edit::InlineTable::new();
+            for (user, role) in user_roles {
+                inline.insert(user.as_str(), toml_edit::Value::from(role.as_str()));
+            }
+            table.insert(
+                "user_roles",
+                toml_edit::Item::Value(toml_edit::Value::InlineTable(inline)),
+            );
+        }
+        self.validate_and_write_doc(&doc)
     }
 
     fn set_settings_state(

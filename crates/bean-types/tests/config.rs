@@ -729,10 +729,10 @@ fn mcp_client_without_identity_in_user_roles_is_rejected() {
 fn mcp_client_role_must_match_user_roles_and_exist() {
     // Role trong `[[mcp_clients]]` khác role trong `user_roles` ⇒ mâu thuẫn.
     // Thêm một role thật sự tồn tại (`ops`) rồi trỏ `[[mcp_clients]]` sang nó, để
-    // nhánh kiểm "mâu thuẫn" chạy được (không vướng nhánh chặn role `admin`).
+    // nhánh kiểm "mâu thuẫn" chạy được (không vướng nhánh chặn role `administrator`).
     let body = mcp_config("[mcp_server]\nenabled = true\n").replace(
-        "[[roles]]\nname = \"admin\"",
-        "[[roles]]\nname = \"ops\"\ntool_tags = [\"infra-read\"]\n\n[[roles]]\nname = \"admin\"",
+        "[[roles]]\nname = \"administrator\"",
+        "[[roles]]\nname = \"ops\"\ntool_tags = [\"infra-read\"]\n\n[[roles]]\nname = \"administrator\"",
     );
     let body = body.replace("role = \"monitor\"", "role = \"ops\"");
     let (_dir, path) = write_config(&body);
@@ -754,9 +754,9 @@ fn mcp_client_role_must_match_user_roles_and_exist() {
 
 #[test]
 fn mcp_client_cannot_use_wildcard_admin_role() {
-    // Role `admin` giữ tag `*` — cấp ở đường MCP chỉ gây hiểu nhầm, vì cổng expose
+    // Role `administrator` giữ tag `*` — cấp ở đường MCP chỉ gây hiểu nhầm, vì cổng expose
     // vẫn chặn mọi tool ghi/thực thi dù role có bao nhiêu quyền.
-    let body = mcp_config("").replace("role = \"monitor\"", "role = \"admin\"");
+    let body = mcp_config("").replace("role = \"monitor\"", "role = \"administrator\"");
     let (_dir, path) = write_config(&body);
     let err = Config::load(&path).unwrap_err();
     assert!(

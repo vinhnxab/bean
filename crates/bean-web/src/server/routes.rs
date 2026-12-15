@@ -33,6 +33,7 @@ use super::rest_live::{live_offer, live_rtmp_settings, live_rtmp_url_put};
 use super::rest_memories::{delete_memory, get_memory_file, list_memories, put_memory_file};
 use super::rest_push::{push_key, push_status, push_subscribe, push_test, push_unsubscribe};
 use super::rest_restart::system_restart;
+use super::rest_roles::{roles_assignments, roles_create, roles_delete, roles_list, roles_update};
 use super::rest_sessions::{
     create_session, delete_session, get_message, list_messages, list_sessions, session_context,
     update_session,
@@ -93,6 +94,14 @@ pub fn build_router(state: WebState) -> AxumRouter {
         .route(
             "/settings/host-mode",
             get(host_mode_status).post(host_mode_update),
+        )
+        // M38: CRUD role RBAC — GET mọi user đăng nhập; POST/PUT/DELETE admin +
+        // step-up mật khẩu, ghi `bean.toml` + validate fail-closed, cần restart.
+        .route("/settings/roles", get(roles_list).post(roles_create))
+        .route("/settings/roles/assignments", post(roles_assignments))
+        .route(
+            "/settings/roles/{name}",
+            put(roles_update).delete(roles_delete),
         )
         .route("/settings/test/{target}", post(settings_test))
         .route("/secrets", get(secrets_list))

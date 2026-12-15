@@ -56,7 +56,7 @@ impl Default for AgentConfig {
 }
 
 /// Một role trong bảng `[[roles]]` (M21.2).
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoleConfig {
     /// Tên role, khớp giá trị trong `agent.user_roles`.

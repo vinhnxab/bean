@@ -9,6 +9,7 @@ import { NotificationsPanel } from "@/features/settings/NotificationsPanel";
 import { PasswordPanel } from "@/features/settings/PasswordPanel";
 import { ProvidersPanel } from "@/features/settings/ProvidersPanel";
 import { useSettings } from "@/features/settings/queries";
+import { RolesPanel } from "@/features/settings/RolesPanel";
 import { SearchPanel } from "@/features/settings/SearchPanel";
 import { SocialAccountsPanel } from "@/features/settings/SocialAccountsPanel";
 import { VoicePanel } from "@/features/settings/VoicePanel";
@@ -39,6 +40,7 @@ const VALID_SECTIONS = [
   "search",
   "integrations",
   "social",
+  "roles",
   "advanced",
 ] as const;
 
@@ -72,6 +74,8 @@ export function SettingsPage() {
         <IntegrationsPanel />
       ) : section === "social" ? (
         <SocialAccountsPanel />
+      ) : section === "roles" ? (
+        <RolesPanel />
       ) : section === "advanced" ? (
         <AdvancedPanel />
       ) : (

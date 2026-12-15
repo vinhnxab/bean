@@ -10,6 +10,7 @@ import {
   MessageCircleIcon,
   MicIcon,
   SearchIcon,
+  ShieldCheckIcon,
   SlidersIcon,
   XIcon,
 } from "lucide-react";
@@ -75,6 +76,11 @@ const SETTINGS_SECTIONS: {
     to: "/settings/social",
     labelKey: "settings.section.social",
     icon: XIcon,
+  },
+  {
+    to: "/settings/roles",
+    labelKey: "settings.section.roles",
+    icon: ShieldCheckIcon,
   },
   {
     to: "/settings/advanced",

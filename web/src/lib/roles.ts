@@ -11,6 +11,8 @@ import type { MessageKey } from "@/i18n/vi";
  */
 const ROLE_NAME_KEYS: Readonly<Record<string, MessageKey>> = {
   admin: "hub.roleName.admin",
+  administrator: "hub.roleName.administrator",
+  designer: "hub.roleName.designer",
   monitor: "hub.roleName.monitor",
   developer: "hub.roleName.developer",
   marketing: "hub.roleName.marketing",
@@ -24,6 +26,8 @@ const ROLE_NAME_KEYS: Readonly<Record<string, MessageKey>> = {
  *  với `ROLE_NAME_KEYS` để hai nơi không trôi nhau khi thêm role. */
 const ROLE_DESC_KEYS: Readonly<Record<string, MessageKey>> = {
   admin: "hub.roleDesc.admin",
+  administrator: "hub.roleDesc.administrator",
+  designer: "hub.roleDesc.designer",
   monitor: "hub.roleDesc.monitor",
   developer: "hub.roleDesc.developer",
   marketing: "hub.roleDesc.marketing",

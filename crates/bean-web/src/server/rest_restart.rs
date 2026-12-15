@@ -41,6 +41,15 @@ pub(super) fn restart_status(state: &WebState) -> RestartStatusDto {
                 pending.join(", ")
             ));
         }
+        // M38: `[[roles]]` + `agent.user_roles` không có dòng trong bảng SETTINGS
+        // (cấu trúc mảng, không phải khoá vô hướng) — so trực tiếp đĩa với RAM.
+        if let Ok((disk_roles, disk_user_roles)) = service.read_roles_on_disk()
+            && (disk_roles != state.config.roles
+                || disk_user_roles != state.config.agent.user_roles)
+        {
+            reasons
+                .push("bảng role RBAC đã thay đổi trên đĩa — khởi động lại để áp dụng".to_string());
+        }
     }
     if let Some(marker) = bean_update::read_pending_marker(&state.config.data.dir) {
         reasons.push(format!(

@@ -1421,6 +1421,86 @@ pub struct RoleDto {
     pub allowed_tool_tags: Vec<String>,
 }
 
+/// Request tạo role mới — `POST /api/settings/roles`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RoleCreateRequest {
+    /// Tên role (kebab-case, không trùng).
+    pub name: String,
+    /// Tag được cấp.
+    #[serde(default)]
+    pub tool_tags: Vec<String>,
+    /// Tag bị cấm cứng.
+    #[serde(default)]
+    pub forbid_tags: Vec<String>,
+    /// Danh sách trắng tag.
+    #[serde(default)]
+    pub allowed_tool_tags: Vec<String>,
+    /// Ghi đè context budget cho role này.
+    #[serde(default)]
+    pub context_budget_tokens: Option<u32>,
+    /// Ghi đè daily token budget cho role này.
+    #[serde(default)]
+    pub daily_token_budget: Option<u64>,
+    /// Mật khẩu tài khoản (step-up D19.5).
+    pub password: String,
+}
+
+/// Request sửa role — `PUT /api/settings/roles/{name}`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RoleUpdateRequest {
+    /// Tag được cấp (ghi đè toàn bộ).
+    #[serde(default)]
+    pub tool_tags: Vec<String>,
+    /// Tag bị cấm cứng (ghi đè toàn bộ).
+    #[serde(default)]
+    pub forbid_tags: Vec<String>,
+    /// Danh sách trắng tag (ghi đè toàn bộ).
+    #[serde(default)]
+    pub allowed_tool_tags: Vec<String>,
+    /// Ghi đè context budget.
+    #[serde(default)]
+    pub context_budget_tokens: Option<u32>,
+    /// Ghi đè daily token budget.
+    #[serde(default)]
+    pub daily_token_budget: Option<u64>,
+    /// Mật khẩu tài khoản (step-up D19.5).
+    pub password: String,
+}
+
+/// Request gán identity → role — `POST /api/settings/roles/assignments`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RoleAssignmentsRequest {
+    /// Map `user_id` (`web:admin`, `telegram:123`…) → tên role.
+    pub user_roles: std::collections::BTreeMap<String, String>,
+    /// Mật khẩu tài khoản (step-up D19.5).
+    pub password: String,
+}
+
+/// Request xoá role — `DELETE /api/settings/roles/{name}` (password qua query).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RoleDeleteRequest {
+    /// Mật khẩu tài khoản (step-up D19.5).
+    pub password: String,
+}
+
+/// Response chung cho mutation role — trả snapshot roles mới + cờ restart.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RoleMutateResponse {
+    /// Danh sách role sau khi ghi đĩa.
+    pub roles: Vec<RoleDto>,
+    /// Map identity → role (`agent.user_roles`) sau khi ghi đĩa.
+    pub user_roles: std::collections::BTreeMap<String, String>,
+    /// RBAC có bật không.
+    pub rbac_enabled: bool,
+    /// Cần restart Bean để áp dụng (luôn `true` vì role thay đổi config RAM).
+    pub restart_required: bool,
+}
+
 /// Kênh web (`[web]`) — chỉ những thứ người vận hành cần biết, không có secret.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

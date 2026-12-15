@@ -12,6 +12,9 @@ import type {
 } from "@/api/bindings";
 import { api, type SecretPutRequestPayload } from "@/api/client";
 import type { HostModeRequest } from "@/api/generated/HostModeRequest";
+import type { RoleAssignmentsRequest } from "@/api/generated/RoleAssignmentsRequest";
+import type { RoleCreateRequest } from "@/api/generated/RoleCreateRequest";
+import type { RoleUpdateRequest } from "@/api/generated/RoleUpdateRequest";
 import { queryKeys } from "@/features/auth/queries";
 
 export type { SecretSlotDto, SettingDto };
@@ -110,6 +113,71 @@ export function useSetHostMode() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
       void queryClient.invalidateQueries({ queryKey: queryKeys.hostMode });
+    },
+  });
+}
+
+/** Bảng role RBAC + map gán identity (M38) — đọc từ đĩa, mọi user đã đăng nhập. */
+export function useRoles() {
+  return useQuery({
+    queryKey: queryKeys.roles,
+    queryFn: ({ signal }) => api.roles(signal),
+  });
+}
+
+/**
+ * Tạo role mới (M38) — admin + step-up mật khẩu, ghi `bean.toml` + validate.
+ * Vô hiệu `roles` + `system` (màn Status đọc roles từ system) + `status`
+ * (banner restart đọc từ status).
+ */
+export function useCreateRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: RoleCreateRequest) => api.createRole(request),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.roles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.status });
+    },
+  });
+}
+
+/** Sửa role (M38) — xem `useCreateRole` về cache. */
+export function useUpdateRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, request }: { name: string; request: RoleUpdateRequest }) =>
+      api.updateRole(name, request),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.roles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.status });
+    },
+  });
+}
+
+/** Xoá role (M38) — xem `useCreateRole` về cache. */
+export function useDeleteRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, password }: { name: string; password: string }) => api.deleteRole(name, password),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.roles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.status });
+    },
+  });
+}
+
+/** Gán lại toàn bộ map identity → role (M38) — xem `useCreateRole` về cache. */
+export function useSetRoleAssignments() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: RoleAssignmentsRequest) => api.setRoleAssignments(request),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.roles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.system });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.status });
     },
   });
 }

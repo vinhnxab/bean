@@ -28,6 +28,7 @@ use bean_security::CapWorkspace;
 use bean_skills::SkillCatalog;
 use bean_tools::ToolRegistry;
 use bean_tools::builtin::files::tool::{read_file, write_file};
+use bean_types::ADMIN_ROLE;
 use bean_types::config::RoleConfig;
 use bean_types::{Config, LlmResponse, ToolCall};
 use bean_web::{
@@ -80,7 +81,7 @@ fn config_for(data: &Path, workspace: &Path, viewer: Option<(&str, &str)>) -> Co
             .insert(user.to_string(), role_name.to_string());
         config.agent.allowed_users = vec![user.to_string()];
         config.web.user_id = user.to_string();
-        config.roles = vec![role("admin", &["*"]), role("dev", &["dev-read"])];
+        config.roles = vec![role(ADMIN_ROLE, &["*"]), role("dev", &["dev-read"])];
     }
     config.validate().unwrap();
     config
@@ -90,9 +91,14 @@ fn config_for(data: &Path, workspace: &Path, viewer: Option<(&str, &str)>) -> Co
 /// `apply = restart` thật (`agent.workspace`, tier B) để test lý do "cấu hình
 /// đã ghi đĩa nhưng chưa hiệu lực".
 fn write_config_file(path: &Path, workspace: &Path) {
+    // Bảng role trên đĩa phải **khớp RAM** để test này chỉ đo marker + khoá
+    // scalar lệch đĩa — nếu khác, reason "bảng role RBAC" sẽ lẫn vào kết quả.
     std::fs::write(
         path,
-        format!("[agent]\nworkspace = \"{}\"\n", workspace.display()),
+        format!(
+            "[agent]\nworkspace = \"{}\"\n\n[agent.user_roles]\n\"web:admin\" = \"{ADMIN_ROLE}\"\n\n[[roles]]\nname = \"{ADMIN_ROLE}\"\ntool_tags = [\"*\"]\n\n[[roles]]\nname = \"dev\"\ntool_tags = [\"dev-read\"]\n",
+            workspace.display()
+        ),
     )
     .unwrap();
 }
@@ -289,7 +295,7 @@ async fn restart_blocked_while_run_active() {
         "write_file",
         serde_json::json!({"path": "x.txt", "content": "hi"}),
     )])];
-    let fx = build(Some(("web:admin", "admin")), false, responses);
+    let fx = build(Some(("web:admin", ADMIN_ROLE)), false, responses);
     let token = login(&fx.app).await;
     fx.router
         .submit(bean_core::Incoming::new(
@@ -310,7 +316,7 @@ async fn restart_blocked_while_run_active() {
 
 #[tokio::test]
 async fn restart_happy_path_202_then_pending_conflict() {
-    let fx = build(Some(("web:admin", "admin")), false, Vec::new());
+    let fx = build(Some(("web:admin", ADMIN_ROLE)), false, Vec::new());
     let token = login(&fx.app).await;
     let (status, body) = post_restart(&fx.app, Some(&token), None).await;
     assert_eq!(status, StatusCode::ACCEPTED, "body: {body}");
@@ -326,7 +332,7 @@ async fn restart_happy_path_202_then_pending_conflict() {
 
 #[tokio::test]
 async fn status_is_clean_when_nothing_pending() {
-    let fx = build(Some(("web:admin", "admin")), false, Vec::new());
+    let fx = build(Some(("web:admin", ADMIN_ROLE)), false, Vec::new());
     let token = login(&fx.app).await;
     let status = get_status(&fx.app, &token).await;
     assert_eq!(
@@ -341,7 +347,7 @@ async fn status_is_clean_when_nothing_pending() {
 
 #[tokio::test]
 async fn status_reports_marker_and_pending_config_keys() {
-    let fx = build(Some(("web:admin", "admin")), true, Vec::new());
+    let fx = build(Some(("web:admin", ADMIN_ROLE)), true, Vec::new());
     bean_update::write_pending_marker(&fx.data_dir, "v1.2.3").unwrap();
 
     let token = login(&fx.app).await;
