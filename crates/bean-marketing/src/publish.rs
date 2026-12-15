@@ -74,6 +74,18 @@ pub enum PublishError {
         /// Nền tảng thiếu đích đăng.
         platform: String,
     },
+    /// Nội dung vượt quá giới hạn ký tự của nền tảng — tool từ chối ngay, không gọi mạng.
+    #[error(
+        "nội dung quá dài cho nền tảng `{platform}`: {actual} ký tự (giới hạn {limit}) — hãy cắt ngắn trước khi đăng"
+    )]
+    TextTooLong {
+        /// Nền tảng bị vượt giới hạn.
+        platform: String,
+        /// Giới hạn ký tự của nền tảng.
+        limit: usize,
+        /// Độ dài thực tế của nội dung (ký tự).
+        actual: usize,
+    },
     /// Lỗi HTTP/SSRF đã lọc (không chứa token).
     #[error("{0}")]
     Http(#[from] SsrfError),
@@ -111,6 +123,7 @@ impl PublishError {
             Self::MissingToken(_) => Cow::Borrowed("missing_token"),
             Self::MissingHandle => Cow::Borrowed("missing_handle"),
             Self::NoEndpoint { .. } => Cow::Borrowed("no_endpoint"),
+            Self::TextTooLong { .. } => Cow::Borrowed("text_too_long"),
             Self::Http(_) => Cow::Borrowed("http_error"),
             Self::HttpStatus { status, .. } => Cow::Owned(format!("http_{status}")),
             Self::NotUtf8 => Cow::Borrowed("not_utf8"),
@@ -200,9 +213,49 @@ fn truncate_chars(text: &str, max: usize) -> String {
     format!("{cut}…")
 }
 
-/// Preset đích đăng cho nền tảng có API thuần văn bản: `(URL, trường nội dung)`.
-/// Nền tảng không có preset (`tiktok`, `youtube`…) vẫn có thể dùng `account.endpoint`
-/// (proxy/Zapier) thay vì preset.
+/// Giới hạn độ dài nội dung đăng theo từng nền tảng (số ký tự) — dùng để
+/// từ chối ngay trước khi gọi mạng, không tốn lượt API.
+///
+/// Các con số tham khảo 2026 (nền tảng có thể thay đổi; bean chỉ dùng preset
+/// thông thường, nền tảng vẫn tự chặn bài quá dài và trả lỗi về):
+/// - facebook: 63.206 ký tự (bài văn bản trên trang)
+/// - tiktok: 2.200 ký tự (nếu nền tảng hỗ trợ post text — hiện chủ yếu là video)
+/// - youtube: mô tả 5.000 ký tự (tiêu đề 100, dùng `title` nếu có)
+/// - x: 280 ký tự (tài khoản thường; X Premium 2.500 — bean coi là 280)
+fn validate_text_for_platform(platform: &str, text: &str) -> Result<(), PublishError> {
+    let len = text.chars().count();
+    let (limit, _label) = match platform {
+        "facebook" => (63_206, "bài đăng Facebook"),
+        "tiktok" => (2_200, "bài đăng TikTok"),
+        "youtube" => (5_000, "mô tả YouTube"),
+        "x" => (280, "bài đăng X"),
+        _ => return Ok(()), // nền tảng chưa có preset ⇒ để nền tảng tự chặn
+    };
+    if len > limit {
+        return Err(PublishError::TextTooLong {
+            platform: platform.to_string(),
+            limit,
+            actual: len,
+        });
+    }
+    Ok(())
+}
+
+/// Preset đích đăng cho nền tảng: `(URL, trường nội dung JSON)`.
+///
+/// # Mien phi va dieu kien API (2026)
+/// - facebook: Graph API /v21.0/{page-id}/feed — mien phi, nhung can Facebook
+///   Developer app da duoc duyet quyen pages_manage_posts + pages_show_list,
+///   va handle phai la ID trang (page ID), khong phai username.
+/// - tiktok: Open API /v2/post/publish/video/init/ — chi upload video,
+///   khong don gian la post text. Can TikTok developer app da duyet, free tier
+///   rat han che (hang chuc video/ngay). De post text/image can API khac.
+/// - youtube: Data API v3 /v3/videos — mien phi 10.000 quota/ngay,
+///   nhung endpoint nay dang cho upload video (multipart), khong phai post
+///   text thuan. De post bai cong dong (community post) can API khac.
+///
+/// Nen tai tam chua co preset van co the dung account.endpoint (proxy/Zapier/Make)
+/// thay vi preset.
 fn platform_preset(platform: &str, handle: &str) -> Result<(String, String), PublishError> {
     match platform {
         "x" => Ok(("https://api.x.com/2/tweets".into(), "text".into())),
@@ -410,6 +463,9 @@ impl PublishClient {
             .find(|account| account.id == id)
             .ok_or(PublishError::AccountNotFound(id))?;
 
+        // Validate do dai noi dung theo moi nen tang (truoc khi goi mang).
+        validate_text_for_platform(&account.platform, &params.text)?;
+
         let (url, field) = if account.endpoint.trim().is_empty() {
             platform_preset(&account.platform, &account.handle)?
         } else {
@@ -455,13 +511,13 @@ impl PublishClient {
 pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
     let configured = client.is_configured() || client.accounts.is_some();
     let description = if configured {
-        "Đăng nội dung lên nền tảng marketing (qua cấu hình toàn cục hoặc một tài khoản \
-         trong sổ — dùng social_accounts_list để lấy account_id). HÀNH ĐỘNG KHÔNG HOÀN TÁC — \
-         luôn cần xác nhận người dùng trước khi chạy."
+        "Dang noi dung len cac nen tang marketing (Facebook, TikTok, YouTube, X...) \
+         qua tai khoan trong so — dung social_accounts_list de lay account_id. \
+         HANH DONG KHONG HOAN TAC — luon can xac nhan nguoi dung truoc khi chay."
     } else {
-        "Đăng nội dung lên nền tảng marketing. HIỆN CHƯA CẤU HÌNH — cần đặt \
-         [marketing].base_url và biến credential trong bean.toml, hoặc nhờ admin thêm \
-         tài khoản vào sổ (UI Marketing)."
+        "Dang noi dung len cac nen tang marketing (Facebook, TikTok, YouTube, X...). \
+         HIEU CHUA CAU HINH — can nhap them tai khoan vao so (UI Marketing) hoac \
+         cau hinh [marketing].base_url trong bean.toml."
     };
     let spec = ToolSpec::new(
         "marketing_publish",
@@ -655,5 +711,27 @@ mod tests {
     fn describe_publish_http_keeps_other_ssrf_errors() {
         let rendered = describe_publish_http(SsrfError::MissingHost).to_string();
         assert_eq!(rendered, "URL không có host");
+    }
+
+    #[test]
+    fn validate_text_for_platform_cham_ket_qua() {
+        // facebook: dưới hạn ⇒ ok.
+        assert!(validate_text_for_platform("facebook", "xin chào").is_ok());
+        // facebook: vượt 63.206 ⇒ lỗi.
+        let dai = "a".repeat(63_207);
+        let err = validate_text_for_platform("facebook", &dai).unwrap_err();
+        assert!(matches!(err, PublishError::TextTooLong { .. }));
+        assert_eq!(err.code(), Cow::Borrowed("text_too_long"));
+        // tiktok: 2.200.
+        assert!(validate_text_for_platform("tiktok", &"b".repeat(2_200)).is_ok());
+        assert!(validate_text_for_platform("tiktok", &"c".repeat(2_201)).is_err());
+        // youtube: 5.000.
+        assert!(validate_text_for_platform("youtube", &"d".repeat(5_000)).is_ok());
+        assert!(validate_text_for_platform("youtube", &"e".repeat(5_001)).is_err());
+        // x: 280.
+        assert!(validate_text_for_platform("x", &"f".repeat(280)).is_ok());
+        assert!(validate_text_for_platform("x", &"g".repeat(281)).is_err());
+        // nền tảng không có preset ⇒ để nền tảng tự chặn ⇒ ok.
+        assert!(validate_text_for_platform("instagram", "whatever").is_ok());
     }
 }
