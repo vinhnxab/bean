@@ -48,15 +48,16 @@ impl<'a> Agent<'a> {
         match store.compact(session, llm, config).await {
             Ok(()) => {}
             Err(StoreError::BudgetExceeded { used, limit }) => {
-                return finish_with_notice(
+                return finish_with_notice(FinishNoticeCtx {
                     store,
                     session,
-                    state.take_transcript().await,
-                    budget_notice(used, limit),
-                    EndReason::BudgetExceeded,
-                    state.tool_call_count,
-                    state.loaded_skills_snapshot().await,
-                )
+                    transcript: state.take_transcript().await,
+                    text: budget_notice(used, limit),
+                    ended: EndReason::BudgetExceeded,
+                    tool_call_count: state.tool_call_count,
+                    loaded_skills: state.loaded_skills_snapshot().await,
+                    risks: state.risk_notes_snapshot().await,
+                })
                 .await;
             }
             Err(error) => return Err(error.into()),
@@ -133,15 +134,16 @@ impl<'a> Agent<'a> {
                 match budget_error {
                     Ok(()) => {}
                     Err(StoreError::BudgetExceeded { used, limit }) => {
-                        return finish_with_notice(
+                        return finish_with_notice(FinishNoticeCtx {
                             store,
                             session,
-                            state.take_transcript().await,
-                            budget_notice(used, limit),
-                            EndReason::BudgetExceeded,
-                            state.tool_call_count,
-                            state.loaded_skills_snapshot().await,
-                        )
+                            transcript: state.take_transcript().await,
+                            text: budget_notice(used, limit),
+                            ended: EndReason::BudgetExceeded,
+                            tool_call_count: state.tool_call_count,
+                            loaded_skills: state.loaded_skills_snapshot().await,
+                            risks: state.risk_notes_snapshot().await,
+                        })
                         .await;
                     }
                     Err(error) => return Err(error.into()),
@@ -160,15 +162,16 @@ impl<'a> Agent<'a> {
                     )
                     .await
             {
-                return finish_with_notice(
+                return finish_with_notice(FinishNoticeCtx {
                     store,
                     session,
-                    state.take_transcript().await,
-                    budget_notice(used, limit),
-                    EndReason::BudgetExceeded,
-                    state.tool_call_count,
-                    state.loaded_skills_snapshot().await,
-                )
+                    transcript: state.take_transcript().await,
+                    text: budget_notice(used, limit),
+                    ended: EndReason::BudgetExceeded,
+                    tool_call_count: state.tool_call_count,
+                    loaded_skills: state.loaded_skills_snapshot().await,
+                    risks: state.risk_notes_snapshot().await,
+                })
                 .await;
             }
             // (M21.5) **Lọc danh sách tool TRƯỚC khi dựng request tới LLM** — không lọc sau khi
@@ -193,15 +196,16 @@ impl<'a> Agent<'a> {
                     .await?;
             let used = u64::from(role_usage.total());
             if used > role_budget {
-                return finish_with_notice(
+                return finish_with_notice(FinishNoticeCtx {
                     store,
                     session,
-                    state.take_transcript().await,
-                    budget_notice(used, role_budget),
-                    EndReason::BudgetExceeded,
-                    state.tool_call_count,
-                    state.loaded_skills_snapshot().await,
-                )
+                    transcript: state.take_transcript().await,
+                    text: budget_notice(used, role_budget),
+                    ended: EndReason::BudgetExceeded,
+                    tool_call_count: state.tool_call_count,
+                    loaded_skills: state.loaded_skills_snapshot().await,
+                    risks: state.risk_notes_snapshot().await,
+                })
                 .await;
             }
             let is_final = resp.tool_calls.is_empty();
@@ -217,15 +221,16 @@ impl<'a> Agent<'a> {
             // Không ghi message rỗng vào DB: thay bằng thông báo nêu đúng nguyên nhân, để vừa
             // cho người đọc biết, vừa cho lượt sau của model biết phải làm gì.
             if is_final && final_text.trim().is_empty() {
-                return finish_with_notice(
+                return finish_with_notice(FinishNoticeCtx {
                     store,
                     session,
-                    state.take_transcript().await,
-                    empty_response_notice(resp.stop),
-                    EndReason::EmptyResponse,
-                    state.tool_call_count,
-                    state.loaded_skills_snapshot().await,
-                )
+                    transcript: state.take_transcript().await,
+                    text: empty_response_notice(resp.stop),
+                    ended: EndReason::EmptyResponse,
+                    tool_call_count: state.tool_call_count,
+                    loaded_skills: state.loaded_skills_snapshot().await,
+                    risks: state.risk_notes_snapshot().await,
+                })
                 .await;
             }
 
@@ -240,6 +245,7 @@ impl<'a> Agent<'a> {
                     ended: EndReason::Final,
                     tool_call_count: state.tool_call_count,
                     loaded_skills: state.loaded_skills_snapshot().await.into_iter().collect(),
+                    risks: state.risk_notes_snapshot().await,
                     transcript: state.take_transcript().await,
                     audio_base64: None,
                     mime: None,
@@ -283,28 +289,44 @@ impl<'a> Agent<'a> {
             "Đã dừng sau {} bước: đã đạt giới hạn số bước. Hãy nói tiếp nếu muốn tôi tiếp tục.",
             config.agent.max_steps
         );
-        finish_with_notice(
+        finish_with_notice(FinishNoticeCtx {
             store,
             session,
-            state.take_transcript().await,
+            transcript: state.take_transcript().await,
             text,
-            EndReason::MaxSteps,
-            state.tool_call_count,
-            state.loaded_skills_snapshot().await,
-        )
+            ended: EndReason::MaxSteps,
+            tool_call_count: state.tool_call_count,
+            loaded_skills: state.loaded_skills_snapshot().await,
+            risks: state.risk_notes_snapshot().await,
+        })
         .await
     }
 }
 
-async fn finish_with_notice(
-    store: &dyn Store,
+/// Ngữ cảnh kết thúc lượt kèm thông báo — gom tham số của [`finish_with_notice`]
+/// để tránh quá nhiều đối số hàm (clippy::too_many_arguments).
+struct FinishNoticeCtx<'a> {
+    store: &'a dyn Store,
     session: bean_types::SessionId,
-    mut transcript: Vec<Message>,
+    transcript: Vec<Message>,
     text: String,
     ended: EndReason,
     tool_call_count: usize,
     loaded_skills: BTreeSet<String>,
-) -> Result<RunOutcome, AgentError> {
+    risks: Vec<String>,
+}
+
+async fn finish_with_notice(ctx: FinishNoticeCtx<'_>) -> Result<RunOutcome, AgentError> {
+    let FinishNoticeCtx {
+        store,
+        session,
+        mut transcript,
+        text,
+        ended,
+        tool_call_count,
+        loaded_skills,
+        risks,
+    } = ctx;
     // finish_with_notice sở hữu Vec riêng (đã take từ TurnState) nên ghi trực tiếp;
     // helper `append_run_message` chỉ nhận khoá transcript của TurnState.
     let message = Message::assistant(Some(text.clone()), Vec::new());
@@ -316,6 +338,7 @@ async fn finish_with_notice(
         ended,
         tool_call_count,
         loaded_skills: loaded_skills.into_iter().collect(),
+        risks,
         transcript,
         audio_base64: None,
         mime: None,

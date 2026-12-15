@@ -31,6 +31,7 @@ use bean_security::checkpoint::CheckpointStore;
 use bean_security::policy::SessionPolicy;
 use bean_tools::{AlertSink, SubagentReport, SubagentRequest, SubagentRunner, ToolRegistry};
 use bean_types::{Config, PlanStep, Risk, SessionId};
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use super::{AgentError, EndReason, RunTurnArgs, run_turn_outcome};
@@ -43,6 +44,10 @@ pub const SUBAGENT_CHANNEL: &str = "subagent";
 
 /// Trần ký tự của đoạn task lấy làm tiêu đề session agent con.
 const TITLE_TASK_CHARS: usize = 60;
+
+/// Số agent con tối đa chạy đồng thời trong một lượt Manager — tránh việc model
+/// spawn chục worker cùng lúc gây quá tải store/LLM.
+pub(crate) const MAX_CONCURRENT_SUBAGENTS: usize = 4;
 
 /// Dispatcher sub-agent — phụ thuộc dài hạn của Manager + ngữ cảnh riêng của run.
 pub(crate) struct SubagentDispatcher {
@@ -72,6 +77,8 @@ pub(crate) struct SubagentDispatcher {
     /// (D30) Plan mode kế thừa từ lượt Manager: agent con bị chặn ghi như cha —
     /// nếu không, `spawn_agent` (Safe) sẽ trở thành đường vòng qua gate của Manager.
     plan_mode: bool,
+    /// Semaphore giới hạn số agent con chạy đồng thời trong lượt này.
+    semaphore: Arc<Semaphore>,
 }
 
 impl SubagentDispatcher {
@@ -90,6 +97,7 @@ impl SubagentDispatcher {
         parent_chat_id: String,
         plan_mode: bool,
         parent_policy: Arc<SessionPolicy>,
+        max_concurrent_subagents: usize,
     ) -> Self {
         Self {
             store,
@@ -104,6 +112,7 @@ impl SubagentDispatcher {
             parent_chat_id,
             plan_mode,
             parent_policy,
+            semaphore: Arc::new(Semaphore::new(max_concurrent_subagents)),
         }
     }
 }
@@ -115,6 +124,10 @@ impl SubagentRunner for SubagentDispatcher {
         request: SubagentRequest,
         cancel: CancellationToken,
     ) -> Result<SubagentReport, String> {
+        // Giới hạn số agent con chạy đồng thời; chờ permit trước khi vào vòng lặp.
+        let _permit = self.semaphore.acquire().await.map_err(|error| {
+            format!("semaphore agent con bị đóng trước khi có thể chạy: {error}")
+        })?;
         // (a) Role phải tồn tại trong [[roles]] — fail-closed kể cả khi RBAC tắt
         // (tắt RBAC không có nghĩa cho phép bịa role tuỳ ý).
         let Some(_) = self.config.role(&request.role) else {
@@ -211,7 +224,7 @@ impl SubagentRunner for SubagentDispatcher {
                 Ok(SubagentReport {
                     status: status.to_string(),
                     summary: outcome.text,
-                    risks: Vec::new(),
+                    risks: outcome.risks,
                     session_id: Some(child_session.get()),
                 })
             }
@@ -259,8 +272,9 @@ fn summarize(task: &str) -> String {
     title
 }
 
-/// Io của agent con: **im lặng** với mọi sự kiện hiển thị (Manager đã trình bày
-/// tiến trình của mình), chỉ forward confirm và hành vi background lên parent.
+/// Io của agent con: forward tiến trình (text, tool start/end) lên parent với
+/// tiền tố `[subagent {role}]` để UI phân biệt hoạt động của worker so với Manager.
+/// Confirm và hành vi background cũng forward lên parent như trước.
 struct SubagentIo {
     parent: Arc<dyn RunIo>,
     role: String,
@@ -269,12 +283,46 @@ struct SubagentIo {
 
 #[async_trait]
 impl RunIo for SubagentIo {
-    fn on_text(&self, _text: &str) {}
-    fn on_text_delta(&self, _delta: &str, _index: u32, _reset: bool) {}
-    fn on_reasoning_delta(&self, _delta: &str, _index: u32, _reset: bool) {}
-    fn on_tool_start(&self, _id: &str, _tool: &str, _risk: Risk, _summary: &str, _args: &str) {}
-    fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
-    fn on_plan(&self, _steps: &[PlanStep]) {}
+    fn on_text(&self, text: &str) {
+        self.parent
+            .on_text(&format!("[subagent {}] {}", self.role, text));
+    }
+
+    fn on_text_delta(&self, delta: &str, index: u32, reset: bool) {
+        self.parent
+            .on_text_delta(&format!("[subagent {}] {}", self.role, delta), index, reset);
+    }
+
+    fn on_reasoning_delta(&self, delta: &str, index: u32, reset: bool) {
+        self.parent.on_reasoning_delta(
+            &format!("[subagent {}] {}", self.role, delta),
+            index,
+            reset,
+        );
+    }
+
+    fn on_tool_start(&self, id: &str, tool: &str, risk: Risk, summary: &str, args: &str) {
+        self.parent.on_tool_start(
+            id,
+            &format!("[subagent {}] {}", self.role, tool),
+            risk,
+            summary,
+            args,
+        );
+    }
+
+    fn on_tool_end(&self, id: &str, tool: &str, ok: bool, output: &str) {
+        self.parent.on_tool_end(
+            id,
+            &format!("[subagent {}] {}", self.role, tool),
+            ok,
+            output,
+        );
+    }
+
+    fn on_plan(&self, steps: &[PlanStep]) {
+        self.parent.on_plan(steps);
+    }
 
     async fn confirm(&self, mut ask: ConfirmAsk<'_>) -> Option<Decision> {
         // Forward lên parent — RouterIo tự sinh confirm_id nên không đụng id; tiền tố

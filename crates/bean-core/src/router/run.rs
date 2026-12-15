@@ -165,6 +165,7 @@ impl Router {
                 // (D32) Agent con dùng chung policy phiên với Manager — allow của
                 // người dùng không bị reset mỗi lần spawn.
                 policy.clone(),
+                crate::agent::subagent::MAX_CONCURRENT_SUBAGENTS,
             )));
         let result = run_turn_outcome(RunTurnArgs {
             store: self.inner.store.as_ref(),

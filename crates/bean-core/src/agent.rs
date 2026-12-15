@@ -212,6 +212,8 @@ struct TurnState {
     /// `request_plan_approval` được duyệt mới flip. `Arc<AtomicBool>` vì task tool
     /// song song cùng đọc; chỉ task duyệt kế hoạch (tuần tự) ghi.
     plan_approved: Arc<AtomicBool>,
+    /// Ghi chú rủi ro phát sinh trong lượt: mỗi lần tool Confirm/Dangerous thực thi (hoặc bị từ chối) thêm một dòng. Dùng để báo cáo SubagentReport.risks.
+    risk_notes: Arc<tokio::sync::Mutex<Vec<String>>>,
     /// (D30) Kế hoạch gần nhất model đã gửi qua `update_plan` — nguồn prompt khi
     /// model xin duyệt kế hoạch, để model không tự bịa lại danh sách bước trong
     /// tham số `request_plan_approval`.
@@ -227,6 +229,16 @@ impl TurnState {
     /// Snapshot skill đã nạp trong lượt (kết thúc lượt).
     async fn loaded_skills_snapshot(&self) -> BTreeSet<String> {
         self.loaded_skills.lock().await.clone()
+    }
+
+    /// Snapshot ghi chú rủi ro (kết thúc lượt).
+    async fn risk_notes_snapshot(&self) -> Vec<String> {
+        self.risk_notes.lock().await.clone()
+    }
+
+    /// Thêm một ghi chú rủi ro khi tool Confirm/Dangerous thực thi hoặc bị từ chối.
+    async fn push_risk_note(&self, note: String) {
+        self.risk_notes.lock().await.push(note);
     }
 }
 
@@ -257,6 +269,8 @@ pub struct RunOutcome {
     pub tool_call_count: usize,
     /// Tên skill được load thành công trong lượt này.
     pub loaded_skills: Vec<String>,
+    /// Ghi chú rủi ro phát sinh trong lượt (tool Confirm/Dangerous đã gọi hoặc bị từ chối).
+    pub risks: Vec<String>,
     /// Chỉ chứa message của lượt này, dùng làm bằng chứng cho reflection.
     pub transcript: Vec<Message>,
     /// Audio cuối cùng dưới dạng base64, nếu có (push-to-talk).

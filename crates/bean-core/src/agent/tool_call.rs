@@ -2,7 +2,7 @@
 //! ghi audit và trả về `Message` kết quả (`Agent::run_tool_call`).
 
 use super::audit::{record_audit, record_hook_audit};
-use super::confirm::build_confirm_prompt;
+use super::confirm::{ConfirmAction, PolicyDecisionCtx, handle_policy_decision};
 use super::exec::ExecResult;
 use super::exec::ensure_run_checkpoint;
 use super::hooks::{HookPayload, truncate_hook_output};
@@ -308,123 +308,27 @@ impl<'a> Agent<'a> {
         // Kết quả ghi audit cho lời gọi này (mục 15.8) — điền dần rồi ghi DUY NHẤT
         // một lần ở cuối khối (trừ nhánh deny `continue` — ghi ngay trong nhánh).
         let mut audit = entry_now(session.get(), channel, &call.name, &call.args);
-        match decision {
-            PolicyDecision::Allowed => {
-                audit.decision = "allow";
-                audit.decided_by = if project_allowed {
-                    "project_allow"
-                } else {
-                    "policy"
-                }
-                .into();
-            }
-            PolicyDecision::NeedsConfirm { allow_in_session } => {
-                if cancel.is_cancelled() {
-                    append_run_message(
-                        store,
-                        session,
-                        &state.transcript,
-                        Message::tool_error(call.id.clone(), CANCELLED_MSG),
-                    )
-                    .await?;
-                    io.on_tool_end(&call.id, &call.name, false, CANCELLED_MSG);
-                    audit.decision = "deny";
-                    audit.decided_by = "cancelled".into();
-                    record_audit(audit_log.as_ref(), &audit);
-                    return Ok(());
-                }
-                let prompt = build_confirm_prompt(
-                    tool.as_deref(),
-                    ctx.workspace.as_ref(),
-                    call,
-                    &args_preview,
-                    state.checkpoint.lock().await.clone(),
-                )
-                .await;
-                // (D32) Hiện tuỳ chọn "Luôn cho phép (project)" — điều kiện chi tiết
-                // `agent/project_allow::eligible`.
-                let allow_in_project = project_allow::eligible(risk, &call.name, &call.args);
-                let replied = if io.is_background() && untrusted {
-                    Some(Decision::Deny)
-                } else {
-                    // (S5) Role của run xin duyệt: vòng lặp biết chính xác qua
-                    // `permissions.role` — nguồn đúng hơn tra lại từ hàng đợi (khiến
-                    // confirm của agent con bị gắn nhầm về role của Manager). RBAC tắt
-                    // ⇒ `None`, giữ nguyên hành vi cũ (role chỉ là nhãn HUB).
-                    let role = config.rbac_enabled().then_some(permissions.role.as_str());
-                    io.confirm(ConfirmAsk {
-                        id: &call.id,
-                        tool: &call.name,
-                        risk,
-                        prompt: &prompt,
-                        allow_in_session,
-                        allow_in_project,
-                        timeout: CONFIRM_TIMEOUT,
-                        role,
-                    })
-                    .await
-                };
-                let actor = io.decision_actor();
-                match replied {
-                    Some(Decision::Allow) => {
-                        audit.decision = "allow";
-                        audit.decided_by = actor.unwrap_or_else(|| "user".into());
-                    }
-                    Some(Decision::AllowInSession) if allow_in_session => {
-                        session_policy.allow(&call.name);
-                        audit.decision = "allow_in_session";
-                        audit.decided_by = actor.unwrap_or_else(|| "user".into());
-                    }
-                    Some(Decision::AllowInProject) if allow_in_project => {
-                        let by = actor.unwrap_or_else(|| "user".into());
-                        // (D32) Cho phép luôn cho project: lưu DB (bền vững qua restart,
-                        // chia sẻ mọi user/agent con cùng project) + allow-in-session
-                        // cho phiên hiện tại để không tra DB lại trong lượt đang chạy.
-                        session_policy.allow(&call.name);
-                        let (label, decided_by) =
-                            project_allow::persist(store, project, &call.name, &by).await;
-                        audit.decision = label;
-                        audit.decided_by = decided_by;
-                    }
-                    Some(Decision::AllowInSession)
-                    | Some(Decision::AllowInProject)
-                    | Some(Decision::Deny) => {
-                        audit.decision = "deny";
-                        audit.decided_by = actor.unwrap_or_else(|| "user".into());
-                        record_audit(audit_log.as_ref(), &audit);
-                        let message = "Người dùng đã từ chối hành động này.".to_string();
-                        append_run_message(
-                            store,
-                            session,
-                            &state.transcript,
-                            Message::tool_error(call.id.clone(), message.clone()),
-                        )
-                        .await?;
-                        io.on_tool_end(&call.id, &call.name, false, &message);
-                        return Ok(());
-                    }
-                    None => {
-                        let message = if cancel.is_cancelled() {
-                            audit.decided_by = "cancelled".into();
-                            CANCELLED_MSG.to_string()
-                        } else {
-                            audit.decided_by = "timeout".into();
-                            "Hết thời gian chờ xác nhận — hành động bị từ chối.".to_string()
-                        };
-                        audit.decision = "deny";
-                        record_audit(audit_log.as_ref(), &audit);
-                        append_run_message(
-                            store,
-                            session,
-                            &state.transcript,
-                            Message::tool_error(call.id.clone(), message.clone()),
-                        )
-                        .await?;
-                        io.on_tool_end(&call.id, &call.name, false, &message);
-                        return Ok(());
-                    }
-                }
-            }
+        let policy_ctx = PolicyDecisionCtx {
+            call,
+            tool: tool.as_deref(),
+            workspace: ctx.workspace.as_ref(),
+            state,
+            session_policy,
+            store,
+            session,
+            project,
+            io: io.as_ref(),
+            cancel,
+            args_preview: &args_preview,
+            audit_log: audit_log.as_ref(),
+            untrusted_seen: state.untrusted_seen.load(Ordering::SeqCst),
+            rbac_role: config.rbac_enabled().then_some(permissions.role.as_str()),
+        };
+        match handle_policy_decision(decision, project_allowed, risk, policy_ctx, &mut audit)
+            .await?
+        {
+            ConfirmAction::Continue => {}
+            ConfirmAction::Stop => return Ok(()),
         }
 
         // (D26) Checkpoint workspace: chụp **một lần** cho mỗi lượt, trước tool đầu
@@ -441,6 +345,14 @@ impl<'a> Agent<'a> {
                 }
                 Ok(None) => {}
                 Err(error) => {
+                    if risk != Risk::Safe {
+                        state
+                            .push_risk_note(format!(
+                                "tool `{}` ({risk:?}) bị từ chối (không tạo được checkpoint)",
+                                call.name
+                            ))
+                            .await;
+                    }
                     let message = format!(
                         "Không tạo được checkpoint workspace trước khi chạy tool `{}`: {error}. \
                          Tool không được chạy vì an toàn. Hãy báo người dùng và dừng các hành động ghi.",
