@@ -22,7 +22,7 @@ allowed_users = ["web:admin", "cli:local", "telegram:123456789"]
 # (không thấy tool nào, kể cả tool an toàn). Đây là hành vi an toàn mặc định.
 #
 # [agent.user_roles]
-# "web:admin" = "admin"
+# "web:admin" = "administrator"
 # "telegram:123456789" = "developer"
 
 [data]
@@ -626,7 +626,7 @@ token_ttl_hours = 8760                   # 8760 = 1 năm; 0 = không hết hạn
 
 # Mỗi client là một danh tính riêng (`mcp-client:<name>`), tách hoàn toàn khỏi
 # `telegram:<id>` / `web:admin`: token của client bị lộ KHÔNG biến thành quyền của bạn.
-# `role` phải tồn tại trong `[[roles]]` và KHÔNG được là `admin` (validate chặn).
+# `role` phải tồn tại trong `[[roles]]` và KHÔNG được là `administrator` (validate chặn).
 # [[mcp_clients]]
 # name = "cline"
 # role = "monitor"
