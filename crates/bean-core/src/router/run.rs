@@ -147,6 +147,21 @@ impl Router {
                 return;
             }
         };
+        // (M40/D37) Provider chuyên trách theo role: role khai `provider`/`model` trong
+        // `[[roles]]` thì run này dùng provider đó thay vì provider toàn cục. Resolve
+        // lỗi chỉ warn + fallback global — không bao giờ chặn run (D37.2). RBAC tắt ⇒
+        // role "default" không có trong `[[roles]]` ⇒ giữ nguyên provider toàn cục.
+        let llm = match self.role_llm(&config, &permissions.role) {
+            Some(provider) => {
+                tracing::info!(
+                    run_id = %queued.run_id,
+                    role = %permissions.role,
+                    "run dùng provider chuyên trách theo role"
+                );
+                provider
+            }
+            None => llm,
+        };
         // (S3) Dispatcher sub-agent cho run này: snapshot config + io + cancel của
         // Manager. `None` (test/CLI/MCP) ⇒ `spawn_agent` trả lỗi rõ ràng.
         let subagents: Option<Arc<dyn bean_tools::SubagentRunner>> =
@@ -166,6 +181,13 @@ impl Router {
                 // người dùng không bị reset mỗi lần spawn.
                 policy.clone(),
                 crate::agent::subagent::MAX_CONCURRENT_SUBAGENTS,
+                // (M40/D37) Agent con resolve provider theo role của chính nó khi được spawn.
+                Some(Arc::new({
+                    let router = self.clone();
+                    move |config: &bean_types::config::Config, role: &str| {
+                        router.role_llm(config, role)
+                    }
+                })),
             )));
         let result = run_turn_outcome(RunTurnArgs {
             store: self.inner.store.as_ref(),

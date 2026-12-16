@@ -34,6 +34,7 @@ impl Router {
                 store,
                 registry,
                 llm: RwLock::new(llm),
+                role_llms: RwLock::new(HashMap::new()),
                 default_profile,
                 llm_state_path,
                 config_path,

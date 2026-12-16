@@ -25,6 +25,7 @@
 //! ├─ access.rs                accessor rbac / role / mcp / project
 //! ├─ validate.rs              validate lõi
 //! ├─ validate_integrations.rs validate tích hợp
+//! ├─ validators.rs            validator dùng chung (scope, origin, env, URL)
 //! └─ secrets.rs               resolve_* từ biến môi trường
 //! ```
 //!
@@ -85,6 +86,7 @@ mod validate_embedding;
 mod validate_hardware;
 mod validate_integrations;
 mod validate_voice;
+mod validators;
 mod voice;
 mod voice_state;
 
@@ -121,7 +123,7 @@ pub use settings_state::{
     settings_state_path_from_config,
 };
 pub use tools::{CheckpointConfig, SandboxConfig, SecurityConfig, ToolsConfig};
-pub use validate::validate_scope_value;
+pub use validators::validate_scope_value;
 pub use voice::VoiceConfig;
 pub use voice_state::{
     VOICE_STATE_FILE, VoiceState, apply_persisted_voice_state, voice_state_path,

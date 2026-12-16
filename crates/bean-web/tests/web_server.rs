@@ -289,6 +289,8 @@ async fn status_shows_per_role_budget_when_rbac_enabled() {
         allowed_tool_tags: vec![],
         context_budget_tokens: None,
         daily_token_budget: Some(500),
+        provider: None,
+        model: None,
     }];
     config
         .agent
@@ -360,6 +362,8 @@ async fn status_role_budget_falls_back_to_global_when_role_has_none() {
         allowed_tool_tags: vec![],
         context_budget_tokens: None,
         daily_token_budget: None,
+        provider: None,
+        model: None,
     }];
     config
         .agent
@@ -1415,6 +1419,8 @@ fn role_config(name: &str, tags: &[&str]) -> RoleConfig {
         allowed_tool_tags: Vec::new(),
         context_budget_tokens: None,
         daily_token_budget: None,
+        provider: None,
+        model: None,
     }
 }
 

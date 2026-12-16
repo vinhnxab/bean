@@ -51,6 +51,8 @@ fn marketing_role_config() -> RoleConfig {
         forbid_tags: vec![],
         context_budget_tokens: None,
         daily_token_budget: None,
+        provider: None,
+        model: None,
     }
 }
 

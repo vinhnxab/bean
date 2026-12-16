@@ -14,6 +14,17 @@ pub type ProviderFactory<'f> = dyn Fn(
     ) -> Result<Arc<dyn LlmProvider>, bean_llm::LlmError>
     + 'f;
 
+/// Bản owned của [`ProviderFactory`] — lưu trong [`RouterOptions`] để resolve
+/// provider chuyên trách theo role (M40/D37) ở bất kỳ điểm nào của run path.
+pub type SharedProviderFactory = std::sync::Arc<
+    dyn Fn(
+            &bean_types::config::LlmConfig,
+            Option<SecretString>,
+        ) -> Result<Arc<dyn LlmProvider>, bean_llm::LlmError>
+        + Send
+        + Sync,
+>;
+
 impl Router {
     /// Snapshot cấu hình LLM runtime, cùng nguồn với `/model` (mục 10).
     ///

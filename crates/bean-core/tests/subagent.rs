@@ -38,6 +38,8 @@ fn config_with_role(name: &str) -> Config {
         allowed_tool_tags: Vec::new(),
         context_budget_tokens: None,
         daily_token_budget: None,
+        provider: None,
+        model: None,
     }];
     config
 }
@@ -692,4 +694,263 @@ async fn child_inherits_parent_session_policy() {
     let log = store.list_session_confirms(parent_session).await.unwrap();
     assert_eq!(log.len(), 1, "chỉ Manager được hỏi một lần: {log:?}");
     assert_eq!(log[0].outcome, "allowed");
+}
+
+// ---------------------------------------------------------------------------
+// M40 (D37) — provider chuyên trách theo role cho agent con
+// ---------------------------------------------------------------------------
+
+use std::sync::Mutex;
+
+use bean_core::router::SharedProviderFactory;
+
+/// Ghi lại model của mọi lời gọi factory + trả provider giả theo script từng test.
+struct RecordingFactory {
+    models: Mutex<Vec<String>>,
+    /// Script trả cho provider được dựng; rỗng = factory trả lỗi (D37.2 fallback).
+    script: Vec<LlmResponse>,
+}
+
+impl RecordingFactory {
+    fn factory(self: &Arc<Self>) -> SharedProviderFactory {
+        let this = self.clone();
+        Arc::new(move |candidate: &bean_types::config::LlmConfig, _key| {
+            if this.script.is_empty() {
+                return Err(LlmError::Transport("factory test lỗi chủ ý".to_string()));
+            }
+            this.models.lock().unwrap().push(candidate.model.clone());
+            Ok(Arc::new(FakeProvider::new(this.script.clone())) as Arc<dyn LlmProvider>)
+        })
+    }
+
+    fn models(&self) -> Vec<String> {
+        self.models.lock().unwrap().clone()
+    }
+}
+
+/// Router với factory provider chuyên trách (chỉ dùng cho test M40).
+async fn router_with_factory(
+    store: Arc<MemoryStore>,
+    provider: Arc<dyn LlmProvider>,
+    config: Config,
+    factory: Option<SharedProviderFactory>,
+) -> (tempfile::TempDir, Arc<Router>) {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = Arc::new(CapWorkspace::open(temp.path().to_path_buf()).unwrap());
+    let mut registry = ToolRegistry::with_workspace(workspace);
+    registry
+        .register(bean_tools::subagent::spawn_agent())
+        .unwrap();
+    let options = RouterOptions {
+        provider_factory: factory,
+        ..RouterOptions::default()
+    };
+    let router = Arc::new(Router::with_options(
+        RouterDeps {
+            config_path: None,
+            speech: None,
+            default_profile: config.llm.as_profile(),
+            config,
+            store,
+            registry: Arc::new(registry),
+            llm: provider,
+            audit: None,
+            skills_index: String::new(),
+            skills: None,
+            llm_state_path: None,
+            checkpoints: None,
+        },
+        options,
+    ));
+    (temp, router)
+}
+
+/// Config RBAC tắt với role ghim model `model` trên profile mặc định.
+fn config_with_role_model(role: &str, model: &str) -> Config {
+    let mut config = config_with_role(role);
+    // Role dùng profile "default" (= `[llm]` gốc); model chuyên trách phải nằm
+    // trong allowed_models của profile đó.
+    config.llm.allowed_models = vec!["claude-sonnet-5".to_string(), model.to_string()];
+    config.roles[0].model = Some(model.to_string());
+    config
+}
+
+async fn submit_and_wait(router: &Router, text: &str) -> RunId {
+    router
+        .submit(Incoming::new("cli", "local", "cli:local", text))
+        .await
+        .unwrap()
+}
+
+async fn tool_results(store: &MemoryStore) -> String {
+    let parent_session = store
+        .find_active_session("cli", "local")
+        .await
+        .unwrap()
+        .expect("phải có session của Manager");
+    let history = store.history(parent_session, None, 0).await.unwrap();
+    history
+        .iter()
+        .filter(|message| message.role == Role::Tool)
+        .filter_map(|message| message.text.clone())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// (D37.4) Agent con được spawn với role ghim model phải chạy trên provider do
+/// factory dựng cho model đó — KHÔNG phải provider của Manager.
+#[tokio::test]
+async fn subagent_uses_role_specific_model() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        // (1) Manager spawn agent con role `qa`.
+        LlmResponse::with_tool_calls(vec![spawn_call("s1", "qa", "việc cần model riêng")]),
+        // (2) Manager trả lời xong — agent con đã chạy xong bên trong tool call.
+        LlmResponse::text_only("Manager: đã nhận báo cáo"),
+    ]));
+    let factory_state = Arc::new(RecordingFactory {
+        models: Mutex::new(Vec::new()),
+        script: vec![LlmResponse::text_only("báo cáo từ model chuyên trách")],
+    });
+    let (_temp, router) = router_with_factory(
+        store.clone(),
+        provider,
+        config_with_role_model("qa", "m-role"),
+        Some(factory_state.factory()),
+    )
+    .await;
+
+    let mut events = router.events();
+    let run = submit_and_wait(&router, "giao việc cho qa").await;
+    wait_final(&mut events, &run).await;
+
+    let results = tool_results(&store).await;
+    assert!(
+        results.contains("báo cáo từ model chuyên trách"),
+        "agent con phải chạy trên provider chuyên trách của role: {results}"
+    );
+    assert_eq!(
+        factory_state.models(),
+        vec!["m-role".to_string()],
+        "factory phải được gọi đúng một lần với model của role"
+    );
+}
+
+/// (D37.5) Hai agent con CÙNG role (hai lượt chạy riêng, tuần tự) dùng chung MỘT
+/// provider từ cache (profile, model) — factory chỉ bị gọi một lần.
+#[tokio::test]
+async fn role_provider_is_cached_per_profile_and_model() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        // Lượt 1: spawn → final.
+        LlmResponse::with_tool_calls(vec![spawn_call("s1", "qa", "việc A")]),
+        LlmResponse::text_only("Manager: xong lượt 1"),
+        // Lượt 2: spawn → final.
+        LlmResponse::with_tool_calls(vec![spawn_call("s2", "qa", "việc B")]),
+        LlmResponse::text_only("Manager: xong lượt 2"),
+    ]));
+    // Script 2 response vì provider được cache — cả hai agent con dùng chung nó.
+    let factory_state = Arc::new(RecordingFactory {
+        models: Mutex::new(Vec::new()),
+        script: vec![
+            LlmResponse::text_only("báo cáo A"),
+            LlmResponse::text_only("báo cáo B"),
+        ],
+    });
+    let (_temp, router) = router_with_factory(
+        store.clone(),
+        provider,
+        config_with_role_model("qa", "m-role"),
+        Some(factory_state.factory()),
+    )
+    .await;
+
+    let mut events = router.events();
+    for lan in ["lượt 1", "lượt 2"] {
+        let run = submit_and_wait(&router, lan).await;
+        wait_final(&mut events, &run).await;
+    }
+
+    let results = tool_results(&store).await;
+    assert!(results.contains("báo cáo A"), "{results}");
+    assert!(results.contains("báo cáo B"), "{results}");
+    assert_eq!(
+        factory_state.models(),
+        vec!["m-role".to_string()],
+        "lượt 2 phải dùng provider từ cache, không dựng lại"
+    );
+}
+
+/// (D37.2) Factory lỗi ⇒ agent con rơi về provider của Manager, run KHÔNG vỡ —
+/// dự phòng không được phép chặn công việc.
+#[tokio::test]
+async fn role_provider_build_failure_falls_back_to_manager() {
+    let store = Arc::new(MemoryStore::new());
+    let provider = Arc::new(FakeProvider::new(vec![
+        // (1) Manager spawn agent con.
+        LlmResponse::with_tool_calls(vec![spawn_call("s1", "qa", "việc gì đó")]),
+        // (2) Agent con dùng provider toàn cục (fallback).
+        LlmResponse::text_only("báo cáo từ provider toàn cục"),
+        // (3) Manager trả lời.
+        LlmResponse::text_only("Manager: đã nhận"),
+    ]));
+    let factory_state = Arc::new(RecordingFactory {
+        models: Mutex::new(Vec::new()),
+        script: Vec::new(), // rỗng = factory trả lỗi ngay, không ghi model
+    });
+    let (_temp, router) = router_with_factory(
+        store.clone(),
+        provider,
+        config_with_role_model("qa", "m-role"),
+        Some(factory_state.factory()),
+    )
+    .await;
+
+    let mut events = router.events();
+    let run = submit_and_wait(&router, "giao việc").await;
+    wait_final(&mut events, &run).await;
+
+    let results = tool_results(&store).await;
+    assert!(
+        results.contains("báo cáo từ provider toàn cục"),
+        "factory lỗi thì agent con phải dùng provider của Manager: {results}"
+    );
+    assert!(
+        factory_state.models().is_empty(),
+        "factory lỗi không được ghi model"
+    );
+}
+
+/// (D37.1 + D37.4) RBAC bật: run của user role `qa` (ghim model) dùng provider chuyên
+/// trách cho CHÍNH run Manager — text cuối là của provider do factory dựng.
+#[tokio::test]
+async fn manager_run_with_rbac_role_uses_role_model_provider() {
+    let store = Arc::new(MemoryStore::new());
+    // Provider toàn cục có script "sai" — nếu run vẫn dùng nó, test thất bại vì
+    // text cuối không khớp.
+    let provider = Arc::new(FakeProvider::new(vec![LlmResponse::text_only(
+        "TỪ-PROVIDER-TOÀN-CỤC",
+    )]));
+    let factory_state = Arc::new(RecordingFactory {
+        models: Mutex::new(Vec::new()),
+        script: vec![LlmResponse::text_only("TỪ-MODEL-CHUYÊN-TRÁCH")],
+    });
+
+    let mut config = config_with_role_model("qa", "m-role");
+    // RBAC bật: cli:local → qa.
+    config.agent.user_roles = [("cli:local".to_string(), "qa".to_string())]
+        .into_iter()
+        .collect();
+    let (_temp, router) =
+        router_with_factory(store, provider, config, Some(factory_state.factory())).await;
+
+    let mut events = router.events();
+    let run = submit_and_wait(&router, "xin chào").await;
+    let final_text = wait_final(&mut events, &run).await;
+
+    assert_eq!(
+        final_text, "TỪ-MODEL-CHUYÊN-TRÁCH",
+        "run của role ghim model phải dùng provider chuyên trách"
+    );
+    assert_eq!(factory_state.models(), vec!["m-role".to_string()]);
 }

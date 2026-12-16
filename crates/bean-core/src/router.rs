@@ -57,6 +57,9 @@ pub use types::{
     ApiKeyUpdate, Channel, Incoming, LlmProfileInfo, LlmRuntimeConfig, PendingConfirmInfo,
     RouterDeps, RouterError, RouterOptions, RouterSnapshot, RunningInfo,
 };
+// (M40/D37) Type của `RouterOptions::provider_factory` — pub để dựng options từ ngoài
+// (test FakeProvider, embedding khác) mà không cần đụng module `status` nội bộ.
+pub use status::SharedProviderFactory;
 
 const DEFAULT_EVENT_CAPACITY: usize = 256;
 const OUTBOX_BATCH_SIZE: usize = 50;
@@ -146,6 +149,10 @@ struct RouterInner {
     /// Provider LLM hiện tại — bọc `RwLock` để hot-swap provider không cần dựng lại
     /// Router (run kế tiếp clone Arc ngay trước khi chạy).
     llm: RwLock<Arc<dyn LlmProvider>>,
+    /// Cache provider chuyên trách theo `(profile, model)` cho role khai model riêng
+    /// (M40/D37). Provider build một lần rồi tái dùng; key bị giới hạn bởi số cặp
+    /// (profile, model) xuất hiện trong `[[roles]]` nên không cần eviction.
+    role_llms: RwLock<HashMap<(String, String), Arc<dyn LlmProvider>>>,
     /// Snapshot `[llm]` gốc lúc khởi động làm profile `"default"`.
     ///
     /// Không thể suy từ `config` lúc switch vì `config.llm` đã bị apply profile khác —

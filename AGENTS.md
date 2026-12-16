@@ -739,7 +739,7 @@ trust = false
 
 | Section | Việc |
 |---|---|
-| `[agent.user_roles]` + `[[roles]]` | RBAC (M21). `user_roles` rỗng ⇒ RBAC **tắt**, mọi user trong `allowed_users` thấy mọi tool; có ≥ 1 dòng ⇒ RBAC **bật**, user ngoài map là `no-access` |
+| `[agent.user_roles]` + `[[roles]]` | RBAC (M21). `user_roles` rỗng ⇒ RBAC **tắt**, mọi user trong `allowed_users` thấy mọi tool; có ≥ 1 dòng ⇒ RBAC **bật**, user ngoài map là `no-access`. M40 (D37): `[[roles]]` thêm `provider`/`model` — ghim profile + model chuyên trách cho role, validate lúc boot |
 | `[[projects]]` | Mỗi project có workspace, `MEMORY.md`, `USER.md` riêng |
 | `[[llm.providers]]` | Profile LLM hot-swap từ UI; lựa chọn đang dùng ở `data.dir/llm-state.json` |
 | `[voice]` | Push-to-talk: `provider = "local"` \| `"api"` (ElevenLabs), `language`, `stt_model`, `tts_model`, `tts_voice_id`, `tts_voice_vi` |
@@ -761,6 +761,8 @@ allowed_users = ["web:admin", "cli:local"]
 [[roles]]
 name = "admin"
 tool_tags = ["*"]
+# provider = "cheap"        # (M40) profile chuyên trách — bỏ trống = profile "default"
+# model = "gpt-5-mini"      # (M40) model chuyên trách — phải nằm trong allowed_models của profile
 ```
 
 Lưu ý khi bật RBAC: mọi identity khác (`telegram:<id>`, `mcp-client:<tên>`) **phải** được liệt kê trong `user_roles`, nếu không sẽ là `no-access`. Tắt/bật tool và đổi cấu hình voice trên UI chỉ dành cho `admin`.
@@ -864,6 +866,7 @@ Workspace: {workspace}. Current time: {now} ({timezone}).
 | M35 | Bean Streamer tích hợp: relay RTSP→WebRTC + tool `streamer_status`/`streamer_control` (D33) | Crate `crates/bean-streamer` (lib + bin), relay chạy tiến trình riêng qua systemd `streamerctl`; tool spawn argv cố định không qua shell, tag riêng `streamer-control`, `streamer_status` Safe / `streamer_control` Confirm; `[streamer].enabled = false` mặc định; 27/27 test + E2E Chrome thật connected <1s |
 | M36 | Livestream ingest trình duyệt → RTMPS (D34) | `bean-streamer` nhận WebRTC sendonly từ trang `/live` (webcam/chia sẻ màn hình) → depacketize H.264 → `ffmpeg` push RTMPS; một stream (409 `live_busy`), watchdog frame-đầu `BEAN_LIVE_PUSH_TIMEOUT_SECONDS`; tool `live_status` (Safe) / `live_control` (Dangerous) tag `live-control`, output untrusted; proxy signaling `POST /api/live/offer` giữ nguyên mã HTTP; secret `BEAN_LIVE_TIKTOK_RTMP_URL` trong env streamer, stderr ffmpeg không log; `[live].enabled = false` mặc định |
 | M39 | Giám sát phần cứng máy chạy Bean: crate `bean-hardware` (sampler nền + tool `hardware_status` chỉ đọc + cảnh báo ngưỡng qua AlertSink), REST `/api/hardware*`, màn UI "Phần cứng" (D36) | 69/69 test crate + REST 401/403/404/422 + web tests xanh; `[hardware]` tắt ⇒ không task/tool, REST 404; unavailable hiện "—" kèm lý do, không bao giờ 0 (K26); make check xanh |
+| M40 | Model chuyên trách theo role (D37): `[[roles]]` thêm `provider`/`model`, run + agent con dùng model của role mình | `Config::validate()` chặn lúc boot profile lạ/model ngoài `allowed_models`; dựng provider lỗi runtime ⇒ `warn` + fallback toàn cục (không chặn run); agent con resolve theo role được spawn; REST/UI quản được từ RolesPanel; `make check` xanh |
 
 Trạng thái chi tiết, commit và phần còn thiếu của từng milestone: `docs/status-report.md` mục 2.
 

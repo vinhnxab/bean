@@ -515,6 +515,8 @@ fn monitor_config() -> Config {
             allowed_tool_tags: vec![],
             context_budget_tokens: None,
             daily_token_budget: None,
+            provider: None,
+            model: None,
         },
         bean_types::config::RoleConfig {
             name: "developer".into(),
@@ -523,6 +525,8 @@ fn monitor_config() -> Config {
             allowed_tool_tags: vec![],
             context_budget_tokens: None,
             daily_token_budget: None,
+            provider: None,
+            model: None,
         },
     ];
     config.agent.user_roles = [

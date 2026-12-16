@@ -88,6 +88,14 @@ pub struct RoleConfig {
     /// Ghi đè `security.daily_token_budget` cho riêng role này (M21.7).
     #[serde(default)]
     pub daily_token_budget: Option<u64>,
+    /// Model chuyên trách cho role này (M40, D37): tên `[[llm.providers]]` hoặc
+    /// `"default"` = `[llm]` ngầm định. `None` ⇒ dùng provider toàn cục như trước.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// Model chuyên trách cho role này (M40, D37). `None` ⇒ model mặc định của
+    /// profile. Phải nằm trong `allowed_models` của profile — validate ở khởi động.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 impl RoleConfig {

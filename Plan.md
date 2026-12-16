@@ -97,7 +97,7 @@ Nếu một thiết kế buộc phải phá 1 trong 3 điều trên, coding agen
 test-runner + voice push-to-talk), M28 (đổi tên `BeanAgent` → `bean`), M29 (secrets thống
 nhất), M30 (updater), M31 (restart), M32/M33 (PostgreSQL), M34 (hybrid search), M35/M36
 (streamer + livestream), M37 (sổ tài khoản MXH), M38 (role designer + quản lý role UI),
-M39 (giám sát phần cứng) — trạng thái chi tiết:
+M39 (giám sát phần cứng), M40 (model chuyên trách theo role) — trạng thái chi tiết:
 `docs/status-report.md` mục 2. Bảo vệ vật lý và kiến trúc B: để backlog, không có số milestone.
 
 ### 5.0 — Kênh chat: web + Telegram là bộ cuối cùng

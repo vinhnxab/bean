@@ -29,6 +29,14 @@ context_budget_tokens: number | null,
  */
 daily_token_budget: number | null, 
 /**
+ * (M40/D37) Profile provider chuyên trách; `null` = dùng provider toàn cục.
+ */
+provider: string | null, 
+/**
+ * (M40/D37) Model chuyên trách; phải nằm trong `allowed_models` của profile.
+ */
+model: string | null, 
+/**
  * Mật khẩu tài khoản (step-up D19.5).
  */
 password: string, };

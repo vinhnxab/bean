@@ -108,6 +108,8 @@ pub(super) async fn system_info(
                 tool_tags: role.tool_tags.clone(),
                 forbid_tags: role.forbid_tags.clone(),
                 allowed_tool_tags: role.allowed_tool_tags.clone(),
+                provider: role.provider.clone(),
+                model: role.model.clone(),
             })
             .collect(),
         rbac_enabled: config.rbac_enabled(),

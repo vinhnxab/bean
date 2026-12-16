@@ -378,6 +378,13 @@ tool_tags = ["dev-read", "test-run"]
 forbid_tags = ["dev-write"]           # four-eyes: agent review không được ghi code
 # context_budget_tokens = 200000       # ghi đè agent.context_budget_tokens cho role này
 # daily_token_budget = 1000000         # ngân sách token/ngày RIÊNG của role này (M21.7)
+#
+# (M40) Ghim model chuyên trách cho role: `provider` = tên profile trong [[llm.providers]]
+# (bỏ trống/không khai ⇒ profile "default" tức [llm] gốc lúc boot); `model` phải nằm trong
+# allowed_models của profile đó — validate() chặn lúc boot nếu sai. Agent con spawn theo
+# role chạy model của role mình, không kế thừa model của Manager.
+# provider = "open-router"                     # (M40) profile chuyên trách — bỏ trống = profile "default"
+# model = "nvidia/nemotron-3.5-super-vl:free"  # (M40) model chuyên trách — phải nằm trong allowed_models của profile
 
 # M24 — Marketing. TÁCH BIỆT hoàn toàn khỏi infra/dev/finance.
 #

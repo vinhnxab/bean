@@ -102,6 +102,8 @@ pub(super) async fn roles_create(
         allowed_tool_tags: request.allowed_tool_tags,
         context_budget_tokens: request.context_budget_tokens,
         daily_token_budget: request.daily_token_budget,
+        provider: request.provider,
+        model: request.model,
     });
     service.set_roles(&roles).map_err(map_settings_error)?;
     record_role_audit(
@@ -155,6 +157,8 @@ pub(super) async fn roles_update(
         allowed_tool_tags: request.allowed_tool_tags,
         context_budget_tokens: request.context_budget_tokens,
         daily_token_budget: request.daily_token_budget,
+        provider: request.provider,
+        model: request.model,
     };
     service.set_roles(&roles).map_err(map_settings_error)?;
     record_role_audit(
@@ -300,6 +304,8 @@ fn role_snapshot(
                 tool_tags: role.tool_tags.clone(),
                 forbid_tags: role.forbid_tags.clone(),
                 allowed_tool_tags: role.allowed_tool_tags.clone(),
+                provider: role.provider.clone(),
+                model: role.model.clone(),
             })
             .collect(),
         rbac_enabled: state.config.rbac_enabled(),

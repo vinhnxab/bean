@@ -42,6 +42,8 @@ fn role(name: &str, tags: &[&str]) -> RoleConfig {
         allowed_tool_tags: Vec::new(),
         context_budget_tokens: None,
         daily_token_budget: None,
+        provider: None,
+        model: None,
     }
 }
 
@@ -457,4 +459,136 @@ async fn roles_create_rejects_reserved_name() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(code_of(&json), "role_reserved");
+}
+
+// ────────────────── M40 (D37): role ghim provider/model ──────────────────
+
+/// Giống [`fixture`] nhưng cho phép chỉ định nội dung `bean.toml` trên đĩa —
+/// validate role provider/model cần `[[llm.providers]]` có sẵn trong doc.
+fn fixture_with_toml(
+    viewer: Option<(&str, &str)>,
+    toml_body: &str,
+) -> (tempfile::TempDir, PathBuf, AxumRouter) {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let workspace = dir.path().join("workspace");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::create_dir_all(&workspace).unwrap();
+    let config_toml = dir.path().join("bean.toml");
+    std::fs::write(&config_toml, toml_body).unwrap();
+    let config = config_for(&data, &workspace, viewer);
+    let app = build(config, Some(&config_toml));
+    (dir, config_toml, app)
+}
+
+/// TOML có profile phụ `cheap` để role ghim provider/model lên nó.
+const BEAN_TOML_WITH_PROFILE: &str = concat!(
+    "[agent]\nworkspace = \"./workspace\"\n\n",
+    "[[llm.providers]]\nname = \"cheap\"\nprovider = \"openai_compat\"\n",
+    "model = \"m-re\"\nallowed_models = [\"m-re\"]\n",
+    "base_url = \"http://localhost:11434/v1\"\napi_key_env = \"\"\n",
+);
+
+#[tokio::test]
+async fn roles_create_update_with_provider_model_roundtrip() {
+    let (_dir, toml, app) =
+        fixture_with_toml(Some(("web:admin", "administrator")), BEAN_TOML_WITH_PROFILE);
+    let token = login(&app).await;
+
+    // Tạo role ghim profile `cheap` + model `m-re`.
+    let body = format!(
+        r#"{{"name":"qa","tool_tags":["dev-read"],"provider":"cheap","model":"m-re","password":"{PASSWORD}"}}"#
+    );
+    let (status, json) = request_json(
+        &app,
+        "POST",
+        "/api/settings/roles",
+        Some(&token),
+        Some(&body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {json}");
+    let roles = json
+        .get("roles")
+        .and_then(serde_json::Value::as_array)
+        .unwrap();
+    assert_eq!(
+        roles[0].get("provider").and_then(serde_json::Value::as_str),
+        Some("cheap")
+    );
+    assert_eq!(
+        roles[0].get("model").and_then(serde_json::Value::as_str),
+        Some("m-re")
+    );
+    let disk = std::fs::read_to_string(&toml).unwrap();
+    assert!(disk.contains("provider = \"cheap\""), "{disk}");
+    assert!(disk.contains("model = \"m-re\""), "{disk}");
+
+    // Model ngoài allowed_models của profile ⇒ bị chặn 422 (D37.1, qua set_roles).
+    let body = format!(
+        r#"{{"name":"qa2","tool_tags":["dev-read"],"provider":"cheap","model":"m-lac","password":"{PASSWORD}"}}"#
+    );
+    let (status, json) = request_json(
+        &app,
+        "POST",
+        "/api/settings/roles",
+        Some(&token),
+        Some(&body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "body: {json}");
+    assert_eq!(code_of(&json), "settings_rejected");
+
+    // Sửa: giữ provider, bỏ model (null) ⇒ DTO trả model null, đĩa mất `model`.
+    let body = format!(
+        r#"{{"tool_tags":["dev-read"],"provider":"cheap","model":null,"password":"{PASSWORD}"}}"#
+    );
+    let (status, json) = request_json(
+        &app,
+        "PUT",
+        "/api/settings/roles/qa",
+        Some(&token),
+        Some(&body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {json}");
+    let roles = json
+        .get("roles")
+        .and_then(serde_json::Value::as_array)
+        .unwrap();
+    assert_eq!(
+        roles[0].get("provider").and_then(serde_json::Value::as_str),
+        Some("cheap")
+    );
+    assert_eq!(
+        roles[0].get("model"),
+        Some(&serde_json::Value::Null),
+        "model bị bỏ sẽ được clear"
+    );
+
+    // Sửa: bỏ cả hai (không gửi trường) ⇒ role trở về dùng provider toàn cục.
+    let body = format!(r#"{{"tool_tags":["dev-read"],"password":"{PASSWORD}"}}"#);
+    let (status, json) = request_json(
+        &app,
+        "PUT",
+        "/api/settings/roles/qa",
+        Some(&token),
+        Some(&body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {json}");
+    let roles = json
+        .get("roles")
+        .and_then(serde_json::Value::as_array)
+        .unwrap();
+    assert_eq!(
+        roles[0].get("provider"),
+        Some(&serde_json::Value::Null),
+        "provider bị bỏ sẽ được clear"
+    );
+    let disk = std::fs::read_to_string(&toml).unwrap();
+    assert!(
+        !disk.contains("provider = \"cheap\""),
+        "đĩa phải mất provider của role: {disk}"
+    );
 }

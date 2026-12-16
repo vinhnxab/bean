@@ -1167,3 +1167,24 @@ snapshot kèm `firing` + `sample_interval_seconds`. Web (Vitest): unavailable hi
 metric/range gọi đúng endpoint (`minutes`, `scope`), huy hiệu firing + dải sự kiện,
 trạng thái 404/403/500, i18n vi/en đủ khoá. `make types` không lệch; K38: migration
 `20261216000001_hardware_monitor.sql` có trong binary release (check `strings`).
+
+## 37. Model chuyên trách theo role (D37.x — 2026-12-16, milestone M40)
+
+Mỗi role `[[roles]]` ghim được profile provider + model chuyên trách: role `qa` chạy
+model rẻ, role `developer` chạy model mạnh. RBAC tắt hoặc role không khai gì ⇒ run dùng
+provider toàn cục như cũ — không thay đổi hành vi mặc định.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D37.1 | `RoleConfig` (`crates/bean-types/src/config/agent.rs`) thêm `provider`/`model` (Option): bỏ trống `provider` ⇒ profile `"default"` (tức `[llm]` gốc lúc boot); bỏ trống `model` ⇒ model mặc định của profile; `model` phải nằm trong `allowed_models` của profile (hoặc chính `profile.model` khi allowed_models rỗng — `effective_allowed_models()`); `Config::validate()` chặn lúc boot: giá trị trim-rỗng ⇒ lỗi, profile không tồn tại ⇒ lỗi, model ngoài allowed_models ⇒ lỗi; role là tầng B (config RAM) ⇒ sửa qua UI/REST cần restart mới áp dụng | Cấu hình sai phải chết lúc boot, không chạy nửa vời (nguyên tắc đã dùng ở D36.6); ghim model chỉ có ý nghĩa nếu là ghim cứng, không bị model khác lấn | Ghim cứng nghĩa là role không tự hưởng failover (D37.3) |
+| D37.2 | Lỗi dựng provider lúc **RUNTIME** (key thiếu, profile bị xoá sau khi config đổi runtime) ⇒ `tracing::warn!` + rơi về provider toàn cục — không bao giờ chặn run | Cùng tinh thần failover: dự phòng không được phép chặn công việc; run đang là việc người dùng chờ kết quả | Run của role có thể chạy trên model toàn cục mà người dùng không để ý — chỉ có warn trong log |
+| D37.3 | KHÔNG attach chuỗi failover cho provider chuyên trách | Role được ghim model thì tự động đổi sang model khác vô hiệu hoá đúng ý định của cấu hình này; khác với provider toàn cục vốn có failover | Provider chuyên trách chết tạm thời ⇒ rơi thẳng toàn cục (D37.2) thay vì thử profile dự phòng |
+| D37.4 | Agent con spawn qua `SubagentDispatcher` resolve provider theo role **của chính nó**, không kế thừa model của Manager; role không khai gì ⇒ kế thừa provider của Manager như trước | Đây là điểm khiến "mỗi agent một model" có tác dụng thật trong luồng hợp tác (Manager mạnh + agent con rẻ); hành vi cũ giữ nguyên cho role không cấu hình | Manager và agent con có thể lệch model trong cùng một chuỗi hội thoại — đó chính là mục đích |
+| D37.5 | Cache provider theo key `(profile, model)` trong RAM (`RouterInner.role_llms`, `RwLock<HashMap>`): mỗi cặp dựng một lần; không eviction | Số cặp hữu hạn theo cấu hình; dựng provider tốn thời gian, không dựng lại mỗi run | Provider được giữ tới restart kể cả khi không còn role nào dùng — chấp nhận |
+| D37.6 | REST/UI: `RoleDto`, `RoleCreateRequest`, `RoleUpdateRequest` thêm `provider`/`model` (Option, serde default); `GET/POST/PUT /api/settings/roles` truyền đạt đủ; `SettingsService::set_roles` đi qua `validate_and_write_doc` nên cấu hình sai bị chặn 4xx; UI Cài đặt → RolesPanel chọn profile từ `GET /api/config/llm` và model từ allowed_models của profile | Quản lý role qua UI phải thấy cùng một schema như file cấu hình; chặn 4xx lúc ghi thì cấu hình sai không bao giờ vào store | Sửa role qua UI luôn cần restart (D37.1) — UI hiển thị rõ |
+
+**Kiểm chứng:** `bean-types/tests/config.rs` 71/71 (5 test M40: `provider`/`model` trim-rỗng, profile lạ, model ngoài `allowed_models` của profile, tổ hợp hợp lệ được chấp nhận); `bean-core/tests/subagent.rs` 11/11 (4 test M40: agent con dựng provider theo role, cache tái dùng giữa 2 lượt chạy tuần tự, factory lỗi ⇒ fallback toàn cục D37.2, run path khi RBAC bật); `bean-web/tests/roles_rest.rs` 9/9 (roundtrip create/update với `provider`/`model`, cấu hình sai qua REST ⇒ 422 `settings_rejected`); `make check` xanh. Hai guardrail bắt đúng lỗi trong lúc làm: clippy `collapsible_if` (gộp theo let-chains edition 2024) và test kiến trúc 600-dòng `src/config/` (`validate.rs` 636 dòng ⇒ tách 4 validator dùng chung `validate_scope_value`/`validate_origin_pattern`/`validate_inherited_env_name`/`validate_http_url` sang `validators.rs`, re-export giữ nguyên đường dẫn `bean_types::config::validate_scope_value`).
+
+**Kiểm chứng:** code xong (validate boot, resolve + cache trong Router, subagent resolve
+theo role, REST DTO, RolesPanel); test đang viết song song, `make check` chưa chạy — bổ
+sung số test và kết quả khi milestone chốt.

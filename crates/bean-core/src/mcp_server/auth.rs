@@ -169,6 +169,8 @@ mod tests {
                 allowed_tool_tags: vec![],
                 context_budget_tokens: None,
                 daily_token_budget: None,
+                provider: None,
+                model: None,
             }],
             mcp_clients: vec![McpClientConfig {
                 name: "cline".into(),

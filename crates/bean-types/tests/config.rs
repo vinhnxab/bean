@@ -1547,3 +1547,93 @@ fn hardware_unknown_key_and_unknown_metric_are_rejected() {
     let err = Config::load(&path).unwrap_err();
     assert!(matches!(err, ConfigError::Parse { .. }), "nhận {err:?}");
 }
+
+// ---------------------------------------------------------------------------
+// M40 — `[[roles]]` provider/model: model chuyên trách theo role (D37)
+// ---------------------------------------------------------------------------
+
+/// Config tối thiểu cho test role LLM: một profile phụ `cheap` + role `qa`.
+fn role_llm_config(role_extra: &str) -> String {
+    format!(
+        r#"
+[[llm.providers]]
+name = "cheap"
+provider = "openai_compat"
+model = "m-re"
+allowed_models = ["m-re", "m-extra"]
+base_url = "http://localhost:11434/v1"
+api_key_env = ""
+
+[[roles]]
+name = "qa"
+tool_tags = ["*"]
+{role_extra}
+"#
+    )
+}
+
+#[test]
+fn role_provider_must_reference_existing_profile() {
+    let body = role_llm_config("provider = \"khong-ton-tai\"\n");
+    let (_dir, path) = write_config(&body);
+    let err = Config::load(&path).unwrap_err();
+    assert!(
+        matches!(&err, ConfigError::Invalid(message) if message.contains("khong-ton-tai")),
+        "phải báo profile không tồn tại, nhận {err:?}"
+    );
+}
+
+#[test]
+fn role_model_must_be_in_profile_allowed_models() {
+    let body = role_llm_config("provider = \"cheap\"\nmodel = \"m-lac\"\n");
+    let (_dir, path) = write_config(&body);
+    let err = Config::load(&path).unwrap_err();
+    assert!(
+        matches!(&err, ConfigError::Invalid(message) if message.contains("m-lac")),
+        "phải báo model ngoài allowed_models, nhận {err:?}"
+    );
+}
+
+#[test]
+fn role_empty_provider_or_model_is_rejected() {
+    for (field, value) in [("provider", "provider"), ("model", "model")] {
+        let body = role_llm_config(&format!("{field} = \"  \"\n"));
+        let (_dir, path) = write_config(&body);
+        let err = Config::load(&path).unwrap_err();
+        assert!(
+            matches!(&err, ConfigError::Invalid(message) if message.contains(&format!("`qa`.{field} rỗng"))),
+            "{field} rỗng phải bị chặn với thông báo nhắc `qa.{value}`, nhận {err:?}"
+        );
+    }
+}
+
+#[test]
+fn role_provider_without_model_is_accepted() {
+    // provider khai nhưng bỏ model ⇒ dùng model mặc định của profile — không cần
+    // nhắc lại model trong allowed_models vì chính nó sinh ra từ profile.
+    let body = role_llm_config("provider = \"cheap\"\n");
+    let (dir, path) = write_config(&body);
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.roles[0].provider.as_deref(), Some("cheap"));
+    assert_eq!(config.roles[0].model, None);
+    drop(dir);
+}
+
+#[test]
+fn role_model_without_provider_validates_against_default_profile() {
+    // Không khai provider ⇒ profile "default" = `[llm]` gốc: model mặc định
+    // `claude-sonnet-5` hợp lệ, model khác bị chặn.
+    let body = role_llm_config("model = \"claude-sonnet-5\"\n");
+    let (dir, path) = write_config(&body);
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.roles[0].model.as_deref(), Some("claude-sonnet-5"));
+    drop(dir);
+
+    let body = role_llm_config("model = \"m-khac\"\n");
+    let (_dir, path) = write_config(&body);
+    let err = Config::load(&path).unwrap_err();
+    assert!(
+        matches!(&err, ConfigError::Invalid(message) if message.contains("m-khac")),
+        "model lạ trên profile default phải bị chặn, nhận {err:?}"
+    );
+}

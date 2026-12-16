@@ -4,7 +4,7 @@
 //! hiện khi gọi API" (nguyên tắc đã dùng cho `forbid_tags` M21.6 và `validate_billing`):
 
 use super::error::invalid;
-use super::validate::validate_http_url;
+use super::validators::validate_http_url;
 use super::*;
 
 impl Config {

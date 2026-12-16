@@ -66,6 +66,95 @@ impl Router {
         bean_llm::FailoverProvider::attach(primary, fallbacks)
     }
 
+    /// Provider chuyên trách cho run của `role` khi role khai `provider`/`model`
+    /// trong `[[roles]]` (M40, D37). `None` ⇒ dùng provider toàn cục như trước.
+    ///
+    /// Lỗi dựng (thiếu key, profile biến mất sau khi config đổi runtime) **không**
+    /// làm run chết: log warn rồi rơi về provider toàn cục — cùng tinh thần với
+    /// failover, dự phòng không được phép chặn công việc. KHÔNG attach chuỗi
+    /// failover: role được ghim model chuyên trách, tự động đổi sang model khác
+    /// vô hiệu hoá đúng ý định của cấu hình này (D37.3).
+    pub(crate) fn role_llm(
+        &self,
+        config: &bean_types::config::Config,
+        role: &str,
+    ) -> Option<Arc<dyn LlmProvider>> {
+        let role_config = config.role(role)?;
+        let provider_name = role_config
+            .provider
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
+        let model_override = role_config
+            .model
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
+        if provider_name.is_none() && model_override.is_none() {
+            return None;
+        }
+        let profile_name = provider_name.unwrap_or(bean_types::config::DEFAULT_PROFILE_NAME);
+        let profile = if profile_name == bean_types::config::DEFAULT_PROFILE_NAME {
+            Some(self.inner.default_profile.clone())
+        } else {
+            config.llm.profile(profile_name)
+        };
+        let Some(profile) = profile else {
+            tracing::warn!(
+                role,
+                profile = profile_name,
+                "role trỏ tới profile không tồn tại — dùng provider toàn cục"
+            );
+            return None;
+        };
+        let model = model_override.map_or_else(|| profile.model.clone(), str::to_string);
+        if !profile
+            .effective_allowed_models()
+            .iter()
+            .any(|allowed| allowed == &model)
+        {
+            tracing::warn!(
+                role,
+                profile = profile_name,
+                model = %model,
+                "role.model không nằm trong allowed_models của profile — dùng provider toàn cục"
+            );
+            return None;
+        }
+        let key = (profile_name.to_string(), model.clone());
+        if let Ok(cache) = read_lock(&self.inner.role_llms)
+            && let Some(provider) = cache.get(&key)
+        {
+            return Some(provider.clone());
+        }
+        let api_key = self.resolve_profile_api_key(&profile);
+        let mut candidate = config.llm.clone();
+        candidate.apply_profile(&profile);
+        candidate.model = model.clone();
+        let built = if let Some(factory) = self.inner.options.provider_factory.as_ref() {
+            factory(&candidate, api_key)
+        } else {
+            bean_llm::build_provider(&candidate, api_key)
+        };
+        let provider = match built {
+            Ok(provider) => provider,
+            Err(error) => {
+                tracing::warn!(
+                    role,
+                    profile = profile_name,
+                    model = %model,
+                    error = %error,
+                    "không dựng được provider chuyên trách cho role — dùng provider toàn cục"
+                );
+                return None;
+            }
+        };
+        if let Ok(mut cache) = write_lock(&self.inner.role_llms) {
+            cache.insert(key, provider.clone());
+        }
+        Some(provider)
+    }
+
     /// Danh sách profile có thể switch, kèm trạng thái key + active — đã khử secret.
     ///
     /// # Errors

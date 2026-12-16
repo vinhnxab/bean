@@ -141,6 +141,12 @@ fn role_to_table(role: &RoleConfig) -> toml_edit::Table {
     if let Some(budget) = role.daily_token_budget {
         table["daily_token_budget"] = toml_edit::value(i64::try_from(budget).unwrap_or(i64::MAX));
     }
+    if let Some(provider) = &role.provider {
+        table["provider"] = toml_edit::value(provider.as_str());
+    }
+    if let Some(model) = &role.model {
+        table["model"] = toml_edit::value(model.as_str());
+    }
     table
 }
 
@@ -165,6 +171,8 @@ mod tests {
             allowed_tool_tags: Vec::new(),
             context_budget_tokens: None,
             daily_token_budget: None,
+            provider: None,
+            model: None,
         }
     }
 

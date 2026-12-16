@@ -14,6 +14,7 @@ import { StepUpDialog } from "@/features/marketing/StepUpDialog";
 import {
   useCreateRole,
   useDeleteRole,
+  useLlmConfig,
   useRoles,
   useSetRoleAssignments,
   useUpdateRole,
@@ -95,6 +96,9 @@ export function RolesPanel() {
                   {t("settings.roles.column.allowedToolTags")}
                 </th>
                 <th className="font-medium text-muted-foreground px-3 py-2">
+                  {t("settings.roles.column.model")}
+                </th>
+                <th className="font-medium text-muted-foreground px-3 py-2">
                   {t("settings.roles.column.description")}
                 </th>
                 <th className="px-3 py-2 w-24" aria-label={t("settings.roles.edit")} />
@@ -135,6 +139,18 @@ export function RolesPanel() {
                           <span className="text-xs text-muted-foreground">{t("settings.roles.noTags")}</span>
                         )}
                       </div>
+                    </td>
+                    {/* (M40/D37) Provider/model chuyên trách — rỗng = dùng provider toàn cục. */}
+                    <td className="px-3 py-3">
+                      {role.provider ? (
+                        <span className="font-mono text-xs">
+                          {role.provider}
+                          {" · "}
+                          {role.model ?? t("settings.roles.field.modelDefault")}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="px-3 py-3 truncate max-w-xs">
                       {desc ? t(desc) : t("settings.roles.noDescription")}
@@ -284,12 +300,15 @@ function RoleForm({
   const { t } = useI18n();
   const createRole = useCreateRole();
   const updateRole = useUpdateRole();
+  const llmConfig = useLlmConfig();
   const nameId = useId();
   const toolTagsId = useId();
   const forbidTagsId = useId();
   const allowedTagsId = useId();
   const contextId = useId();
   const dailyId = useId();
+  const providerId = useId();
+  const modelId = useId();
   const passwordId = useId();
 
   const [name, setName] = useState(initial?.name ?? "");
@@ -298,10 +317,26 @@ function RoleForm({
   const [allowedTags, setAllowedTags] = useState((initial?.allowed_tool_tags ?? []).join(", "));
   const [contextBudget, setContextBudget] = useState("");
   const [dailyBudget, setDailyBudget] = useState("");
+  // (M40/D37) "" = không ghim (provider toàn cục / model mặc định của profile).
+  const [provider, setProvider] = useState(initial?.provider ?? "");
+  const [model, setModel] = useState(initial?.model ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const pending = createRole.isPending || updateRole.isPending;
+
+  // Model hợp lệ phụ thuộc profile đang chọn: "default" = `[llm]` runtime, còn lại
+  // là allowed_models của profile (rỗng ⇒ chỉ model mặc định của profile).
+  const profiles = llmConfig.data?.providers ?? [];
+  const modelOptions = (() => {
+    if (provider === "") {
+      const config = llmConfig.data;
+      return config ? Array.from(new Set([config.model, ...config.allowed_models])) : [];
+    }
+    const profile = profiles.find((item) => item.name === provider);
+    if (!profile) return [];
+    return profile.allowed_models.length > 0 ? profile.allowed_models : [profile.model];
+  })();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -312,6 +347,8 @@ function RoleForm({
       allowed_tool_tags: parseTags(allowedTags),
       context_budget_tokens: contextBudget.trim() === "" ? null : Number.parseInt(contextBudget, 10),
       daily_token_budget: dailyBudget.trim() === "" ? null : Number.parseInt(dailyBudget, 10),
+      provider: provider === "" ? null : provider,
+      model: model === "" ? null : model,
       password,
     };
     const onError = (err: unknown) => {
@@ -442,6 +479,58 @@ function RoleForm({
             onChange={(e) => setDailyBudget(e.target.value)}
             disabled={pending}
           />
+        </div>
+      </div>
+      {/* (M40/D37) Provider/model chuyên trách — select từ danh sách profile LLM. */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <label htmlFor={providerId} className="text-sm font-medium">
+            {t("settings.roles.field.provider")}
+          </label>
+          <Select
+            value={provider === "" ? "default" : provider}
+            onValueChange={(value) => {
+              setProvider(value === "default" ? "" : value);
+              setModel("");
+            }}
+            disabled={pending}
+          >
+            <SelectTrigger id={providerId} aria-label={t("settings.roles.field.provider")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">{t("settings.roles.field.providerDefault")}</SelectItem>
+              {profiles.map((profile) => (
+                <SelectItem key={profile.name} value={profile.name}>
+                  {profile.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">{t("settings.roles.field.providerHint")}</p>
+        </div>
+        <div className="grid gap-1.5">
+          <label htmlFor={modelId} className="text-sm font-medium">
+            {t("settings.roles.field.model")}
+          </label>
+          <Select
+            value={model === "" ? "default" : model}
+            onValueChange={(value) => setModel(value === "default" ? "" : value)}
+            disabled={pending || provider === ""}
+          >
+            <SelectTrigger id={modelId} aria-label={t("settings.roles.field.model")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">{t("settings.roles.field.modelDefault")}</SelectItem>
+              {modelOptions.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">{t("settings.roles.field.modelHint")}</p>
         </div>
       </div>
       {error ? (

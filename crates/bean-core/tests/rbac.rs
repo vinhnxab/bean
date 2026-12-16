@@ -148,6 +148,8 @@ fn role(name: &str, tags: &[&str], forbid: &[&str]) -> RoleConfig {
         forbid_tags: forbid.iter().map(|s| (*s).to_string()).collect(),
         context_budget_tokens: None,
         daily_token_budget: None,
+        provider: None,
+        model: None,
     }
 }
 

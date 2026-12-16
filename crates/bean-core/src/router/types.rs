@@ -268,6 +268,11 @@ pub struct RouterOptions {
     /// Khi có, mọi resolve key của Router theo thứ tự D19.3: env > `secrets.env` >
     /// chưa đặt; và CRUD profile từ UI ghi key dán vào file này thay vì `bean.toml`.
     pub secrets: Option<Arc<bean_settings::SecretStore>>,
+    /// Factory dựng provider cho role có model chuyên trách (M40/D37).
+    ///
+    /// `None` (mặc định) = `bean_llm::build_provider` thật. Test inject để dựng
+    /// provider giả không cần mạng/key — cùng mục đích với `switch_llm_provider_with`.
+    pub provider_factory: Option<super::status::SharedProviderFactory>,
 }
 
 impl std::fmt::Debug for RouterOptions {
@@ -298,6 +303,7 @@ impl Default for RouterOptions {
             outbox_base_delay: Duration::from_secs(1),
             outbox_max_delay: Duration::from_secs(300),
             secrets: None,
+            provider_factory: None,
         }
     }
 }

@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use crate::rbac::WILDCARD_TAG;
 
 use super::error::invalid;
-use super::validate::validate_http_url;
-use super::validate::validate_inherited_env_name;
-use super::validate::validate_origin_pattern;
+use super::validators::validate_http_url;
+use super::validators::validate_inherited_env_name;
+use super::validators::validate_origin_pattern;
 use super::*;
 
 impl Config {

@@ -36,6 +36,8 @@ fn finance_config() -> Config {
             allowed_tool_tags: vec![],
             context_budget_tokens: None,
             daily_token_budget: None,
+            provider: None,
+            model: None,
         }],
         ..Config::default()
     }

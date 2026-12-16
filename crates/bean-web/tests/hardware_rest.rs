@@ -62,6 +62,8 @@ fn role(name: &str, tags: &[&str]) -> RoleConfig {
         allowed_tool_tags: Vec::new(),
         context_budget_tokens: None,
         daily_token_budget: None,
+        provider: None,
+        model: None,
     }
 }
 

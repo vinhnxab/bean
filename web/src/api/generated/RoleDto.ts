@@ -19,4 +19,12 @@ forbid_tags: Array<string>,
 /**
  * Danh sách trắng tag — rỗng ⇒ không giới hạn (M24).
  */
-allowed_tool_tags: Array<string>, };
+allowed_tool_tags: Array<string>, 
+/**
+ * (M40/D37) Profile provider chuyên trách của role; `null` = dùng provider toàn cục.
+ */
+provider: string | null, 
+/**
+ * (M40/D37) Model chuyên trách của role; `null` = dùng model mặc định của provider.
+ */
+model: string | null, };

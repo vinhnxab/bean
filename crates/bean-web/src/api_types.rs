@@ -1419,6 +1419,12 @@ pub struct RoleDto {
     pub forbid_tags: Vec<String>,
     /// Danh sách trắng tag — rỗng ⇒ không giới hạn (M24).
     pub allowed_tool_tags: Vec<String>,
+    /// (M40/D37) Profile provider chuyên trách của role; `null` = dùng provider toàn cục.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// (M40/D37) Model chuyên trách của role; `null` = dùng model mặc định của provider.
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 /// Request tạo role mới — `POST /api/settings/roles`.
@@ -1442,6 +1448,12 @@ pub struct RoleCreateRequest {
     /// Ghi đè daily token budget cho role này.
     #[serde(default)]
     pub daily_token_budget: Option<u64>,
+    /// (M40/D37) Profile provider chuyên trách; `null` = dùng provider toàn cục.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// (M40/D37) Model chuyên trách; phải nằm trong `allowed_models` của profile.
+    #[serde(default)]
+    pub model: Option<String>,
     /// Mật khẩu tài khoản (step-up D19.5).
     pub password: String,
 }
@@ -1465,6 +1477,12 @@ pub struct RoleUpdateRequest {
     /// Ghi đè daily token budget.
     #[serde(default)]
     pub daily_token_budget: Option<u64>,
+    /// (M40/D37) Profile provider chuyên trách; `null` = dùng provider toàn cục.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// (M40/D37) Model chuyên trách; phải nằm trong `allowed_models` của profile.
+    #[serde(default)]
+    pub model: Option<String>,
     /// Mật khẩu tài khoản (step-up D19.5).
     pub password: String,
 }

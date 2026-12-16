@@ -3,7 +3,7 @@
 
 use super::error::invalid;
 use super::llm::DEFAULT_EMBEDDING_DIMENSIONS;
-use super::validate::validate_http_url;
+use super::validators::validate_http_url;
 use super::{Config, ConfigError};
 
 impl Config {
