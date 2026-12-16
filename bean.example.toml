@@ -590,9 +590,14 @@ trust = false                           # false => Confirm; true chỉ sau khi a
 # M22 — tag RBAC áp cho MỌI tool của server này. Bỏ trống (mặc định) ⇒ mọi role đã
 # cấp quyền đều thấy, giữ hành vi cũ. Đặt ["infra-read"] cho server SIEM/CVE để chỉ
 # role `monitor` / `it-security` thấy tool đó.
+# CẢNH BÁO (K39, 2026-12-16): tool untagged thì MỌI role gọi được (RBAC: required
+# rỗng ⇒ true). Server có tool GHI (filesystem, postgres, …) bắt buộc gắn tag, ví dụ
+# tool_tags = ["dev-write"] — nếu không, role chỉ đọc (qa, monitor…) vẫn sửa được file
+# qua cửa MCP. Vụ thật: qa sửa file qua mcp__filesystem__edit_file vì server
+# `filesystem` để tool_tags rỗng (đã vá 2026-12-16).
 tool_tags = []
 
-# call_timeout_seconds: timeout cho MỘT lần gọi tool của server này. Bỏ trỐng => 60s.
+# call_timeout_seconds: timeout cho MỘT lần gọi tool của server này. Bỏ trống => 60s.
 #   Cần cho tool chạy lâu thực sự (truy vấn SIEM, xuất báo cáo, quét hạ tầng): bị cắt ở
 #   60s sẽ thành tool error *giả*, khiến model tưởng server hỏng rồi thử lại vô ích.
 #   Khoảng 1..=3600.
