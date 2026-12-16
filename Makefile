@@ -52,6 +52,14 @@ check: check-rust check-web ## Cổng chất lượng của mỗi milestone
 #   nên dù migrate workspace sang jiff thì Cargo.lock vẫn chứa chrono — advisory
 #   vẫn bắn cho tới khi teloxide đổi phụ thuộc. Đường dài: theo dõi teloxide hoặc
 #   thay kênh Telegram; quyết định migrate sang jiff/time cần duyệt riêng (quy tắc 4).
+# - RUSTSEC-2026-0620 (curve25519-dalek 4.x) / RUSTSEC-2026-0387 (crypto-bigint
+#   0.5) / RUSTSEC-2025-0141 (bincode 1.3 unmaintained) / RUSTSEC-2026-0441
+#   (pin-utils unmaintained): cả bốn nằm trong cây phụ thuộc `webrtc 0.11`
+#   (webrtc-dtls/webrtc-util — bean-streamer M35/M36). Bản vá nằm ở các bản major
+#   mới (curve25519-dalek 5, crypto-bigint 0.7, webrtc 0.21) — nâng cấp webrtc là
+#   migration riêng, không gộp vào milestone khác (quy tắc 1). Đường dài: theo dõi
+#   webrtc-rs; hai advisory có mã CVE (timing/AVX-512) chỉ chạm tới mã hoá
+#   TLS-DTLS của relay streamer, không phải đường auth của Bean.
 
 audit: ## cargo audit (strict) + pnpm audit --prod
 	@set -e; \
@@ -59,7 +67,11 @@ audit: ## cargo audit (strict) + pnpm audit --prod
 		$(CARGO) audit -D warnings \
 			--ignore RUSTSEC-2026-0173 \
 			--ignore RUSTSEC-2026-0543 \
-			--ignore RUSTSEC-2026-0555; \
+			--ignore RUSTSEC-2026-0555 \
+			--ignore RUSTSEC-2026-0620 \
+			--ignore RUSTSEC-2026-0387 \
+			--ignore RUSTSEC-2025-0141 \
+			--ignore RUSTSEC-2026-0441; \
 	elif command -v cargo-deny >/dev/null 2>&1; then \
 		$(CARGO) deny check advisories; \
 	else \

@@ -235,6 +235,12 @@ export const testServer = setupServer(
   http.get("/api/workspace/file", () =>
     HttpResponse.json({ code: "file_not_found", message: "not found" }, { status: 404 }),
   ),
+  // (M39) Phần cứng — mặc định module BẬT với snapshot có nhóm thiếu (GPU, nguồn,
+  // dịch vụ unavailable như môi trường container) để các màn dùng chung không lỗi.
+  // Test của màn Phần cứng ghi đè theo kịch bản (tắt, 403, ngưỡng màu, firing…).
+  http.get("/api/hardware", () => HttpResponse.json(HARDWARE_FIXTURE)),
+  http.get("/api/hardware/history", () => HttpResponse.json({ metric: "cpu_load", scope: null, points: [] })),
+  http.get("/api/hardware/alerts", () => HttpResponse.json({ firing: [], events: [] })),
 );
 
 /**
@@ -388,6 +394,64 @@ export const SYSTEM_FIXTURE = {
   mcp_clients: 0,
   browser_enabled: false,
 } as const;
+
+/**
+ * (M39) Snapshot `/api/hardware` mẫu — hình dạng như server thật trả: các nhóm
+ * thiếu nguồn (GPU, nguồn, dịch vụ trong container) là `available: false` kèm
+ * `reason`, KHÔNG BAO GIỜ số 0 giả (K26). Không `as const` để test ghi đè nhánh
+ * nested bằng spread thoải mái.
+ */
+export const HARDWARE_FIXTURE = {
+  snapshot: {
+    taken_at: "2026-12-16T00:00:00Z",
+    hostname: "bean-test",
+    cpu: { available: true, load_pct: 42, temp_c: 62, load_avg: { one: 1.2, five: 0.8, fifteen: 0.5 } },
+    memory: {
+      available: true,
+      total_kb: 16_000_000,
+      available_kb: 8_000_000,
+      used_pct: 50,
+      swap_total_kb: 2_000_000,
+      swap_used_kb: 0,
+      swap_used_pct: 0,
+    },
+    disks: {
+      available: true,
+      mounts: [
+        {
+          mount: "/",
+          device: "/dev/sda1",
+          fs_type: "ext4",
+          total_kb: 100_000_000,
+          used_kb: 60_000_000,
+          used_pct: 60,
+          read_bps: 0,
+          write_bps: 0,
+        },
+      ],
+      smart: { available: false, reason: "smartctl not found", disks: [] },
+    },
+    network: {
+      available: true,
+      interfaces: [
+        {
+          name: "eth0",
+          rx_bps: 1024,
+          tx_bps: 2048,
+          rx_errors: 0,
+          tx_errors: 0,
+          rx_dropped: 0,
+          tx_dropped: 0,
+        },
+      ],
+    },
+    gpu: { available: false, reason: "nvidia-smi not found", gpus: [] },
+    power: { available: false, reason: "no power supply class", sources: [] },
+    services: { available: false, reason: "systemctl unavailable", services: [] },
+  },
+  firing: [] as string[],
+  sample_interval_seconds: 30,
+};
 
 /** Fixture `/api/usage` với `days` là `[{ day, total }]` (token ra + vào bằng nhau). */
 export function usageFixture(days: { day: string; total: number }[]) {

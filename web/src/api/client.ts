@@ -7,6 +7,9 @@ import type {
   ContextUsageDto,
   CreateSessionRequest,
   DeleteResponse,
+  HardwareAlertsResponse,
+  HardwareHistoryResponse,
+  HardwareSnapshotResponse,
   LanAccessDto,
   LanAccessMutateResponse,
   LanAccessRequest,
@@ -281,6 +284,24 @@ export const api = {
   /** Token đã dùng theo từng ngày (server clamp 1–31 ngày). */
   usage: (days = 14, signal?: AbortSignal) =>
     requestJson<UsageListResponse>(withQuery("/api/usage", { days }), { signal }),
+
+  /**
+   * M39 — phần cứng chỉ đọc. Module tắt trả 404 `module_disabled`; thiếu tag
+   * `hardware-read` trả 403 — query tự xử hai trạng thái này thay vì retry.
+   */
+  hardwareSnapshot: (signal?: AbortSignal) =>
+    requestJson<HardwareSnapshotResponse>("/api/hardware", { signal }),
+
+  /** Chuỗi một metric đã downsample (tối đa 300 điểm). */
+  hardwareHistory: (metric: string, minutes: number, scope?: string | null, signal?: AbortSignal) =>
+    requestJson<HardwareHistoryResponse>(
+      withQuery("/api/hardware/history", { metric, minutes, scope: scope ?? null }),
+      { signal },
+    ),
+
+  /** Sự kiện cảnh báo gần đây + rule đang firing. */
+  hardwareAlerts: (limit = 50, signal?: AbortSignal) =>
+    requestJson<HardwareAlertsResponse>(withQuery("/api/hardware/alerts", { limit }), { signal }),
 
   /**
    * Cấu hình LLM runtime **đã khử secret** — API key, bot token và MCP `env` không bao

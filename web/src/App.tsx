@@ -48,6 +48,9 @@ const CameraPage = lazy(() =>
   import("@/features/camera/CameraPage").then((m) => ({ default: m.CameraPage })),
 );
 const LivePage = lazy(() => import("@/features/live/LivePage").then((m) => ({ default: m.LivePage })));
+const HardwarePage = lazy(() =>
+  import("@/features/hardware/HardwarePage").then((m) => ({ default: m.HardwarePage })),
+);
 const MarketingPage = lazy(() =>
   import("@/features/marketing/MarketingPage").then((m) => ({ default: m.MarketingPage })),
 );
@@ -103,6 +106,7 @@ export default function App() {
             <Route path="mcp" element={<McpPage />} />
             <Route path="audit" element={<AuditPage />} />
             <Route path="status" element={<StatusPage />} />
+            <Route path="hardware" element={<HardwarePage />} />
             <Route path="docs" element={<DocsPage />} />
             <Route path="files" element={<FilesPage />} />
             <Route path="camera" element={<CameraPage />} />

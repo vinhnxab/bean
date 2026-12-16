@@ -29,6 +29,8 @@ bean-scan.workspace = true
 bean-settings.workspace = true
 bean-qa.workspace = true
 bean-streamer.workspace = true
+# M39: sampler phần cứng + tool `hardware_status` chỉ đọc.
+bean-hardware.workspace = true
 bean-llm.workspace = true
 bean-types.workspace = true
 # Eval runner: `bean eval run` — đo chất lượng agent bằng bộ task TOML.

@@ -1131,3 +1131,39 @@ legacy không đổi, untrusted cả hai nhánh qua tool); store contract chạy
 MemoryStore lẫn PG cluster thật (survive-reopen); `make check` xanh trọn vẹn
 (fmt/clippy/test/types-diff + biome/tsc/vitest/build). Chưa smoke publish thật
 (cần token thật trong `secrets.env`).
+
+## 36. Giám sát phần cứng máy chạy Bean — chỉ đọc (D36.x — 2026-12-16, milestone M39)
+
+Màn hình "Phần cứng" + tool `hardware_status` cho agent con (role monitor) + cảnh
+báo theo ngưỡng qua kênh chính. Phạm vi số liệu: userspace Linux không cần root
+(`/proc`, `/sys`, `df`, `nvidia-smi`, `smartctl`, `systemctl --user is-active`).
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D36.1 | Crate riêng `bean-hardware` (SRP); nguồn dữ liệu tách trait `HardwareSource` + chương trình ngoài qua seam đọc (DIP theo mẫu `SystemStatusSource` — D32.3); sampler **không** phụ thuộc bean-core/Router — chỉ nhận `Arc<dyn AlertSink>` qua constructor | Mô-đun có thể test bằng stub, không kéo Router/DB vào unit test; lỗi gửi cảnh báo chỉ log, không làm hỏng sampler (D14.12) | Thêm một crate nhỏ; wiring ở `serve.rs` nối sampler ↔ Router ↔ web |
+| D36.2 | **Chỉ đọc tuyệt đối**: không tool ghi, không endpoint ghi, không hành động điều khiển (quạt, ép xung, kill, tắt máy); nguồn thiếu ⇒ `unavailable` kèm lý do, **KHÔNG BAO GIỜ trả 0** (K26 — instabox là container, 0% pin/0°C là dữ liệu giả) | Màn hình theo dõi không bao giờ được trở thành bảng điều khiển phá máy; "không có dữ liệu" ≠ "giá trị 0" | UI hiện "—" kèm lý do thay vì con số |
+| D36.3 | Chương trình ngoài (`df`, `nvidia-smi`, `smartctl`, `systemctl`) spawn bằng **argv cố định**, không `sh -c`, timeout `select!` + `kill_on_drop` (D14.5); đọc `/proc`//sys` qua `spawn_blocking`; output cắt ở ranh giới UTF-8 và parse như dữ liệu không tin cậy (không unwrap) | Không có đường injection vào shell; tiến trình treo bị giết; dữ liệu thiết bị là đầu vào ngoài | Không chạy được lệnh cần composition shell — không cần cho việc đọc số liệu |
+| D36.4 | Chuỗi do thiết bị trả về (model, serial GPU/ổ) chỉ xuất hiện sau **parse + whitelist trường**; serial rút gọn 4 ký tự cuối; tin cảnh báo chỉ gồm trường whitelist (tên máy, metric, giá trị, ngưỡng, mount/service) — **không bao giờ** chuyển output thô của smartctl/nvidia-smi | Output của chương trình ngoài là nguồn ngoài lõi (mục 15.4); serial trong snapshot/tin chat là lộ định dạng phần cứng cho người đọc log | Một số trường hiển thị bị ẩn rút gọn |
+| D36.5 | Lịch sử lưu PostgreSQL `hw_samples` (một dòng/mẫu, JSON chuẩn hoá) **qua `DbPool` chia sẻ** của tiến trình — không mở kết nối riêng; sự kiện cảnh báo lưu `hw_alert_events`; retention chung mặc định 7 ngày (`retention_hours` tối thiểu 168 — biểu đồ 24 giờ cần dữ liệu sống ít nhất 1 tuần), sampler tự dọn định kỳ; trạng thái firing khôi phục từ `hw_alert_events` khi restart để không báo lại ngay | Tái dùng pool (D30) — không nhân kết nối; restart không mất trạng thái cảnh báo | Cần server PG (đã là điều kiện sống của Bean từ M30) |
+| D36.6 | `[hardware]` **mặc định TẮT**: không task nền, không tool, REST 404 `module_disabled`, điều hướng UI không hiện màn; `[hardware.alerts]` mặc định tắt, danh sách rule rỗng = im lặng hoàn toàn; `validate()` chặn metric lạ, % ngoài 0..=100, `for_seconds` ngoài 1..=86400, rule trùng, bật alerts khi hardware tắt, thiếu `alert_channel`/`alert_chat_id` | Giám sát phần cứng là tính năng tối ưu — không được làm máy yếu hơn khi không dùng; cấu hình sai phải chết lúc boot, không chạy nửa vời | Ai muốn dùng phải bật tường minh trong bean.toml (tầng B, cần restart) |
+| D36.7 | RBAC tag riêng `hardware-read` (`HARDWARE_TAG` trong bean-types, đối xứng `STREAMER_TAG`); `hardware_status` là `Risk::Safe`; admin (`"*"`) tự thấy, role monitor phải được cấp tường minh; **KHÔNG** đưa vào cổng expose MCP server (M25) | Quyền xem số liệu phần cứng là chuyện của role (fail-closed M21); cổng MCP chỉ expose 3 tag đọc code — phần cứng không thuộc | Role `it-security`/`security-scan` không thấy tool trừ khi gắn tag thêm |
+| D36.8 | Chỉ severity `high` gửi trực tiếp qua `AlertSink` (đường `Router::notify` — alert_channel/alert_chat_id, lỗi rơi vào outbox, D14.11); low/medium chỉ hiện UI; firing cần vượt ngưỡng đủ `for_seconds` (2 mẫu liên tiếp của engine), hysteresis 5% (nhiệt 2°C) chống dao động, cooldown 30 phút giữa hai lần báo cùng rule, đúng MỘT tin "đã phục hồi" | Không spam kênh chat khi số liệu nhảy quanh ngưỡng; một tin thôi cho mỗi sự kiện là đủ | Dao động trong vùng hysteresis không được báo lại — chấp nhận (đó là mục đích) |
+| D36.9 | `unavailable` **không** kích hoạt cảnh báo giá trị và không đưa firing về ok — chỉ ghi sự kiện `data_lost` mức low; máy trạng thái rule: ok → pending → firing → ok | Mất dữ liệu cảm biến (container thiếu /sys, smartctl thiếu quyền) không được diễn giải thành "pin 0% — khẩn cấp" | Cảnh báo giá trị tạm im khi mất dữ liệu — đúng, vì không có số liệu nào là thật |
+| D36.10 | smartctl thường cần root/CAP_SYS_RAWIO ⇒ **mặc định `unavailable` kèm lý do**; README hướng dẫn cấp quyền hẹp (sudoers cho đúng `smartctl -j`) làm **tuỳ chọn** người dùng tự quyết | Không chạy bean bằng root, không nớiloạn mặc định; ai cần S.M.A.R.T. thì cấp quyền có chủ đích | Máy không cấp quyền sẽ không thấy sức khoẻ ổ — nhóm khác vẫn chạy |
+| D36.11 | Dung lượng đĩa đo bằng `df -P -k` thay vì `statvfs` syscall | Output POSIX chuẩn parse được như dữ liệu không tin cậy, không thêm crate; `statvfs` bọc libc phải unsafe hoặc thêm dependency | Một tiến trình con mỗi lần lấy mẫu |
+| D36.12 | Dịch vụ kiểm bằng `systemctl --user is-active` (argv cố định) kèm `systemctl --user cat` để **phân biệt unit không tồn tại** với unit chết — unit không tồn tại hiện "không cài" thay vì "down" | Báo "postgresql down" khi máy không cài unit là nói dối; B20 khoá argv tránh injection qua tên service | Thêm một lệnh gọi mỗi service mỗi mẫu |
+
+**Kiểm chứng:** 69/69 test `bean-hardware` (parser từng nguồn với fixture gồm đầu vào
+lỗi/cắt cụt/rỗng/ký tự lạ ⇒ `unavailable` không panic; %CPU hai mẫu, bộ đếm wrap
+không âm; argv cố định + timeout giết tiến trình treo; store giảm mẫu/retention trên
+PG thật tự skip khi thiếu; engine cảnh báo với FixedClock — vượt ngắn hơn
+`for_seconds` không báo, đủ lâu báo đúng một lần, dao động hysteresis không báo lại,
+cooldown chặn, phục hồi đúng một tin, low/medium không gọi sink, unavailable không
+báo và không reset firing, sink lỗi sampler vẫn chạy, restart khôi phục firing, tắt
+module ⇒ không task không ghi bảng). REST `hardware_rest.rs`: 401, 404 JSON cả ba
+route khi tắt, 403 thiếu tag (RBAC bật), 422 metric lạ, admin (`"*"`) đọc được
+snapshot kèm `firing` + `sample_interval_seconds`. Web (Vitest): unavailable hiện
+"—" kèm lý do không bao giờ 0, màu theo ngưỡng (nhiệt 80/90°C, đĩa 85/95%), đổi
+metric/range gọi đúng endpoint (`minutes`, `scope`), huy hiệu firing + dải sự kiện,
+trạng thái 404/403/500, i18n vi/en đủ khoá. `make types` không lệch; K38: migration
+`20261216000001_hardware_monitor.sql` có trong binary release (check `strings`).

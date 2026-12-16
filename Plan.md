@@ -94,7 +94,10 @@ Nếu một thiết kế buộc phải phá 1 trong 3 điều trên, coding agen
 ~~**M18 → M21 → M22 → M22a → M23 (chờ S1) → M24 → M25**~~ — **Cập nhật 2026-11-02:** M18 đã loại
 (nhìn mục 5.0); M21, M22, M22a, M24, M25 **đã hoàn thành**; M23 code xong, **chưa bật**
 (`[[infra_scope]]` rỗng, fail-closed). Sau đó repo đã đi tiếp M26 (browser CDP), M27 (QA
-test-runner + voice push-to-talk), M28 (đổi tên `BeanAgent` → `bean`) — trạng thái chi tiết:
+test-runner + voice push-to-talk), M28 (đổi tên `BeanAgent` → `bean`), M29 (secrets thống
+nhất), M30 (updater), M31 (restart), M32/M33 (PostgreSQL), M34 (hybrid search), M35/M36
+(streamer + livestream), M37 (sổ tài khoản MXH), M38 (role designer + quản lý role UI),
+M39 (giám sát phần cứng) — trạng thái chi tiết:
 `docs/status-report.md` mục 2. Bảo vệ vật lý và kiến trúc B: để backlog, không có số milestone.
 
 ### 5.0 — Kênh chat: web + Telegram là bộ cuối cùng

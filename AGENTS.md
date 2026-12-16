@@ -159,6 +159,7 @@ bean/
 │  ├─ bean-web/                     # axum: auth, REST, WebSocket, endpoint voice, phục vụ UI nhúng, kiểu API (ts-rs)
 │  ├─ bean-speech/                  # STT/TTS push-to-talk: local (whisper.cpp + piper) hoặc ElevenLabs (M27)
 │  ├─ bean-streamer/                # relay RTSP H.264 → WebRTC + tool streamer_status/control (M35)
+│  ├─ bean-hardware/                # sampler phần cứng nền + tool hardware_status chỉ đọc + cảnh báo ngưỡng (M39)
 │  ├─ bean-browser/                 # tool browser nội bộ
 │  ├─ bean-settings/                # kho secret `secrets.env` + dịch vụ thiết lập thống nhất (M29)
 │  ├─ bean-billing/                 # domain finance-readonly: đọc chi phí cloud (M22a)
@@ -502,6 +503,9 @@ Do `bean-web` (axum) cung cấp. Mọi endpoint dưới `/api`, JSON, xác thự
 | `GET/POST /api/settings/host-mode` | Bật/tắt host mode (`security.sandbox.mode`): admin + step-up **mật khẩu tài khoản OS** (bỏ qua khi máy không đặt mật khẩu); no-op không hỏi mật khẩu; hot-swap cell nóng áp dụng NGAY (D22.5b), `restart_required = true` chỉ khi không còn receiver |
 | `POST /api/auth/change-password` | `{current, new}`; huỷ các phiên web khác (M29 Q1) |
 | `POST /api/system/restart` | Restart in-process kiểu Ubuntu (M31): admin-only; 409 `run_active` khi còn run, 409 `restart_pending` khi đã yêu cầu trước đó; 202 rồi tiến trình tắt êm + exec lại binary — UI hiện banner “Khởi động lại ngay / Để sau” |
+| `GET /api/hardware` | Snapshot phần cứng mới nhất + rule đang firing + `sample_interval_seconds` (UI dùng làm refetchInterval); module tắt ⇒ 404 `module_disabled`, thiếu tag `hardware-read` ⇒ 403 (M39) |
+| `GET /api/hardware/history?metric=&minutes=&scope=` | Chuỗi một metric đã giảm mẫu (tối đa ~300 điểm); metric lạ ⇒ 422; `scope` cho đĩa (mount)/mạng (interface) (M39) |
+| `GET /api/hardware/alerts?limit=` | Sự kiện cảnh báo gần đây + rule đang firing (M39) |
 
 ### 11.2 WebSocket `/api/ws`
 
@@ -742,6 +746,7 @@ trust = false
 | `[mcp_server]` + `[[mcp_clients]]` | Bean làm MCP server read-only; client phải có identity `mcp-client:<tên>` trong `user_roles` và **không** được là `admin` |
 | `[browser]` · `[qa]` | Tool browser CDP (M26) · QA test-runner (M27) |
 | `[billing]` · `[marketing]` · `[[infra_scope]]` | Domain finance, marketing, security-scan. `infra_scope` rỗng ⇒ từ chối mọi lần quét (fail-closed) |
+| `[hardware]` + `[hardware.alerts]` | Giám sát phần cứng chỉ đọc (M39, D36): sampler nền (mặc định 30s), lịch sử PG `hw_samples` retention 7 ngày, tool `hardware_status` tag `hardware-read`; alerts mặc định tắt, chỉ severity `high` gửi trực tiếp qua AlertSink; `enabled = false` ⇒ không task, không tool, REST 404 |
 
 Ví dụ bật RBAC cho một người dùng (web + CLI cùng là admin):
 
@@ -858,6 +863,7 @@ Workspace: {workspace}. Current time: {now} ({timezone}).
 | M31 | Restart trong ứng dụng (D29): banner + `POST /api/system/restart` | `GET /api/status` có `restart.required/reasons`; endpoint admin-only, 409 khi còn run; `bean update` ghi marker, `serve` xoá lúc boot; banner UI với “Khởi động lại ngay / Để sau”; `make check` xanh |
 | M35 | Bean Streamer tích hợp: relay RTSP→WebRTC + tool `streamer_status`/`streamer_control` (D33) | Crate `crates/bean-streamer` (lib + bin), relay chạy tiến trình riêng qua systemd `streamerctl`; tool spawn argv cố định không qua shell, tag riêng `streamer-control`, `streamer_status` Safe / `streamer_control` Confirm; `[streamer].enabled = false` mặc định; 27/27 test + E2E Chrome thật connected <1s |
 | M36 | Livestream ingest trình duyệt → RTMPS (D34) | `bean-streamer` nhận WebRTC sendonly từ trang `/live` (webcam/chia sẻ màn hình) → depacketize H.264 → `ffmpeg` push RTMPS; một stream (409 `live_busy`), watchdog frame-đầu `BEAN_LIVE_PUSH_TIMEOUT_SECONDS`; tool `live_status` (Safe) / `live_control` (Dangerous) tag `live-control`, output untrusted; proxy signaling `POST /api/live/offer` giữ nguyên mã HTTP; secret `BEAN_LIVE_TIKTOK_RTMP_URL` trong env streamer, stderr ffmpeg không log; `[live].enabled = false` mặc định |
+| M39 | Giám sát phần cứng máy chạy Bean: crate `bean-hardware` (sampler nền + tool `hardware_status` chỉ đọc + cảnh báo ngưỡng qua AlertSink), REST `/api/hardware*`, màn UI "Phần cứng" (D36) | 69/69 test crate + REST 401/403/404/422 + web tests xanh; `[hardware]` tắt ⇒ không task/tool, REST 404; unavailable hiện "—" kèm lý do, không bao giờ 0 (K26); make check xanh |
 
 Trạng thái chi tiết, commit và phần còn thiếu của từng milestone: `docs/status-report.md` mục 2.
 

@@ -39,6 +39,17 @@ impl Router {
         let config = read_lock(&self.inner.config).ok()?;
         let channel = config.security_scan.alert_channel.trim();
         let chat_id = config.security_scan.alert_chat_id.trim();
+        self.alert_sink_to(channel, chat_id)
+    }
+
+    /// Dựng [`AlertSink`] gửi tới một cặp channel/chat_id bất kỳ (M39: cảnh báo
+    /// phần cứng dùng `[hardware.alerts]` riêng, không chung `[security_scan]`).
+    ///
+    /// Trả `None` khi một trong hai trường trống — caller tự quyết định "không gửi".
+    #[must_use]
+    pub fn alert_sink_to(&self, channel: &str, chat_id: &str) -> Option<Arc<dyn AlertSink>> {
+        let channel = channel.trim();
+        let chat_id = chat_id.trim();
         if channel.is_empty() || chat_id.is_empty() {
             return None;
         }

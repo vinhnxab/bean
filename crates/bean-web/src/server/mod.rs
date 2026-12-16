@@ -70,6 +70,7 @@ mod rest_audit_tools;
 mod rest_auth_status;
 mod rest_bw;
 mod rest_config;
+mod rest_hardware;
 mod rest_host_mode;
 mod rest_lan_access;
 mod rest_live;
@@ -190,6 +191,11 @@ pub struct WebState {
     /// Điểm kích hoạt restart in-process (M31, DIP): `bean serve` cắm handle
     /// nối sang select-loop của serve; test/nhúng dùng [`NoopRestart`].
     pub restart: Arc<dyn ProcessRestart>,
+    /// Phần cứng (M39): snapshot + rule firing chia sẻ với sampler; `None` khi
+    /// `[hardware].enabled = false` — REST `/api/hardware*` trả 404 JSON.
+    /// Cố ý ngoài `WebStateDeps` (như `speech` trước khi swap): hầu hết test
+    /// không cần, tránh phải sửa mọi literal dựng deps.
+    pub hardware: Option<bean_hardware::HardwareShared>,
     /// Giới hạn số WebSocket đồng thời; permit sống cùng connection.
     ws_connections: Arc<Semaphore>,
 }
@@ -279,7 +285,17 @@ impl WebState {
             social_oauth: rest_social_oauth::OauthSessions::new(),
             ws_connections: Arc::new(Semaphore::new(MAX_WS_CONNECTIONS)),
             speech: Arc::new(RwLock::new(speech)),
+            hardware: None,
         })
+    }
+
+    /// Cắm trạng thái phần cứng (M39) sau khi dựng — `serve` spawn sampler rồi
+    /// mới dựng state, nên truyền qua builder thay vì thêm field vào
+    /// `WebStateDeps` (tránh sửa mọi literal test).
+    #[must_use]
+    pub fn with_hardware(mut self, hardware: Option<bean_hardware::HardwareShared>) -> Self {
+        self.hardware = hardware;
+        self
     }
 
     /// Origin canonical hiệu lực — đọc nóng, có thể đã đổi sau LAN toggle (D21.7).

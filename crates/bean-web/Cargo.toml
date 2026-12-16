@@ -36,6 +36,8 @@ bean-core.workspace = true
 # D33.9: auto-start relay streamer khi connect error — tái dùng `StreamerCtl`
 # (spawn argv cố định, không shell) thay vì bean-web tự dựng lệnh.
 bean-streamer.workspace = true
+# M39: REST /api/hardware đọc snapshot + lịch sử từ `bean-hardware`.
+bean-hardware.workspace = true
 base64.workspace = true
 bean-memory.workspace = true
 bean-skills.workspace = true
@@ -73,3 +75,5 @@ tower.workspace = true
 tempfile.workspace = true
 # D33.8: giả relay streamer trả answer/lỗi cho test proxy signaling.
 wiremock.workspace = true
+# M39: dựng pool lười trỏ cổng chết cho `HardwareShared` trong test REST hardware.
+sqlx.workspace = true

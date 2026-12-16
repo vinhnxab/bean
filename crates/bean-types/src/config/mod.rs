@@ -68,6 +68,7 @@ mod agent;
 mod channels;
 mod enums;
 mod error;
+mod hardware;
 mod hooks;
 mod integrations;
 mod llm;
@@ -81,6 +82,7 @@ mod settings_state;
 mod tools;
 mod validate;
 mod validate_embedding;
+mod validate_hardware;
 mod validate_integrations;
 mod validate_voice;
 mod voice;
@@ -92,6 +94,12 @@ pub use enums::{
     LlmProviderKind, QaRunner, SandboxMode, ScanTargetKind, SpeechProviderKind, WebSearchProvider,
 };
 pub use error::ConfigError;
+pub use hardware::{
+    AlertMetric, AlertOp, AlertSeverity, DEFAULT_RETENTION_HOURS, DEFAULT_RULE_FOR_SECONDS,
+    DEFAULT_SAMPLE_INTERVAL_SECONDS, HardwareAlertRule, HardwareAlertsConfig, HardwareConfig,
+    MAX_RETENTION_HOURS, MAX_SAMPLE_INTERVAL_SECONDS, MIN_RETENTION_HOURS,
+    MIN_SAMPLE_INTERVAL_SECONDS,
+};
 pub use hooks::{DEFAULT_HOOK_TIMEOUT_SECONDS, HookEntry, HookPhase, MAX_HOOK_TIMEOUT_SECONDS};
 pub use integrations::{
     BrowserConfig, LiveConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings,
@@ -141,6 +149,12 @@ pub const STREAMER_TOOL_GROUP: &str = "streamer";
 
 /// Tên nhóm tool livestream trong `[tools] enabled` (M36).
 pub const LIVE_TOOL_GROUP: &str = "live";
+
+/// Tag RBAC của domain giám sát phần cứng (M39) — thấy tool `hardware_status` và
+/// REST `/api/hardware*`. Tag riêng, không tái dùng `infra-read`: xem nhiệt độ/đĩa
+/// của chính máy là quyền quan sát hẹp hơn (chỉ đọc số liệu phần cứng), tách khỏi
+/// quyền xem hạ tầng quét được.
+pub const HARDWARE_TAG: &str = "hardware-read";
 
 /// Tên nhóm tool Bean World trong `[tools] enabled` — bảng công việc
 /// `Project → Task → Note` dùng chung giữa người thật (UI/REST) và agent
@@ -273,6 +287,8 @@ pub struct Config {
     pub streamer: StreamerConfig,
     /// `[live]` — ingest live stream từ trình duyệt, đẩy RTMPS lên nền tảng xã hội (M36).
     pub live: LiveConfig,
+    /// `[hardware]` — giám sát phần cứng read-only + cảnh báo theo ngưỡng (M39).
+    pub hardware: HardwareConfig,
     /// `[voice]` — push-to-talk trên web (M27).
     pub voice: VoiceConfig,
     /// `[[projects]]` — project profile (M21.1). Rỗng ⇒ chỉ có project `default`

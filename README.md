@@ -390,6 +390,49 @@ phải xét lại quyết định này. Xem `docs/decisions.md` D17.1–D17.8.
 container `--rm` nên không có cache crates.io để tải lại), `vitest`/`pytest` luôn không
 mạng. Khai khác thì `validate()` ghi đè và in cảnh báo — xem D17.2.
 
+## Giám sát phần cứng (M39)
+
+Bean có thể tự quan sát phần cứng máy đang chạy (chỉ đọc — không có đường nào điều khiển
+phần cứng). Bật trong `bean.toml`:
+
+```toml
+[hardware]
+enabled = true
+sample_interval_seconds = 30   # 10..=3600
+retention_hours = 168          # tối thiểu 168 (7 ngày)
+# disk_mounts = ["/", "/home"] # rỗng = tự phát hiện mount thật (bỏ tmpfs/overlay/squashfs)
+
+[hardware.alerts]              # mặc định TẮT, danh sách rule rỗng = không cảnh báo
+enabled = false
+alert_channel = "web"
+alert_chat_id = "local"
+
+# [[hardware.alerts.rules]]
+# metric = "ram_used_pct"      # cpu_temp | cpu_load | ram_used_pct | swap_used_pct |
+#                              # disk_used_pct | gpu_temp | battery_pct | smart_health | service_down
+# op = "gt"
+# threshold = 90.0
+# for_seconds = 300
+# severity = "high"            # chỉ high mới gửi tin qua kênh chính; low/medium chỉ hiện trên UI
+```
+
+- Số liệu: CPU (tải, nhiệt, xung nhịp), RAM/swap, đĩa (dung lượng + I/O), mạng, GPU
+  (`nvidia-smi` nếu có), nguồn/pin, dịch vụ (PostgreSQL, bean, bean-streamer).
+- Nguồn không đọc được ⇒ hiển thị "—" kèm lý do, **không bao giờ 0**. Trong container,
+  nhiều `/sys` sẽ thiếu — đó là bình thường.
+- **S.M.A.R.T.** cần root/CAP_SYS_RAWIO: mặc định `unavailable`. Muốn mở, cấp quyền hẹp
+  qua sudoers (không cho `smartctl` toàn quyền):
+
+  ```
+  bean ALL=(root) NOPASSWD: /usr/sbin/smartctl -j *
+  ```
+
+- Cảnh báo: chỉ severity `high` gửi trực tiếp qua kênh chính (Telegram/web); có
+  hysteresis (5% hoặc 2°C), cooldown 30 phút và đúng một tin "đã phục hồi". Lịch sử mẫu
+  và sự kiện lưu PostgreSQL `hw_samples` / `hw_alert_events`, dọn theo `retention_hours`.
+- Màn "Phần cứng" trong UI chỉ hiện khi `[hardware].enabled = true` (module tắt ⇒ REST
+  trả 404 và tool `hardware_status` không đăng ký).
+
 ## Docker
 
 Build image nhiều tầng (Node chỉ ở stage build; runtime là Debian slim, không có Node):

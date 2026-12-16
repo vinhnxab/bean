@@ -56,6 +56,15 @@ export const queryKeys = {
   secrets: ["secrets"] as const,
   /** Trạng thái Web Push + danh sách subscription đã đăng ký (admin). */
   pushStatus: ["push-status"] as const,
+  /**
+   * Phần cứng (M39) — khoá **riêng**, không dùng chung với màn khác (K26):
+   * snapshot/history/alerts là ba query khác biệt trên ba endpoint khác nhau,
+   * invalidate tiền tố `hardware` là đánh trúng cả ba.
+   */
+  hardware: ["hardware"] as const,
+  hardwareHistory: (metric: string, minutes: number, scope?: string | null) =>
+    ["hardware", "history", { metric, minutes, scope: scope ?? null }] as const,
+  hardwareAlerts: ["hardware", "alerts"] as const,
   // Bean World — bảng công việc `Project → Task → Note` dùng chung với agent
   // (tool `work_*`). Invalidate tiền tố `work` là đánh trúng cả ba khoá dưới.
   work: ["work"] as const,

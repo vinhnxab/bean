@@ -160,6 +160,62 @@ offer_timeout_seconds = 30
 # trang Livestream (khung "Cấu hình RTMPS", M36.1 — admin + step-up mật khẩu,
 # ghi atomic 0600 vào env của streamer rồi tự restart dịch vụ).
 
+# M39: giám sát phần cứng máy đang chạy Bean (chỉ đọc, userspace Linux — không
+# cần root). Bật thì có: màn "Phần cứng" trong UI, tool `hardware_status` cho
+# agent con (role monitor phải được cấp tag `hardware-read` tường minh; admin
+# với tag `*` tự thấy), và cảnh báo theo ngưỡng qua kênh chính.
+#
+# TẤT CẢ chỉ đọc: không có đường nào điều khiển quạt/ep xung/tắt máy. Nguồn
+# thiếu (không GPU, không smartctl, container thiếu /sys…) hiện "—" kèm lý do,
+# KHÔNG bao giờ trả 0 giả.
+[hardware]
+# Mặc định TẮT: không sampler nền, không tool, không bảng DB, REST trả 404.
+enabled = false
+# Chu kỳ lấy mẫu (giây), 10..=3600. 30s là đủ cho xu hướng máy cá nhân.
+sample_interval_seconds = 30
+# Dữ liệu sống tối đa (giờ, tối thiểu 168 = 7 ngày) cho cả lịch sử số liệu lẫn
+# sự kiện cảnh báo; sampler tự dọn định kỳ.
+retention_hours = 168
+# Danh sách mount giám sát dung lượng/I-O. Rỗng = tự phát hiện từ /proc/self/mounts
+# (bỏ tmpfs/overlay/squashfs). Ghi rõ khi muốn giám sát đĩa gắn ngoài.
+disk_mounts = []
+
+# Cảnh báo theo ngưỡng — MẶC ĐỊNH TẮT, danh sách rule rỗng = hoàn toàn im lặng.
+# Chỉ severity "high" gửi trực tiếp qua kênh chính (Router::notify — cùng đường
+# với cảnh báo security-scan, lỗi gửi rơi vào outbox); low/medium chỉ hiện UI.
+# Sửa rule cần restart (tầng B).
+#
+# Metric khả dụng: cpu_temp (°C), cpu_load (%), ram_used_pct, swap_used_pct,
+# disk_used_pct (khai mount), gpu_temp (°C), battery_pct, smart_health (khai
+# mount; giá trị 1 = PASSED), service_down (khai service; giá trị 1 = down).
+# op: "gt" (vượt ngưỡng) | "lt" (thấp hơn ngưỡng). for_seconds: giá trị phải
+# vượt ngưỡng liên tục đủ lâu trước khi báo (chặn nhiễu nháy, 1..=86400).
+#
+# [hardware.alerts]
+# alert_channel = "telegram"
+# alert_chat_id = "123456789"
+#
+# [[hardware.alerts.rules]]
+# metric = "ram_used_pct"
+# op = "gt"
+# threshold = 90.0
+# for_seconds = 300
+# severity = "high"
+#
+# [[hardware.alerts.rules]]
+# metric = "disk_used_pct"
+# op = "gt"
+# threshold = 95.0
+# mount = "/"
+# severity = "medium"
+#
+# [[hardware.alerts.rules]]
+# metric = "service_down"
+# op = "gt"
+# threshold = 0.0
+# service = "postgresql"
+# severity = "high"
+
 [voice]
 # Push-to-talk trên web (M27): giữ nút micro trong khung chat để nói thay vì gõ.
 # Lượt chat bắt đầu bằng voice chỉ chạy được tool mức `Safe`.

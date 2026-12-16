@@ -79,7 +79,8 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
 
     // M32: store PostgreSQL (khi `[data].postgres_url_env` resolve được) hoặc SQLite
     // fallback — vá tool_call dang dở nằm trong `chat::open_store` (chỉ sqlite).
-    let store_dyn = chat::open_store(&config).await?;
+    // M39: lấy kèm DbPool để sampler phần cứng dùng chung pool của tiến trình.
+    let (store_dyn, db_pool) = chat::open_store_with_pool(&config).await?;
     // M29: kho secret thống nhất — mọi key resolve theo env > secrets.env (D19.3).
     let secret_store = chat::secret_store(&config);
     let secrets_snapshot = chat::secret_snapshot(&secret_store);
@@ -185,6 +186,30 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     ));
     // Nguồn provider/model runtime của tool `system_status` trỏ vào Router vừa dựng.
     let _ = built.router_slot.set(Arc::clone(&router));
+    let shutdown = CancellationToken::new();
+    // (M39) Sampler phần cứng nền: đo /proc + /sys + chương trình ngoài (argv cố định),
+    // ghi `hw_samples`, đánh giá rule cảnh báo, cập nhật handle cho tool + REST.
+    // Dừng êm theo token shutdown; task không cần giữ — drop `SamplerTask` không dừng task.
+    let mut hardware_shared: Option<bean_hardware::HardwareShared> = None;
+    if let Some(handle) = built.hardware_handle.clone() {
+        let sink = router.alert_sink_to(
+            &config.hardware.alerts.alert_channel,
+            &config.hardware.alerts.alert_chat_id,
+        );
+        let task = bean_hardware::spawn(bean_hardware::SamplerDeps {
+            config: config.hardware.clone(),
+            pool: db_pool.clone(),
+            handle,
+            sink,
+            audit: audit.clone(),
+            clock: Arc::new(bean_hardware::clock::SystemClock),
+            cancel: shutdown.clone(),
+        });
+        hardware_shared = Some(bean_hardware::HardwareShared::from_task(
+            &task,
+            db_pool.clone(),
+        ));
+    }
     let scheduler = Arc::new(
         Scheduler::new(
             store_dyn.clone(),
@@ -218,7 +243,8 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
             restart: restart_handle.clone(),
             os_auth: Arc::new(bean_security::RealOsAuth),
             sandbox_mode: Arc::new(sandbox_mode_tx),
-        })?;
+        })?
+        .with_hardware(hardware_shared);
         let channel = Arc::new(WebChannel::new(state.notifications.clone()));
         router
             .register_channel(channel)
@@ -250,7 +276,6 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         .start_outbox_worker()
         .context("không khởi động được worker outbox")?;
 
-    let shutdown = CancellationToken::new();
     if let Some(push_state) = push_state {
         tokio::spawn(bean_web::push::run_push_dispatcher(
             push_state,

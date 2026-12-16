@@ -1346,3 +1346,204 @@ fn hooks_unknown_key_is_rejected() {
         "phải là Parse (deny_unknown_fields), nhận {err:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// [hardware] (M39) — mặc định tắt, validate rule cảnh báo
+// ---------------------------------------------------------------------------
+
+#[test]
+fn hardware_defaults_are_off() {
+    let config = Config::default();
+    assert!(!config.hardware.enabled, "phải tắt mặc định");
+    assert_eq!(config.hardware.sample_interval_seconds, 30);
+    assert_eq!(config.hardware.retention_hours, 168);
+    assert!(config.hardware.disk_mounts.is_empty());
+    assert!(config.hardware.alerts.rules.is_empty());
+    assert!(config.hardware.alerts.alert_channel.is_empty());
+    // Config mặc định không khai gì vẫn phải validate xanh.
+    let mut config = Config::default();
+    config.validate().unwrap();
+}
+
+#[test]
+fn hardware_section_parses_and_validates() {
+    let body = r#"
+[hardware]
+enabled = true
+sample_interval_seconds = 15
+retention_hours = 336
+disk_mounts = ["/"]
+
+[hardware.alerts]
+alert_channel = "telegram"
+alert_chat_id = "123"
+
+[[hardware.alerts.rules]]
+metric = "ram_used_pct"
+op = "gt"
+threshold = 90.0
+for_seconds = 60
+severity = "high"
+
+[[hardware.alerts.rules]]
+metric = "disk_used_pct"
+op = "gt"
+threshold = 85.0
+severity = "medium"
+mount = "/"
+"#;
+    let (_dir, path) = write_config(body);
+    let config = Config::load(&path).unwrap();
+    assert!(config.hardware.enabled);
+    assert_eq!(config.hardware.sample_interval_seconds, 15);
+    assert_eq!(config.hardware.retention_hours, 336);
+    assert_eq!(config.hardware.alerts.rules.len(), 2);
+    assert_eq!(
+        config.hardware.alerts.rules[0].rule_key(),
+        "ram_used_pct:-:gt"
+    );
+    assert_eq!(
+        config.hardware.alerts.rules[1].rule_key(),
+        "disk_used_pct:/:gt"
+    );
+    // Mặc định của for_seconds/severity.
+    assert_eq!(config.hardware.alerts.rules[1].for_seconds, 300);
+    assert_eq!(
+        config.hardware.alerts.rules[1].severity,
+        bean_types::config::AlertSeverity::Medium
+    );
+}
+
+#[test]
+fn hardware_alerts_rejected_when_hardware_disabled() {
+    let body = r#"
+[hardware]
+enabled = false
+
+[hardware.alerts]
+alert_channel = "telegram"
+alert_chat_id = "123"
+
+[[hardware.alerts.rules]]
+metric = "ram_used_pct"
+op = "gt"
+threshold = 90.0
+"#;
+    let (_dir, path) = write_config(body);
+    let err = Config::load(&path).unwrap_err();
+    assert!(
+        format!("{err:?}").contains("enabled = false"),
+        "phải chặn alerts khi hardware tắt, nhận {err:?}"
+    );
+}
+
+#[test]
+fn hardware_alert_rules_out_of_range_are_rejected() {
+    let rule = |metric: &str, threshold: &str| {
+        format!(
+            "[hardware]\nenabled = true\n\n[hardware.alerts]\nalert_channel = \"telegram\"\n\
+             alert_chat_id = \"1\"\n\n[[hardware.alerts.rules]]\nmetric = \"{metric}\"\n\
+             op = \"gt\"\nthreshold = {threshold}\n"
+        )
+    };
+    for (body, needle) in [
+        (rule("ram_used_pct", "101.0"), "threshold"),
+        (rule("cpu_temp", "200.0"), "threshold"),
+        (rule("smart_health", "2.0"), "threshold"),
+        (rule("service_down", "5.0"), "threshold"),
+        (rule("battery_pct", "-1.0"), "threshold"),
+    ] {
+        let (_dir, path) = write_config(&body);
+        let err = Config::load(&path).unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Invalid(ref m) if m.contains(needle)),
+            "body `{body}` phải bị chặn ở `{needle}`, nhận {err:?}"
+        );
+    }
+}
+
+#[test]
+fn hardware_alert_rule_for_seconds_and_duplicates_are_rejected() {
+    // for_seconds ngoài 1..=86400.
+    let long = "[hardware]\nenabled = true\n\n[hardware.alerts]\nalert_channel = \"t\"\n\
+        alert_chat_id = \"1\"\n\n[[hardware.alerts.rules]]\nmetric = \"cpu_load\"\nop = \"gt\"\n\
+        threshold = 95.0\nfor_seconds = 90000\n";
+    let (_dir, path) = write_config(long);
+    let err = Config::load(&path).unwrap_err();
+    assert!(format!("{err:?}").contains("for_seconds"), "nhận {err:?}");
+    // Rule trùng (cùng metric + scope + op + threshold).
+    let dup = "[hardware]\nenabled = true\n\n[hardware.alerts]\nalert_channel = \"t\"\n\
+        alert_chat_id = \"1\"\n\n[[hardware.alerts.rules]]\nmetric = \"cpu_load\"\nop = \"gt\"\n\
+        threshold = 95.0\n\n[[hardware.alerts.rules]]\nmetric = \"cpu_load\"\nop = \"gt\"\n\
+        threshold = 95.0\n";
+    let (_dir, path) = write_config(dup);
+    let err = Config::load(&path).unwrap_err();
+    assert!(format!("{err:?}").contains("trùng"), "nhận {err:?}");
+}
+
+#[test]
+fn hardware_alert_scope_is_validated_per_metric() {
+    // disk_used_pct thiếu mount.
+    let no_mount = "[hardware]\nenabled = true\n\n[hardware.alerts]\nalert_channel = \"t\"\n\
+        alert_chat_id = \"1\"\n\n[[hardware.alerts.rules]]\nmetric = \"disk_used_pct\"\n\
+        op = \"gt\"\nthreshold = 90.0\n";
+    let (_dir, path) = write_config(no_mount);
+    let err = Config::load(&path).unwrap_err();
+    assert!(format!("{err:?}").contains("mount"), "nhận {err:?}");
+    // service_down khai mount thay vì service.
+    let wrong_scope = "[hardware]\nenabled = true\n\n[hardware.alerts]\nalert_channel = \"t\"\n\
+        alert_chat_id = \"1\"\n\n[[hardware.alerts.rules]]\nmetric = \"service_down\"\n\
+        op = \"gt\"\nthreshold = 0.0\nmount = \"/\"\n";
+    let (_dir, path) = write_config(wrong_scope);
+    let err = Config::load(&path).unwrap_err();
+    assert!(format!("{err:?}").contains("service"), "nhận {err:?}");
+    // Có rule nhưng thiếu channel/chat.
+    let no_channel = "[hardware]\nenabled = true\n\n[hardware.alerts]\n\n\
+        [[hardware.alerts.rules]]\nmetric = \"cpu_load\"\nop = \"gt\"\nthreshold = 95.0\n";
+    let (_dir, path) = write_config(no_channel);
+    let err = Config::load(&path).unwrap_err();
+    assert!(format!("{err:?}").contains("alert_channel"), "nhận {err:?}");
+}
+
+#[test]
+fn hardware_sample_interval_and_retention_bounds_are_validated() {
+    let body = |interval: &str| {
+        format!("[hardware]\nenabled = true\nsample_interval_seconds = {interval}\n")
+    };
+    for interval in ["5", "0", "3601"] {
+        let (_dir, path) = write_config(&body(interval));
+        let err = Config::load(&path).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("sample_interval_seconds"),
+            "interval {interval} phải bị chặn, nhận {err:?}"
+        );
+    }
+    let body =
+        |retention: &str| format!("[hardware]\nenabled = true\nretention_hours = {retention}\n");
+    for retention in ["1", "24", "8761"] {
+        let (_dir, path) = write_config(&body(retention));
+        let err = Config::load(&path).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("retention_hours"),
+            "retention {retention} phải bị chặn, nhận {err:?}"
+        );
+    }
+}
+
+#[test]
+fn hardware_unknown_key_and_unknown_metric_are_rejected() {
+    let (_dir, path) = write_config("[hardware]\nenabled = true\nfan_speed = 100\n");
+    let err = Config::load(&path).unwrap_err();
+    assert!(
+        matches!(err, ConfigError::Parse { .. }),
+        "deny_unknown_fields phải chặn key lạ, nhận {err:?}"
+    );
+    // Metric lạ bị serde từ chối (enum cố định) — không thể cấu hình metric tự chế.
+    let (_dir, path) = write_config(
+        "[hardware]\nenabled = true\n\n[hardware.alerts]\nalert_channel = \"t\"\n\
+         alert_chat_id = \"1\"\n\n[[hardware.alerts.rules]]\nmetric = \"voltage\"\n\
+         op = \"gt\"\nthreshold = 1.0\n",
+    );
+    let err = Config::load(&path).unwrap_err();
+    assert!(matches!(err, ConfigError::Parse { .. }), "nhận {err:?}");
+}

@@ -85,7 +85,12 @@ pub(crate) fn expand_tilde(path: &Path) -> PathBuf {
 /// đã bị xoá, URL không resolve được là lỗi khởi động rõ ràng, không còn fallback.
 ///
 /// Log chỉ ghi backend + tên biến env, KHÔNG ghi URL (chứa mật khẩu).
-pub(crate) async fn open_store(config: &Config) -> Result<Arc<dyn Store>> {
+///
+/// Trả kèm `DbPool` (M39) để `serve` dùng chung cho sampler phần cứng — sampler
+/// KHÔNG mở kết nối riêng (một pool duy nhất của tiến trình).
+pub(crate) async fn open_store_with_pool(
+    config: &Config,
+) -> Result<(Arc<dyn Store>, bean_db::DbPool)> {
     let snapshot = secret_snapshot(&secret_store(config));
     let get_secret = bean_settings::env_first_lookup(snapshot.as_ref());
     let url_env = config.data.postgres_url_env.clone();
@@ -114,7 +119,8 @@ pub(crate) async fn open_store(config: &Config) -> Result<Arc<dyn Store>> {
         );
     }
     tracing::info!(backend = "postgres", env = %url_env, "mở store PostgreSQL (M33: store duy nhất)");
-    let mut store = PostgresStore::new(pool);
+    // Clone cho sampler phần cứng (M39): store và sampler dùng chung pool.
+    let mut store = PostgresStore::new(pool.clone());
     if config.embedding.enabled {
         let embedding = &config.embedding;
         let api_key = get_secret(&embedding.api_key_env).map(SecretString::from);
@@ -146,7 +152,12 @@ pub(crate) async fn open_store(config: &Config) -> Result<Arc<dyn Store>> {
             }
         }
     }
-    Ok(Arc::new(store))
+    Ok((Arc::new(store), pool))
+}
+
+/// Wrapper cho 4 caller cũ (auth.rs, build_core, mcp.rs) không cần pool.
+pub(crate) async fn open_store(config: &Config) -> Result<Arc<dyn Store>> {
+    Ok(open_store_with_pool(config).await?.0)
 }
 
 /// Mọi thứ CLI dựng một lần cho `chat` (REPL) lẫn `run` (one-shot): config →
@@ -388,6 +399,10 @@ pub(crate) struct BuiltRegistry {
     /// Client xuất bản Marketing (M37 Phase 3). `Some` khi `[marketing].enabled`;
     /// `serve.rs` dùng để spawn worker hàng đợi đăng bài.
     pub(crate) publish_client: Option<Arc<PublishClient>>,
+    /// Snapshot phần cứng (M39). `Some` khi `[hardware].enabled` — tool
+    /// `hardware_status` đọc qua handle; `serve.rs` dùng để spawn sampler nền
+    /// và truyền vào WebState cho REST.
+    pub(crate) hardware_handle: Option<bean_hardware::HardwareHandle>,
 }
 
 /// Xây registry tool từ cấu hình — tự tạo `agent.workspace` nếu chưa tồn tại (mục 4).
@@ -787,6 +802,19 @@ pub(crate) async fn build_registry(
             );
         }
     }
+    // (M39) Phần cứng — chỉ đọc. Tool `hardware_status` đọc snapshot mới nhất từ
+    // handle; sampler nền (serve.rs) ghi vào đó. Handle cũng đi vào BuiltRegistry
+    // để `serve` spawn sampler và truyền vào WebState cho REST.
+    let mut hardware_handle: Option<bean_hardware::HardwareHandle> = None;
+    if config.hardware.enabled {
+        let handle: bean_hardware::HardwareHandle = Arc::new(std::sync::RwLock::new(None));
+        for tool in bean_hardware::tool::tools(handle.clone()) {
+            registry
+                .register(tool)
+                .context("đăng ký tool hardware_status thất bại")?;
+        }
+        hardware_handle = Some(handle);
+    }
     let mcp = McpRuntime::load(&config.mcp_servers, &mut registry).await;
     // (Runtime toggle) Trạng thái khởi động: seed từ `[tools].enabled` trước, rồi
     // override đã lưu trong `tool_overrides` **thắng** — hành động mới nhất trên UI
@@ -814,6 +842,7 @@ pub(crate) async fn build_registry(
         checkpoints,
         router_slot,
         publish_client,
+        hardware_handle,
     })
 }
 

@@ -27,6 +27,7 @@ use super::rest_config::{
     create_llm_provider_profile, delete_llm_provider_profile, get_llm_config, update_llm_model,
     update_llm_provider, update_llm_provider_profile,
 };
+use super::rest_hardware::{hardware_alerts, hardware_history, hardware_snapshot};
 use super::rest_host_mode::{host_mode_status, host_mode_update};
 use super::rest_lan_access::{lan_access_status, lan_access_update};
 use super::rest_live::{live_offer, live_rtmp_settings, live_rtmp_url_put};
@@ -117,6 +118,11 @@ pub fn build_router(state: WebState) -> AxumRouter {
         // D33.8: proxy signaling cho trang Camera — SDP offer đi qua Bean để cookie
         // phiên là hàng rào duy nhất trước relay không-auth; media vẫn P2P qua LAN.
         .route("/streamer/offer", post(streamer_offer))
+        // M39: phần cứng chỉ đọc — snapshot, lịch sử một metric, sự kiện cảnh báo.
+        // RBAC tag `hardware-read`; module tắt ⇒ 404 JSON (rest_hardware.rs).
+        .route("/hardware", get(hardware_snapshot))
+        .route("/hardware/history", get(hardware_history))
+        .route("/hardware/alerts", get(hardware_alerts))
         // M36: proxy signaling cho trang Livestream — SDP offer forward tới
         // bean-streamer (`http://{live.http}/api/live/offer`), cookie phiên Bean
         // là hàng rào duy nhất.

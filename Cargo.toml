@@ -19,6 +19,7 @@ members = [
   "crates/bean-skills",
   "crates/bean-speech",
   "crates/bean-streamer",
+  "crates/bean-hardware",
   "crates/bean-tools",
   "crates/bean-types",
   "crates/bean-mcp-test-server",
@@ -78,6 +79,8 @@ bean-update = { path = "crates/bean-update" }
 bean-speech = { path = "crates/bean-speech" }
 # M35: relay RTSP→WebRTC cho camera — lib (tool `streamer_*`) + binary dịch vụ riêng.
 bean-streamer = { path = "crates/bean-streamer" }
+# M39: giám sát phần cứng chỉ đọc (sampler + tool `hardware_status` + cảnh báo ngưỡng).
+bean-hardware = { path = "crates/bean-hardware" }
 bean-core = { path = "crates/bean-core" }
 # Khung đo chất lượng agent: bộ task eval, runner, metrics (đo trước khi tối ưu).
 bean-eval = { path = "crates/bean-eval" }
