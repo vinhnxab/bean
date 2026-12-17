@@ -11,7 +11,7 @@ export const en: Record<MessageKey, string> = {
   "hub.topology.title": "Agent system",
   "hub.legend.dispatch": "Dispatch",
   "hub.legend.review": "Two-way review",
-  "hub.legend.alert": "Alerts straight to you",
+  "hub.legend.alert": "Works directly with you",
   "hub.reviews.note": "Two-way review — no agent approves its own work.",
   "hub.alerts.note": "High-severity alerts reach you directly, bypassing the Manager.",
   "hub.alerts.target": "You",
@@ -45,7 +45,7 @@ export const en: Record<MessageKey, string> = {
   "hub.roleDesc.security-scan": "Scans for vulnerabilities and threats.",
   "hub.topo.subtitle": "Live agent status",
   "hub.topo.svgAria":
-    "Agent org chart: you assign work to Bean, who dispatches executor agents; qa reviews independently; the security tier alerts you directly.",
+    "Agent org chart: you assign work to Bean, who dispatches executor agents; qa reviews independently; the direct tier (security, legal) works straight with you.",
   "hub.confirm.title": "Needs your approval ({count})",
   "hub.activity.title": "Recent activity",
   "hub.activity.empty": "No activity recorded yet.",

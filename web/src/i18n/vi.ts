@@ -12,7 +12,7 @@ export const vi = {
   "hub.topology.title": "Hệ thống agent",
   "hub.legend.dispatch": "Điều phối",
   "hub.legend.review": "Duyệt hai chiều",
-  "hub.legend.alert": "Cảnh báo thẳng đến bàn",
+  "hub.legend.alert": "Làm việc thẳng với bạn",
   "hub.reviews.note": "Review hai chiều — không agent nào tự duyệt việc của chính nó.",
   "hub.alerts.note": "Cảnh báo mức cao đi thẳng tới bàn, không qua Bean.",
   "hub.alerts.target": "Bạn",
@@ -46,7 +46,7 @@ export const vi = {
   "hub.roleDesc.security-scan": "Quét lỗ hổng, mối đe dọa.",
   "hub.topo.subtitle": "Trạng thái agent theo thời gian thực",
   "hub.topo.svgAria":
-    "Sơ đồ tổ chức agent: Bạn giao việc cho Bean điều phối các agent thực thi, qa duyệt độc lập, tầng bảo mật cảnh báo thẳng tới Bạn.",
+    "Sơ đồ tổ chức agent: Bạn giao việc cho Bean điều phối các agent thực thi, qa duyệt độc lập, các agent trực trật (bảo mật, pháp lý) làm việc thẳng với Bạn.",
   "hub.confirm.title": "Cần bạn duyệt ({count})",
   "hub.activity.title": "Hoạt động gần đây",
   "hub.activity.empty": "Chưa có hoạt động nào được ghi nhận.",

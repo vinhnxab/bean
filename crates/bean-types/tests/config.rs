@@ -317,6 +317,7 @@ fn load_or_default_works_without_file() {
 // M23 — `[[infra_scope]]` + `[security_scan]` (kiểm ở tầng load config)
 // ---------------------------------------------------------------------------
 
+use bean_types::AgentRelation;
 use bean_types::config::{
     BROWSER_TOOL_GROUP, KNOWN_TOOL_GROUPS, ScanSandboxConfig, ScanScopeEntry, ScanTargetKind,
     SecurityScanConfig,
@@ -1714,4 +1715,27 @@ fn wildcard_role_is_exempt_from_legal_separation() {
     let body = "[[roles]]\nname = \"administrator\"\ntool_tags = [\"*\"]\n";
     let (_dir, path) = write_config(body);
     Config::load(&path).expect("role wildcard phải hợp lệ");
+}
+
+#[test]
+fn direct_to_user_tag_puts_role_in_the_direct_tier() {
+    // D39.6: tag kiến trúc `direct-to-user` — role pháp lý trực trật, làm việc
+    // qua người quản trị như bảo mật. Suy relation từ tag, không từ tên role.
+    let body = "[[roles]]\nname = \"legal\"\n\
+        tool_tags = [\"legal-read\", \"legal-draft\", \"direct-to-user\"]\n\
+        \n[[roles]]\nname = \"legal-qua-manager\"\n\
+        tool_tags = [\"legal-read\", \"legal-draft\"]\n";
+    let (_dir, path) = write_config(body);
+    let config = Config::load(&path).expect("role pháp lý trực trật phải hợp lệ");
+    let relation = |name: &str| {
+        config
+            .roles
+            .iter()
+            .find(|role| role.name == name)
+            .expect("role phải được nạp")
+            .relation()
+    };
+    assert_eq!(relation("legal"), AgentRelation::AlertsDirectly);
+    // Không có tag ⇒ vẫn do Manager điều phối (hành vi cũ không đổi).
+    assert_eq!(relation("legal-qua-manager"), AgentRelation::Manages);
 }

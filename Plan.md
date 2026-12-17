@@ -339,9 +339,11 @@ hóa đơn); REST 401/403/422 + step-up; validate_rbac D38.1; make check xanh.
 ### M42 — Domain pháp lý chuyên trách: hồ sơ pháp lý, hạn kê khai, kiểm chứng từ
 
 > ✅ **Đã hoàn thành 2026-12-17.** Quyết định thiết kế: `docs/decisions.md` mục 39
-> (D39.1–D39.5). Sổ hồ sơ ở `bean-memory::LegalStore` (bản in-memory + PostgreSQL
+> (D39.1–D39.6). Sổ hồ sơ ở `bean-memory::LegalStore` (bản in-memory + PostgreSQL
 > qua contract test chung), tool agent ở `bean-legal`, REST ở `bean-web/server/rest_legal.rs`,
-> UI ở `web/src/features/legal/`.
+> UI ở `web/src/features/legal/`. D39.6: role pháp lý **trực trật** như security —
+> tag kiến trúc `direct-to-user` trong `tool_tags`, Dashboard vẽ ở hàng làm việc
+> thẳng với Bạn (không qua Bean điều phối); tag không gắn tool, chỉ đổi hiển thị.
 
 ```
 Mục tiêu: bộ phận pháp lý chuyên trách — Bean giữ sổ hồ sơ pháp lý của công ty (hợp đồng,
@@ -366,7 +368,9 @@ Việc cần làm:
    deadline_for/invoice_form_issues pub cho REST — một nguồn chân lý.
 3. RBAC (D39.1): tag legal-read (đọc hạn, kiểm chứng từ) + legal-draft (tạo hồ sơ nháp);
    validate_rbac() chặn role giữ legal-draft cùng finance-write/dev-write/infra-* (trừ
-   wildcard); role mẫu legal = legal-read + legal-draft.
+   wildcard); role mẫu legal = legal-read + legal-draft + `direct-to-user` (D39.6 —
+   tag thuần kiến trúc, không gắn tool, cho relation `AlertsDirectly` trên Dashboard:
+   pháp lý làm việc thẳng qua người quản trị như security).
 4. REST (rest_legal.rs): documents CRUD-nháp + approve (admin + step-up + audit
    legal.doc.approve) + status; deadlines; check/invoices. Đọc = legal-read, nháp =
    legal-draft, duyệt = admin + step-up.

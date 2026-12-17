@@ -20,16 +20,16 @@ import { roleDescKey, roleName } from "@/lib/roles";
  * trạng thái của Bean suy từ số agent đang làm — vẫn là số liệu thật, chỉ khác
  * chỗ tổng hợp.
  *
- * Tầng bảo mật (`alerts_directly`: it-security, security-scan) vẽ ở hàng dưới
- * cùng, viền nét đứt (`topo-sec`), cảnh báo đi thẳng tới Bạn qua hành lang đỏ
- * dọc bên phải — KHÔNG qua Bean. Không vẽ nhãn phân cách tầng: tầng thể hiện
- * qua viền nét đứt + đường cảnh báo.
+ * Tầng trực tiếp (`alerts_directly`: bảo mật, pháp lý — tag `direct-to-user`,
+ * D39.6) vẽ ở hàng dưới cùng, viền nét đứt (`topo-sec`), làm việc thẳng tới Bạn
+ * qua hành lang đỏ dọc bên phải — KHÔNG qua Bean. Không vẽ nhãn phân cách tầng:
+ * tầng thể hiện qua viền nét đứt + đường cảnh báo.
  */
 
 const VIEW_W = 760;
 const MARGIN = 24;
 
-/** Hàng: 5 slot thực thi (y=222), qa duyệt (y=346), bảo mật (y=472) — như spec gốc. */
+/** Hàng: 5 slot thực thi (y=222), qa duyệt (y=346), trực trật (bảo mật, pháp lý — y=472) — như spec gốc. */
 const ROW_Y = { exec: 222, review: 346, sec: 472 } as const;
 const EXEC_W = 130;
 const SEC_W = 160;

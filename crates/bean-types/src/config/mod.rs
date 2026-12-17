@@ -252,6 +252,14 @@ pub use crate::rbac::{MARKETING_DRAFT_TAG, MARKETING_PUBLISH_TAG, MARKETING_READ
 /// quét lẫn `run_shell` — nguyên lý four-eyes: vai trò này cần cả hai.
 pub const INFRA_SCAN_TAG: &str = "infra-scan";
 
+/// Tag kiến trúc **trực trật** (M42) — role mang tag này làm việc **qua người quản
+/// trị** trên sơ đồ Dashboard: không do Manager điều phối, mà nằm hàng trực tiếp
+/// (viền nét đứt, như bảo mật). Tag thuần kiến trúc, không gắn tool nào — chỉ
+/// đổi `relation()`; quyền hành động vẫn hoàn toàn do các tag khác quyết định.
+/// Ví dụ: `legal` (pháp lý chuyên trách) — người dùng duyệt mọi hồ sơ, nên agent
+/// báo cáo trực tiếp thay vì qua Manager (D39.6).
+pub const DIRECT_TO_USER_TAG: &str = "direct-to-user";
+
 /// Tag RBAC chỉ đọc hạ tầng (M22) — đọc log/CVE/uptime qua MCP client.
 pub const INFRA_READ_TAG: &str = "infra-read";
 

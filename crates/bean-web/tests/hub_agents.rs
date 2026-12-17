@@ -51,6 +51,12 @@ fn role(name: &str, tags: &[&str], forbid: &[&str]) -> RoleConfig {
     }
 }
 
+fn role_with(name: &str, tags: &[&str], forbid: &[&str], extra: &[&str]) -> RoleConfig {
+    let mut tags: Vec<&str> = tags.to_vec();
+    tags.extend_from_slice(extra);
+    role(name, &tags, forbid)
+}
+
 /// Hệ agent như `bean.example.toml`: admin, review four-eyes, quét bảo mật
 /// và tài chính đọc-only.
 fn roles() -> Vec<RoleConfig> {
@@ -314,6 +320,26 @@ async fn relations_come_from_configured_tags() {
     // Còn lại do Manager điều phối.
     assert_eq!(relation_of(&body, "developer"), "manages");
     assert_eq!(relation_of(&body, "finance-readonly"), "manages");
+}
+
+#[tokio::test]
+async fn direct_to_user_tag_puts_role_in_the_direct_tier() {
+    // D39.6: `direct-to-user` là tag kiến trúc thuần (không gắn tool nào) — role
+    // pháp lý mang nó phải nằm hàng trực tiếp như bảo mật, dù không có quyền
+    // hạ tầng nào. Quyền hành động không đổi: chỉ quan hệ hiển thị.
+    let (_dir, _data, _workspace, config) = fixture_raw(|config| {
+        config.roles.push(role_with(
+            "legal",
+            &["legal-read", "legal-draft"],
+            &["dev-write", "infra-read", "infra-scan"],
+            &["direct-to-user"],
+        ));
+    });
+    let (_keep, app) = build(config);
+
+    let token = login(&app).await;
+    let (_status, body) = get_agents(&app, Some(&token)).await;
+    assert_eq!(relation_of(&body, "legal"), "alerts_directly");
 }
 
 #[tokio::test]

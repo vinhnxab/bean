@@ -389,7 +389,10 @@ tool_tags = ["finance-read", "finance-write"]
 # step-up ở màn Pháp lý (D39.3). Bean không tư vấn pháp lý ràng buộc (D39.5).
 [[roles]]
 name = "legal"
-tool_tags = ["legal-read", "legal-draft"]
+# D39.6: `direct-to-user` là tag thuần kiến trúc (không gắn tool nào) — role
+# mang tag này làm việc trực tiếp qua người quản trị như security, không qua
+# Bean điều phối; chỉ đổi hiển thị relation trên Dashboard, không đổi quyền.
+tool_tags = ["legal-read", "legal-draft", "direct-to-user"]
 
 [[roles]]
 name = "developer"

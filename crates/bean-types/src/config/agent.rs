@@ -134,9 +134,12 @@ impl RoleConfig {
     ///
     /// Thứ tự ưu tiên có chủ đích:
     ///
-    /// 1. `infra-scan` → [`AgentRelation::AlertsDirectly`]. Đây là kênh D14.11:
-    ///    cảnh báo mức cao đi thẳng tới người quản trị, **không qua Manager**.
-    ///    Kiểm trước vì vai trò trực trật thường *cũng* đọc hạ tầng.
+    /// 1. `infra-scan` hoặc `direct-to-user` → [`AgentRelation::AlertsDirectly`].
+    ///    `infra-scan` là kênh D14.11: cảnh báo mức cao đi thẳng tới người quản trị,
+    ///    **không qua Manager**. `direct-to-user` (M42, D39.6) là tag kiến trúc chung:
+    ///    role trực trật làm việc **qua người quản trị** (pháp lý, bảo mật) — cùng
+    ///    hàng nét đứt trên sơ đồ. Kiểm trước vì vai trò trực trật thường *cũng* đọc
+    ///    hạ tầng.
     /// 2. Có tag đọc/kiểm thử nhưng **không** có tag ghi → [`AgentRelation::Reviews`].
     ///    Đây chính là định nghĩa four-eyes ở tầng dữ liệu: agent review được
     ///    đọc và chạy test nhưng không có quyền sửa, nên nó không thể tự duyệt
@@ -148,7 +151,7 @@ impl RoleConfig {
     #[must_use]
     pub fn relation(&self) -> AgentRelation {
         let tags = self.tag_set();
-        if tags.contains(INFRA_SCAN_TAG) {
+        if tags.contains(INFRA_SCAN_TAG) || tags.contains(DIRECT_TO_USER_TAG) {
             return AgentRelation::AlertsDirectly;
         }
         let can_write = tags.contains(DEV_WRITE_TAG);
