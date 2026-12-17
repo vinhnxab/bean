@@ -13,6 +13,10 @@ workspace = true
 [dependencies]
 async-trait.workspace = true
 bean-memory.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
+tokio-util.workspace = true
 bean-tools.workspace = true
 bean-types.workspace = true
 schemars.workspace = true

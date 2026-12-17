@@ -3282,6 +3282,60 @@ pub struct FinanceBudgetVsActualDto {
     pub actual_base_minor: i64,
 }
 
+/// Một khoản công nợ chưa thanh toán (hardening M41, D38.9) — một hóa đơn unpaid.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct FinanceAgingItemDto {
+    pub invoice_id: i64,
+    /// `ar` (phải thu — hóa đơn bán) | `ap` (phải trả — hóa đơn mua).
+    pub side: String,
+    pub partner_name: String,
+    pub symbol: String,
+    pub number: String,
+    /// `YYYY-MM-DD`.
+    pub issue_date: String,
+    /// `YYYY-MM-DD`; rỗng = không ghi hạn trên chứng từ (nhóm `no_due`).
+    pub due_date: String,
+    pub currency: String,
+    pub total_minor: i64,
+    /// Số ngày quá hạn tính tới mốc; `null` = chưa đến hạn hoặc không có hạn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub days_overdue: Option<i64>,
+    /// `not_due` | `d1_30` | `d31_60` | `d61_90` | `d90p` | `no_due`.
+    pub bucket: String,
+    /// Quy VND theo tỷ giá ngày phát sinh; `null` = thiếu tỷ giá — không bịa.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub total_base_minor: Option<i64>,
+}
+
+/// Tổng một phía (AR hoặc AP) theo một đồng tiền.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct FinanceAgingTotalsDto {
+    pub side: String,
+    pub currency: String,
+    pub count: u32,
+    pub total_minor: i64,
+    /// Tổng phần quy được sang VND (các khoản thiếu tỷ giá không nằm trong đây).
+    pub total_base_minor: i64,
+}
+
+/// `GET /api/finance/aging` — công nợ phải thu/phải trả tại một mốc. Chỉ tính
+/// hóa đơn unpaid (paid/void không vào); không lưu DB, tính lại mỗi lần gọi.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct FinanceAgingResponse {
+    /// Mốc tính, `YYYY-MM-DD`.
+    pub as_of: String,
+    /// Hóa đơn unpaid, cũ nhất trước (theo hạn, không hạn xếp sau).
+    pub items: Vec<FinanceAgingItemDto>,
+    pub totals: Vec<FinanceAgingTotalsDto>,
+    /// Mô tả các khoản không quy được sang VND vì thiếu tỷ giá ngày phát sinh.
+    pub missing_fx: Vec<String>,
+}
+
 /// `GET /api/finance/reports/{kind}?period=` — kind: `trial_balance` | `pnl` |
 /// `budget`. Mỗi kind chỉ điền đúng phần của nó; các phần khác rỗng.
 #[derive(Debug, Clone, Serialize, TS)]

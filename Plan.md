@@ -388,6 +388,77 @@ không xoá, expiry ≥ effective); bean-types validate D39.1; hạn kê khai te
 ---
 
 ## 7. Câu hỏi mở còn lại
+## 5.5 Hardening M41 — công nợ AR/AP + nhắc hạn (D38.9, duyệt 2026-12-17)
+
+> ✅ Duyệt 2026-12-17. Công nợ là **báo cáo suy dẫn của sổ M41**, không phải domain mới.
+> Tách **biết nợ** (kế toán) khỏi **đòi nợ** (marketing/CRM — M43): kế toán báo số,
+> liên hệ khách là việc marketing và luôn qua bạn duyệt gửi.
+
+Ranh giới cứng:
+- `finance_aging` chỉ ĐỌC (Safe, tag `finance-read`) — không có tool đổi trạng thái hóa đơn
+  nào mới: trả tiền vẫn đi qua bút toán nháp `finance-write` → **bạn đăng** (D38.3).
+- Phân loại: AR = hóa đơn `sell` chưa trả, AP = hóa đơn `buy` chưa trả; bucket theo ngày
+  quá hạn tính từ `due_date` (rỗng → nhóm "không có hạn"). Tính điểm trong thời gian từ
+  `as_of` (D39.2-style — không lưu DB, chạy lại luôn ra cùng kết quả).
+- Quy VND qua tỷ giá **ngày phát sinh hóa đơn**; thiếu tỷ giá thì khoản đó không quy đổi
+  và báo cáo ghi rõ — không tự bịa tỷ giá.
+- Nhắc hạn: task nền 1 lần/ngày (pattern sampler M39) — hóa đơn đến hạn ≤ 3 ngày hoặc quá
+  hạn → notify đúng 1 lần/ngày/mã hóa đơn qua `Router::notify`; `[finance].reminders`
+  mặc định **tắt** (channel rỗng = tắt, fail-closed như hardware).
+
+Việc cần làm:
+1. `bean-finance/src/aging.rs`: hàm thuần `compute_aging(invoices, as_of) -> AgingReport`
+   (bucket: chưa đến hạn / quá 1–30 / 31–60 / 61–90 / >90 / không có hạn, tổng theo
+   kind + currency) + tool `finance_aging` (Safe, finance-read) — một nguồn chân lý,
+   REST gọi lại cùng hàm (pattern `deadlines_for`).
+2. REST `GET /api/finance/aging` (finance-read) + DTO ts-rs; UI: khối "Công nợ" trong
+   tab Báo cáo màn Kế toán.
+3. Task nền nhắc hạn trong `serve.rs` theo pattern sampler; cấu hình `[finance.reminders]`.
+
+---
+
+### M43 — CRM giai đoạn 1: danh bạ + lần chạm + nhắc follow-up (D40, duyệt 2026-12-17)
+
+> ✅ Duyệt 2026-12-17. Công ty 1 người: CRM là **mắt xích tiếp theo của marketing**, không
+> phải domain silo. Giai đoạn 2 (nối `contact_id` vào hồ sơ pháp lý + hóa đơn) CHỈ làm
+> khi giai đoạn 1 chạy thật và thấy thiếu.
+
+Role sở hữu: **`marketing`** (thêm tag, không tạo role mới — role tồn tại để tách nghĩa
+vụ, marketing và sales là cùng một nghĩa vụ trong công ty 1 người).
+
+Ranh giới cứng, không thương lượng:
+- **KHÔNG tồn tại tool liệt kê toàn bộ danh bạ** — `crm_lookup` tra theo tên/ID, mỗi lần
+  một khách; danh sách đầy đủ chỉ qua UI (REST, gate theo tag + role). Chống múc cả sổ
+  danh bạ qua prompt injection.
+- **KHÔNG tool xoá contact/touch** — chỉ ARCHIVE contact (`crm_archive`, Confirm);
+  lịch sử lần chạm giữ nguyên (khách hàng là dữ liệu kinh doanh, xoá là mất bằng chứng).
+- **KHÔNG tool gửi gì ra ngoài** — follow-up chỉ là NHÁP text trong kết quả tool; gửi
+  thật vẫn là `marketing_publish` Dangerous qua bạn duyệt (M24 không đổi).
+- Tag mới `crm-read` / `crm-write`; `validate_rbac()`: role giữ `crm-write` KHÔNG được
+  cùng `dev-write`/`infra-*` (dữ liệu khách hàng tách khỏi code/infra, trừ wildcard).
+- Nội dung khách dán vào = untrusted (bọc `<untrusted_content>` như mọi nguồn ngoài).
+- PII tối thiểu: tên, công ty, email/SĐT công việc, ghi chú nghiệp vụ. Skill dặn agent
+  không lưu giấy tờ tùy thân — việc đó là của sổ hồ sơ pháp lý (D39.4).
+
+Việc cần làm:
+1. Store: bảng `crm_contacts` (CHECK status archive) + `crm_touches`, trait `CrmStore`
+   trong `bean-memory` (in-memory + PostgreSQL cùng đi qua `crm_rules.rs`), contract
+   test chung cả hai Store.
+2. Crate `bean-crm`: `crm_lookup` (Safe, crm-read — tra khách + lần chạm gần nhất),
+   `crm_log_touch` (Confirm, crm-write — ghi lần chạm + việc kế tiếp + ngày hẹn).
+3. REST `rest_crm.rs`: danh sách/tìm contact (gate `crm-read`), archive (admin +
+   step-up), danh sách follow-up đến hạn (gate `crm-read`).
+4. RBAC: tag `crm-read`/`crm-write` + nhóm tool `crm` trong `[tools] enabled`; role
+   `marketing` += crm-read/crm-write.
+5. UI: màn CRM (danh bạ + tìm kiếm, hồ sơ khách + lần chạm, hàng "follow-up đến hạn"),
+   route `/crm`, i18n vi+en.
+6. Nhắc follow-up: task nền daily (cùng pattern M41 hardening) → notify bạn qua
+   `Router::notify`; `[crm.reminders]` mặc định tắt.
+7. Skill: `cham-soc-khach-hang` — nhắc ranh giới (không bulk-read, không gửi tự động,
+   PII tối thiểu, nội dung khách = untrusted).
+
+---
+
 ## 6. Backlog — chưa có số milestone, chờ quyết định thêm
 
 - **Nhà thông minh / loa thông minh**: domain mới, tag riêng (ví dụ `home-control`), **không** mở rộng quyền của kênh `voice`. Bắt buộc: (1) danh sách thiết bị khai báo **fail-closed** — rỗng = từ chối mọi thứ, theo mẫu `[[infra_scope]]`; (2) hành động vật lý luôn `Dangerous`, không có tuỳ chọn "trong phiên"; (3) xác thực mạnh bước hai (WebAuthn/passkey) cho bước duyệt; (4) token riêng cho từng thiết bị, theo mẫu `auth mcp-token` (`D16.3`). Chỉ làm sau khi `voice` và quản lý thiết bị đã ổn định.

@@ -175,6 +175,16 @@ offer_timeout_seconds = 30
 # TẤT CẢ chỉ đọc: không có đường nào điều khiển quạt/ep xung/tắt máy. Nguồn
 # thiếu (không GPU, không smartctl, container thiếu /sys…) hiện "—" kèm lý do,
 # KHÔNG bao giờ trả 0 giả.
+# Hardening M41 (D38.9): nhắc hạn công nợ — task nền đọc sổ 1 lần/ngày, hóa đơn
+# đến hạn ≤ days_ahead ngày hoặc quá hạn thì thông báo qua kênh chính (Router::
+# notify, lỗi gửi rơi vào outbox). MẶC ĐỊNH TẮT — cả channel lẫn chat_id phải
+# khác rỗng mới chạy (fail-closed). Chi tiết: màn Kế toán → Báo cáo → Công nợ.
+[finance]
+# [finance.reminders]
+# channel = "telegram"
+# chat_id = "123456789"
+# days_ahead = 3
+
 [hardware]
 # Mặc định TẮT: không sampler nền, không tool, không bảng DB, REST trả 404.
 enabled = false

@@ -61,6 +61,15 @@ export function useFinanceReport(kind: FinanceReportKind, period: string, enable
   });
 }
 
+/** Công nợ phải thu/phải trả (hardening M41, D38.9) — hóa đơn unpaid. */
+export function useFinanceAging(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.financeAging,
+    queryFn: ({ signal }) => api.financeAging(signal),
+    enabled,
+  });
+}
+
 /** Tỷ giá một ngày; `rate` rỗng = chưa đặt (bút toán USD sẽ bị từ chối). */
 export function useFinanceFxRate(currency: string, date: string, enabled = true) {
   return useQuery({

@@ -28,8 +28,9 @@ use super::rest_config::{
     update_llm_provider, update_llm_provider_profile,
 };
 use super::rest_finance::{
-    finance_entries_list, finance_entry_approve, finance_entry_draft, finance_entry_reject,
-    finance_invoice_create, finance_invoice_set_status, finance_invoices_list, finance_report,
+    finance_aging, finance_entries_list, finance_entry_approve, finance_entry_draft,
+    finance_entry_reject, finance_invoice_create, finance_invoice_set_status,
+    finance_invoices_list, finance_report,
 };
 use super::rest_finance_catalog::{
     finance_account_set_active, finance_account_upsert, finance_accounts_list, finance_budget_put,
@@ -193,6 +194,7 @@ pub fn build_router(state: WebState) -> AxumRouter {
         )
         .route("/finance/invoices/{id}", patch(finance_invoice_set_status))
         .route("/finance/reports/{kind}", get(finance_report))
+        .route("/finance/aging", get(finance_aging))
         .route("/finance/budgets", put(finance_budget_put))
         .route("/finance/fx", get(finance_fx_get).put(finance_fx_put))
         .route("/finance/periods", get(finance_periods_list))

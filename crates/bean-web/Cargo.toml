@@ -31,6 +31,7 @@ bean-speech.workspace = true
 bean-settings.workspace = true
 # M30: `GET /api/update/check` — hỏi GitHub Releases có bản mới không.
 bean-update.workspace = true
+bean-finance.workspace = true
 bean-types.workspace = true
 bean-core.workspace = true
 # D33.9: auto-start relay streamer khi connect error — tái dùng `StreamerCtl`

@@ -109,6 +109,7 @@ import type { FinanceAccountActiveRequest } from "@/api/generated/FinanceAccount
 import type { FinanceAccountActiveResponse } from "@/api/generated/FinanceAccountActiveResponse";
 import type { FinanceAccountsListResponse } from "@/api/generated/FinanceAccountsListResponse";
 import type { FinanceAccountUpsertRequest } from "@/api/generated/FinanceAccountUpsertRequest";
+import type { FinanceAgingResponse } from "@/api/generated/FinanceAgingResponse";
 import type { FinanceBudgetPutRequest } from "@/api/generated/FinanceBudgetPutRequest";
 import type { FinanceBudgetPutResponse } from "@/api/generated/FinanceBudgetPutResponse";
 import type { FinanceEntriesListResponse } from "@/api/generated/FinanceEntriesListResponse";
@@ -941,6 +942,9 @@ export const api = {
       withQuery(`/api/finance/reports/${encodeURIComponent(kind)}`, { period }),
       { signal },
     ),
+
+  /** Công nợ phải thu/phải trả (D38.9) — hóa đơn unpaid, tính lại mỗi lần gọi. */
+  financeAging: (signal?: AbortSignal) => requestJson<FinanceAgingResponse>("/api/finance/aging", { signal }),
 
   /** Ghi hạn mức ngân sách một kỳ/tài khoản (UPSERT). */
   putFinanceBudget: (request: FinanceBudgetPutRequest) =>

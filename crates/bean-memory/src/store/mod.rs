@@ -63,6 +63,7 @@ mod budget;
 mod compaction;
 // M41: luật kế toán dùng chung cả hai bản cài đặt Store.
 mod finance_rules;
+pub use finance_rules::base_minor_for;
 // M42: luật hồ sơ pháp lý dùng chung cả hai bản cài đặt Store.
 mod legal_rules;
 mod memory;

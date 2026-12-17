@@ -69,6 +69,7 @@ mod agent;
 mod channels;
 mod enums;
 mod error;
+mod finance;
 mod hardware;
 mod hooks;
 mod integrations;
@@ -96,6 +97,7 @@ pub use enums::{
     LlmProviderKind, QaRunner, SandboxMode, ScanTargetKind, SpeechProviderKind, WebSearchProvider,
 };
 pub use error::ConfigError;
+pub use finance::{FinanceConfig, FinanceRemindersConfig};
 pub use hardware::{
     AlertMetric, AlertOp, AlertSeverity, DEFAULT_RETENTION_HOURS, DEFAULT_RULE_FOR_SECONDS,
     DEFAULT_SAMPLE_INTERVAL_SECONDS, HardwareAlertRule, HardwareAlertsConfig, HardwareConfig,
@@ -354,6 +356,8 @@ pub struct Config {
     pub live: LiveConfig,
     /// `[hardware]` — giám sát phần cứng read-only + cảnh báo theo ngưỡng (M39).
     pub hardware: HardwareConfig,
+    /// `[finance]` — domain kế toán M41 (hiện chỉ có nhắc hạn công nợ, D38.9).
+    pub finance: FinanceConfig,
     /// `[voice]` — push-to-talk trên web (M27).
     pub voice: VoiceConfig,
     /// `[[projects]]` — project profile (M21.1). Rỗng ⇒ chỉ có project `default`

@@ -700,9 +700,13 @@ dependencies = [
  "bean-memory",
  "bean-tools",
  "bean-types",
+ "chrono",
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -1040,6 +1044,7 @@ dependencies = [
  "axum-extra",
  "base64 0.22.1",
  "bean-core",
+ "bean-finance",
  "bean-hardware",
  "bean-legal",
  "bean-llm",

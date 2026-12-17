@@ -28,11 +28,11 @@ use bean_memory::{
 use bean_types::config::{FINANCE_READ_TAG, FINANCE_WRITE_TAG};
 
 use crate::api_types::{
-    FinanceBudgetVsActualDto, FinanceEntriesListResponse, FinanceEntriesQuery,
-    FinanceEntryDecisionRequest, FinanceEntryDecisionResponse, FinanceEntryDto,
-    FinanceInvoiceCreateRequest, FinanceInvoiceDto, FinanceInvoiceStatusRequest,
-    FinanceInvoiceStatusResponse, FinanceInvoicesListResponse, FinancePnlDto, FinanceReportQuery,
-    FinanceReportResponse, FinanceReportRowDto,
+    FinanceAgingItemDto, FinanceAgingResponse, FinanceAgingTotalsDto, FinanceBudgetVsActualDto,
+    FinanceEntriesListResponse, FinanceEntriesQuery, FinanceEntryDecisionRequest,
+    FinanceEntryDecisionResponse, FinanceEntryDto, FinanceInvoiceCreateRequest, FinanceInvoiceDto,
+    FinanceInvoiceStatusRequest, FinanceInvoiceStatusResponse, FinanceInvoicesListResponse,
+    FinancePnlDto, FinanceReportQuery, FinanceReportResponse, FinanceReportRowDto,
 };
 
 use super::rest_settings::{peer_ip, require_admin, step_up};
@@ -475,6 +475,65 @@ pub(super) async fn finance_report(
         }
     };
     Ok(Json(response))
+}
+
+/// `GET /api/finance/aging` — công nợ phải thu/phải trả (hardening M41, D38.9).
+/// Chỉ tính hóa đơn unpaid; quy VND theo tỷ giá ngày phát sinh; không lưu DB —
+/// tính lại mỗi lần gọi qua cùng hàm thuần `compute_aging` của tool agent.
+pub(super) async fn finance_aging(
+    State(state): State<WebState>,
+    jar: CookieJar,
+) -> ApiResult<Json<FinanceAgingResponse>> {
+    let user_id = require_user(&state, &jar).await?;
+    require_finance_tag(&state, &user_id, FINANCE_READ_TAG)?;
+    let invoices = state
+        .store
+        .list_finance_invoices(500)
+        .await
+        .map_err(map_store_error)?;
+    let fx_map = bean_finance::aging_fx_map(state.store.as_ref(), &invoices)
+        .await
+        .map_err(map_store_error)?;
+    let as_of_date = chrono::Utc::now().date_naive();
+    let report =
+        bean_finance::compute_aging(&invoices, as_of_date, &|currency: &str, date: &str| {
+            fx_map
+                .get(&(currency.to_string(), date.to_string()))
+                .copied()
+        });
+    Ok(Json(FinanceAgingResponse {
+        as_of: report.as_of,
+        items: report
+            .items
+            .into_iter()
+            .map(|item| FinanceAgingItemDto {
+                invoice_id: item.invoice_id,
+                side: item.side.to_string(),
+                partner_name: item.partner_name,
+                symbol: item.symbol,
+                number: item.number,
+                issue_date: item.issue_date,
+                due_date: item.due_date,
+                currency: item.currency,
+                total_minor: item.total_minor,
+                days_overdue: item.days_overdue,
+                bucket: item.bucket.to_string(),
+                total_base_minor: item.total_base_minor,
+            })
+            .collect(),
+        totals: report
+            .totals
+            .into_iter()
+            .map(|t| FinanceAgingTotalsDto {
+                side: t.side.to_string(),
+                currency: t.currency,
+                count: t.count,
+                total_minor: t.total_minor,
+                total_base_minor: t.total_base_minor,
+            })
+            .collect(),
+        missing_fx: report.missing_fx,
+    }))
 }
 
 // Danh mục tài khoản, ngân sách, tỷ giá và kỳ kế toán nằm ở

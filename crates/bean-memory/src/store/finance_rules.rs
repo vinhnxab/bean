@@ -109,8 +109,11 @@ pub(super) fn expected_vat(net_minor: i64, rate_pct: i32) -> i64 {
 /// `amount_minor` đếm theo đơn vị nhỏ nhất (10^exponent = 1 đơn vị tiền) và
 /// `rate_scaled` là tỷ giá × 10^4. VND (exponent 0, rate 10_000) là đồng nhất
 /// đương nhiên. Làm tròn nửa lên; trung gian qua `i128` để không tràn `i64`.
+///
+/// `pub` cho domain kế toán đọc sổ tự quy đổi cùng công thức (aging D38.9) —
+/// công thức quy đổi phải có MỘT nguồn chân lý, không được mỗi nơi một phép.
 #[must_use]
-pub(super) fn base_minor_for(currency_exponent: u32, amount_minor: i64, rate_scaled: i64) -> i64 {
+pub fn base_minor_for(currency_exponent: u32, amount_minor: i64, rate_scaled: i64) -> i64 {
     let divisor = 10_i128
         .checked_pow(currency_exponent + 4)
         .unwrap_or(i128::MAX);

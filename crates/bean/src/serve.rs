@@ -210,6 +210,22 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
             db_pool.clone(),
         ));
     }
+    // (Hardening M41, D38.9) Nhắc hạn công nợ nền — pattern sampler M39. Chỉ spawn
+    // khi `[finance.reminders]` đủ channel + chat_id (fail-closed, mặc định tắt).
+    if config.finance.reminders.enabled() {
+        let sink = router.alert_sink_to(
+            &config.finance.reminders.channel,
+            &config.finance.reminders.chat_id,
+        );
+        let _finance_reminders_task = bean_finance::finance_reminders(bean_finance::ReminderDeps {
+            store: Arc::clone(&store_dyn),
+            sink,
+            today: Arc::new(|| chrono::Utc::now().date_naive()),
+            interval: std::time::Duration::from_secs(24 * 60 * 60),
+            days_ahead: config.finance.reminders.days_ahead,
+            cancel: shutdown.clone(),
+        });
+    }
     let scheduler = Arc::new(
         Scheduler::new(
             store_dyn.clone(),

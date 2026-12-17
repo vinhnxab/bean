@@ -566,6 +566,7 @@ pub(crate) async fn build_registry(
         &mut registry,
         vec![
             bean_finance::finance_report(Arc::clone(&store)),
+            bean_finance::finance_aging(Arc::clone(&store)),
             bean_finance::finance_entry_draft(Arc::clone(&store)),
             bean_finance::finance_invoice_draft(Arc::clone(&store)),
         ],

@@ -5,6 +5,7 @@
 //! | Tool | Risk | Tag RBAC | Việc |
 //! |---|---|---|---|
 //! | `finance_report` | `Safe` | `finance-read` | Cân đối số phát sinh, lãi/lỗ, ngân sách so thực tế |
+//! | `finance_aging` | `Safe` | `finance-read` | Công nợ phải thu/phải trả + ageing (D38.9) |
 //! | `finance_entry_draft` | `Confirm` | `finance-write` | Tạo **bút toán nháp** |
 //! | `finance_invoice_draft` | `Confirm` | `finance-write` | Nhập **hóa đơn** đầu vào/đầu ra |
 //!
@@ -21,10 +22,18 @@
 //!   output tool luôn ghi kèm tiền tệ để không nhầm.
 #![forbid(unsafe_code)]
 
+mod aging;
 mod entry_draft;
 mod invoice_draft;
+mod reminders;
 mod report;
 
+pub use aging::{
+    AgingItem, AgingReport, AgingSideTotals, BUCKET_D1_30, BUCKET_D31_60, BUCKET_D61_90,
+    BUCKET_D90P, BUCKET_NO_DUE, BUCKET_NOT_DUE, SIDE_AP, SIDE_AR, aging_fx_map, compute_aging,
+    finance_aging,
+};
 pub use entry_draft::finance_entry_draft;
 pub use invoice_draft::finance_invoice_draft;
+pub use reminders::{ReminderDeps, finance_reminders, run_tick};
 pub use report::finance_report;

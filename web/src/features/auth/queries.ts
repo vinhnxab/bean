@@ -83,6 +83,7 @@ export const queryKeys = {
   financeEntries: (status: string | null) => ["finance", "entries", { status }] as const,
   financeInvoices: ["finance", "invoices"] as const,
   financeReport: (kind: string, period: string) => ["finance", "reports", kind, period] as const,
+  financeAging: ["finance", "aging"] as const,
   financeFx: (currency: string, date: string) => ["finance", "fx", currency, date] as const,
   financePeriods: ["finance", "periods"] as const,
 };

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PageShell } from "@/components/ui/Page";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useI18n } from "@/i18n";
+import { AgingPanel } from "./AgingPanel";
 import { CatalogPanel } from "./CatalogPanel";
 import { InvoicesPanel } from "./InvoicesPanel";
 import { JournalPanel } from "./JournalPanel";
@@ -10,7 +11,7 @@ import { PendingPanel } from "./PendingPanel";
 import { ReportsPanel } from "./ReportsPanel";
 
 /** Các tab của màn Kế toán — thứ tự theo tần suất dùng trong ngày. */
-const TABS = ["pending", "journal", "invoices", "reports", "catalog"] as const;
+const TABS = ["pending", "journal", "invoices", "aging", "reports", "catalog"] as const;
 type FinanceTab = (typeof TABS)[number];
 
 /**
@@ -55,6 +56,9 @@ export function FinancePage() {
           </TabsContent>
           <TabsContent value="invoices" className="flex min-h-0 flex-1 flex-col">
             <InvoicesPanel />
+          </TabsContent>
+          <TabsContent value="aging" className="flex min-h-0 flex-1 flex-col">
+            <AgingPanel />
           </TabsContent>
           <TabsContent value="reports" className="flex min-h-0 flex-1 flex-col">
             <ReportsPanel />
