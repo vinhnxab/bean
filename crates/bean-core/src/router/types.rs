@@ -264,9 +264,11 @@ pub struct RouterOptions {
     pub outbox_max_delay: Duration,
     /// Kho secret của tiến trình (M29: `data.dir/secrets.env`).
     ///
-    /// `None` (mặc định — test, `chat`, `mcp`) = resolve key chỉ từ biến môi trường.
+    /// `None` (mặc định — test, `mcp serve`) = resolve key chỉ từ biến môi trường.
     /// Khi có, mọi resolve key của Router theo thứ tự D19.3: env > `secrets.env` >
     /// chưa đặt; và CRUD profile từ UI ghi key dán vào file này thay vì `bean.toml`.
+    /// `serve` và `chat`/`run` (M40: provider ghim theo role dựng bên trong Router
+    /// cần đọc `secrets.env`) đều phải wire khoá này.
     pub secrets: Option<Arc<bean_settings::SecretStore>>,
     /// Factory dựng provider cho role có model chuyên trách (M40/D37).
     ///

@@ -27,12 +27,17 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bean_llm::LlmProvider;
 
-/// (M40/D37) Resolve provider chuyên trách theo role cho agent con: nhận snapshot
-/// config + tên role, trả provider của role nếu `[[roles]]` khai `provider`/`model`.
-/// `None` ⇒ agent con kế thừa provider của Manager như trước. Router tự đóng gói
-/// (`Arc<dyn Fn>` đóng `self.clone()`) — dispatcher không biết gì về Router.
-pub(crate) type RoleLlmResolver =
-    Arc<dyn Fn(&Config, &str) -> Option<Arc<dyn LlmProvider>> + Send + Sync>;
+/// (M40/D37) Resolve cặp **(provider, `[llm]` hiệu lực)** chuyên trách theo role cho
+/// agent con: nhận snapshot config + tên role, trả provider của role nếu `[[roles]]`
+/// khai `provider`/`model`, kèm config đã apply profile để usage/budget/max_tokens
+/// ghi đúng model đang chạy. `None` ⇒ agent con kế thừa provider của Manager như
+/// trước. Router tự đóng gói (`Arc<dyn Fn>` đóng `self.clone()`) — dispatcher không
+/// biết gì về Router.
+pub(crate) type RoleLlmResolver = Arc<
+    dyn Fn(&Config, &str) -> Option<(Arc<dyn LlmProvider>, bean_types::config::LlmConfig)>
+        + Send
+        + Sync,
+>;
 use bean_security::audit::AuditLog;
 use bean_security::checkpoint::CheckpointStore;
 use bean_security::policy::SessionPolicy;
@@ -206,16 +211,26 @@ impl SubagentRunner for SubagentDispatcher {
         // (f) Chạy vòng lặp của agent con; `subagents: None` = cấm spawn lồng v1.
         // (M40/D37) Agent con dùng provider chuyên trách theo role của chính nó
         // (nếu `[[roles]]` khai `provider`/`model`), fallback về provider của Manager.
-        let llm = self
+        // (M40/D37) Agent con dùng provider của role mình; đổi cả `[llm]` theo profile
+        // của role để usage/model-budget/max_tokens khớp provider đang chạy. Role
+        // không khai gì ⇒ kế thừa provider + config llm của Manager (D37.4).
+        let mut config = self.config.clone();
+        let llm = match self
             .role_llm
             .as_ref()
-            .and_then(|resolve| resolve(&self.config, &request.role))
-            .unwrap_or_else(|| self.llm.clone());
+            .and_then(|resolve| resolve(&config, &request.role))
+        {
+            Some((provider, effective_llm)) => {
+                config.llm = effective_llm;
+                provider
+            }
+            None => self.llm.clone(),
+        };
         let result = run_turn_outcome(RunTurnArgs {
             store: self.store.as_ref(),
             registry: self.registry.as_ref(),
             llm: llm.as_ref(),
-            config: &self.config,
+            config: &config,
             session: child_session,
             user_text: request.task,
             user_image: None,

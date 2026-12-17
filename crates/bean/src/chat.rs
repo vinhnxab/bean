@@ -228,21 +228,32 @@ pub(crate) async fn build_core(
     let llm_state_path = Some(bean_types::config::settings_state_path(&expand_tilde(
         &config.data.dir,
     )));
-    let router = Arc::new(Router::new(RouterDeps {
-        config,
-        store,
-        registry,
-        llm: provider.clone(),
-        audit,
-        skills_index,
-        skills: Some(skills),
-        llm_state_path,
-        default_profile,
-        // CLI không biết đường config gốc — CRUD provider profile tắt (RAM only).
-        config_path: None,
-        speech: None, // CLI không cần voice
-        checkpoints: built.checkpoints,
-    }));
+    // M40 (D37.7 bổ sung): Router của CLI phải cầm khoá secret — provider ghim theo
+    // role (`role_llm_effective`) dựng BÊN TRONG Router và resolve key qua
+    // `options.secrets`; để `None` thì `bean chat`/`bean run` chỉ resolve được key
+    // từ biến môi trường, provider role đọc `secrets.env` thất bại dù file có key.
+    let secrets = secret_store(&config);
+    let router = Arc::new(Router::with_options(
+        RouterDeps {
+            config,
+            store,
+            registry,
+            llm: provider.clone(),
+            audit,
+            skills_index,
+            skills: Some(skills),
+            llm_state_path,
+            default_profile,
+            // CLI không biết đường config gốc — CRUD provider profile tắt (RAM only).
+            config_path: None,
+            speech: None, // CLI không cần voice
+            checkpoints: built.checkpoints,
+        },
+        bean_core::RouterOptions {
+            secrets: Some(secrets),
+            ..bean_core::RouterOptions::default()
+        },
+    ));
     // Nguồn provider/model runtime của tool `system_status` trỏ vào Router vừa dựng.
     let _ = built.router_slot.set(Arc::clone(&router));
     router

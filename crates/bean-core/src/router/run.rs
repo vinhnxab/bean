@@ -63,7 +63,7 @@ impl Router {
     }
 
     pub(super) async fn execute(&self, queued: QueuedRun) {
-        let config = match read_lock(&self.inner.config) {
+        let mut config = match read_lock(&self.inner.config) {
             Ok(config) => config.clone(),
             Err(error) => {
                 self.emit_error(&queued, "router_state", &error.to_string());
@@ -151,13 +151,17 @@ impl Router {
         // `[[roles]]` thì run này dùng provider đó thay vì provider toàn cục. Resolve
         // lỗi chỉ warn + fallback global — không bao giờ chặn run (D37.2). RBAC tắt ⇒
         // role "default" không có trong `[[roles]]` ⇒ giữ nguyên provider toàn cục.
-        let llm = match self.role_llm(&config, &permissions.role) {
-            Some(provider) => {
+        // Đổi cả `[llm]` của run theo profile của role (model/max_tokens/api_key_env)
+        // để usage, ngân sách theo model và nhãn stream ghi đúng model đang chạy.
+        let llm = match self.role_llm_effective(&config, &permissions.role) {
+            Some((provider, effective_llm)) => {
                 tracing::info!(
                     run_id = %queued.run_id,
                     role = %permissions.role,
+                    model = %effective_llm.model,
                     "run dùng provider chuyên trách theo role"
                 );
+                config.llm = effective_llm;
                 provider
             }
             None => llm,
@@ -185,7 +189,7 @@ impl Router {
                 Some(Arc::new({
                     let router = self.clone();
                     move |config: &bean_types::config::Config, role: &str| {
-                        router.role_llm(config, role)
+                        router.role_llm_effective(config, role)
                     }
                 })),
             )));

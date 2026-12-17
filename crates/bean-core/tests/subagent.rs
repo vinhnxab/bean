@@ -941,8 +941,13 @@ async fn manager_run_with_rbac_role_uses_role_model_provider() {
     config.agent.user_roles = [("cli:local".to_string(), "qa".to_string())]
         .into_iter()
         .collect();
-    let (_temp, router) =
-        router_with_factory(store, provider, config, Some(factory_state.factory())).await;
+    let (_temp, router) = router_with_factory(
+        store.clone(),
+        provider,
+        config,
+        Some(factory_state.factory()),
+    )
+    .await;
 
     let mut events = router.events();
     let run = submit_and_wait(&router, "xin chào").await;
@@ -953,4 +958,19 @@ async fn manager_run_with_rbac_role_uses_role_model_provider() {
         "run của role ghim model phải dùng provider chuyên trách"
     );
     assert_eq!(factory_state.models(), vec!["m-role".to_string()]);
+
+    // (D37.7) Usage phải ghi vào sổ của model chuyên trách, KHÔNG phải model toàn
+    // cục — nếu không, ngân sách theo model và /api/usage chỉ sai model.
+    let day = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let by_role_model = store.usage_by_model(&day, "m-role").await.unwrap();
+    assert!(
+        by_role_model.total() > 0,
+        "usage của run role phải ghi vào model chuyên trách `m-role`"
+    );
+    let by_global_model = store.usage_by_model(&day, "claude-sonnet-5").await.unwrap();
+    assert_eq!(
+        by_global_model.total(),
+        0,
+        "run của role ghim model không được ghi vào model toàn cục"
+    );
 }

@@ -66,19 +66,26 @@ impl Router {
         bean_llm::FailoverProvider::attach(primary, fallbacks)
     }
 
-    /// Provider chuyên trách cho run của `role` khi role khai `provider`/`model`
-    /// trong `[[roles]]` (M40, D37). `None` ⇒ dùng provider toàn cục như trước.
+    /// Cặp **(provider, `[llm]` hiệu lực)** cho run của `role` khi role khai
+    /// `provider`/`model` trong `[[roles]]` (M40, D37). `None` ⇒ dùng provider
+    /// toàn cục như trước.
+    ///
+    /// Trả config hiệu lực **cùng** provider là bắt buộc: chỉ thay provider mà giữ
+    /// `[llm]` toàn cục thì usage/model-budget/stream-label ghi theo model sai và
+    /// request gửi `max_tokens` của provider khác. `apply_profile` giữ nguyên
+    /// `providers`/`small_model`/`fallback_profiles` nên run khác (kể cả agent con
+    /// spawn sau đó) vẫn resolve được profile của mình từ config đã swap này.
     ///
     /// Lỗi dựng (thiếu key, profile biến mất sau khi config đổi runtime) **không**
     /// làm run chết: log warn rồi rơi về provider toàn cục — cùng tinh thần với
     /// failover, dự phòng không được phép chặn công việc. KHÔNG attach chuỗi
     /// failover: role được ghim model chuyên trách, tự động đổi sang model khác
     /// vô hiệu hoá đúng ý định của cấu hình này (D37.3).
-    pub(crate) fn role_llm(
+    pub(crate) fn role_llm_effective(
         &self,
         config: &bean_types::config::Config,
         role: &str,
-    ) -> Option<Arc<dyn LlmProvider>> {
+    ) -> Option<(Arc<dyn LlmProvider>, bean_types::config::LlmConfig)> {
         let role_config = config.role(role)?;
         let provider_name = role_config
             .provider
@@ -122,15 +129,15 @@ impl Router {
             return None;
         }
         let key = (profile_name.to_string(), model.clone());
-        if let Ok(cache) = read_lock(&self.inner.role_llms)
-            && let Some(provider) = cache.get(&key)
-        {
-            return Some(provider.clone());
-        }
-        let api_key = self.resolve_profile_api_key(&profile);
         let mut candidate = config.llm.clone();
         candidate.apply_profile(&profile);
         candidate.model = model.clone();
+        if let Ok(cache) = read_lock(&self.inner.role_llms)
+            && let Some(provider) = cache.get(&key)
+        {
+            return Some((provider.clone(), candidate));
+        }
+        let api_key = self.resolve_profile_api_key(&profile);
         let built = if let Some(factory) = self.inner.options.provider_factory.as_ref() {
             factory(&candidate, api_key)
         } else {
@@ -152,7 +159,7 @@ impl Router {
         if let Ok(mut cache) = write_lock(&self.inner.role_llms) {
             cache.insert(key, provider.clone());
         }
-        Some(provider)
+        Some((provider, candidate))
     }
 
     /// Danh sách profile có thể switch, kèm trạng thái key + active — đã khử secret.
