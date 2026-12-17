@@ -67,6 +67,7 @@ pub(crate) mod secret_serde {
 mod access;
 mod agent;
 mod channels;
+mod crm;
 mod enums;
 mod error;
 mod finance;
@@ -93,6 +94,7 @@ mod voice_state;
 
 pub use agent::{AgentConfig, DataConfig, ProjectConfig, RoleConfig};
 pub use channels::{TelegramConfig, WebConfig};
+pub use crm::{CrmConfig, CrmRemindersConfig};
 pub use enums::{
     LlmProviderKind, QaRunner, SandboxMode, ScanTargetKind, SpeechProviderKind, WebSearchProvider,
 };
@@ -185,6 +187,8 @@ pub const KNOWN_TOOL_GROUPS: &[&str] = &[
     FINANCE_TOOL_GROUP,
     // Nhóm tool pháp lý (M42): tra hạn, kiểm chứng từ đọc; hồ sơ pháp lý ghi nháp.
     LEGAL_TOOL_GROUP,
+    // Nhóm tool CRM (D40): danh bạ đọc; tạo contact/log touch/archive ghi.
+    CRM_TOOL_GROUP,
 ];
 
 /// Tên nhóm tool billing trong `[tools] enabled`.
@@ -219,6 +223,15 @@ pub const LEGAL_DRAFT_TAG: &str = "legal-draft";
 
 /// Tên nhóm tool pháp lý trong `[tools] enabled` (M42).
 pub const LEGAL_TOOL_GROUP: &str = "legal";
+
+/// Tag RBAC **đọc** danh bạ CRM (D40) — danh bạ, lịch sử tương tác.
+pub const CRM_READ_TAG: &str = "crm-read";
+
+/// Tag RBAC **ghi** CRM (D40) — tạo contact, log touch, archive.
+pub const CRM_WRITE_TAG: &str = "crm-write";
+
+/// Tên nhóm tool CRM trong `[tools] enabled` (D40).
+pub const CRM_TOOL_GROUP: &str = "crm";
 
 /// Tiền chức năng của sổ (M41, D38.2) — mọi `amount_base_minor` quy về VND.
 pub const FINANCE_BASE_CURRENCY: &str = "VND";
@@ -358,6 +371,8 @@ pub struct Config {
     pub hardware: HardwareConfig,
     /// `[finance]` — domain kế toán M41 (hiện chỉ có nhắc hạn công nợ, D38.9).
     pub finance: FinanceConfig,
+    /// `[crm]` — domain CRM giai đoạn 1 M43 (hiện chỉ có nhắc follow-up, D40).
+    pub crm: CrmConfig,
     /// `[voice]` — push-to-talk trên web (M27).
     pub voice: VoiceConfig,
     /// `[[projects]]` — project profile (M21.1). Rỗng ⇒ chỉ có project `default`

@@ -499,6 +499,7 @@ dependencies = [
  "bean-browser",
  "bean-channels",
  "bean-core",
+ "bean-crm",
  "bean-db",
  "bean-eval",
  "bean-finance",
@@ -648,6 +649,23 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "bean-crm"
+version = "0.1.2"
+dependencies = [
+ "async-trait",
+ "bean-memory",
+ "bean-tools",
+ "bean-types",
+ "chrono",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
  "tokio",
  "tokio-util",
  "tracing",

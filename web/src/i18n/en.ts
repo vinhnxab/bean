@@ -1334,4 +1334,50 @@ export const en: Record<MessageKey, string> = {
   "legal.check.emptyTitle": "No issues found",
   "legal.check.emptyDesc":
     "The most recent invoices all pass the formal checks under Decree 123/2020 and Circular 78/2021.",
+
+  // --- M43 — CRM (D40) --------------------------------------------------------
+  "nav.crm": "CRM",
+  "crm.title": "CRM",
+  "crm.desc":
+    "Customer contacts, touch history and follow-up reminders — internal records only: Bean never sends email/messages to customers on its own (D40); customer data is rendered as plain text.",
+  "crm.tab.contacts": "Contacts",
+  "crm.tab.followups": "Follow-ups",
+  "crm.contacts.title": "Search contacts",
+  "crm.contacts.searchLabel": "Contact search query",
+  "crm.contacts.searchPlaceholder": "Name, company or email…",
+  "crm.contacts.includeArchived": "Include archived",
+  "crm.contacts.noQuery":
+    "Type a query to search — the contact book has no full-list mode (nothing to leak, D40).",
+  "crm.contacts.emptyTitle": "No matching contacts",
+  "crm.contacts.emptyDesc":
+    "No contact matches this query. The agent can record a new touch with the crm_log_touch tool.",
+  "crm.contacts.statusArchived": "Archived",
+  "crm.contacts.detailEmpty": "Select a contact on the left to see its touch history.",
+  "crm.contacts.colCompany": "Company",
+  "crm.contacts.colEmail": "Email",
+  "crm.contacts.colPhone": "Phone",
+  "crm.contacts.colNotes": "Notes",
+  "crm.touches.title": "Touch history",
+  "crm.touches.empty": "No touches recorded yet.",
+  "crm.followups.title": "Follow-ups due",
+  "crm.followups.days": "Within",
+  "crm.followups.daysOption": "next {days} days",
+  "crm.followups.note":
+    "Internal reminders only — Bean never sends anything out (D40); real actions (call, email, meeting) are yours.",
+  "crm.followups.colContact": "Contact",
+  "crm.followups.colAction": "Next action",
+  "crm.followups.colDue": "Due",
+  "crm.followups.colSummary": "Context",
+  "crm.followups.dueNow": "Due",
+  "crm.followups.dueSoon": "Soon",
+  "crm.followups.emptyTitle": "No follow-ups due",
+  "crm.followups.emptyDesc":
+    "No next action falls within the selected window. Record a new touch with crm_log_touch including a due date.",
+  "crm.archive.button": "Archive",
+  "crm.archive.title": "Archive CRM contact",
+  "crm.archive.desc":
+    "Archive contact #{id}: hidden from the default list and follow-up reminders stop — data is NOT deleted (D40). Password required to confirm.",
+  "crm.archive.confirm": "Archive",
+  "crm.archive.failed": "Could not archive the contact. Check the password or admin rights and try again.",
+  "crm.archive.stepUpPassword": "Password",
 };

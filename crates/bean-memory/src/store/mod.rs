@@ -61,6 +61,8 @@
 
 mod budget;
 mod compaction;
+// M43: luật CRM dùng chung cả hai bản cài đặt Store.
+mod crm_rules;
 // M41: luật kế toán dùng chung cả hai bản cài đặt Store.
 mod finance_rules;
 pub use finance_rules::base_minor_for;
@@ -68,6 +70,7 @@ pub use finance_rules::base_minor_for;
 mod legal_rules;
 mod memory;
 mod memory_confirm;
+mod memory_crm;
 mod memory_finance;
 mod memory_legal;
 mod memory_project_allow;
@@ -83,6 +86,7 @@ mod shared;
 mod postgres;
 mod trait_def;
 mod types;
+mod types_crm;
 mod types_finance;
 mod types_legal;
 
@@ -135,20 +139,22 @@ pub fn validate_work_status(s: &str) -> bool {
 
 pub use trait_def::Store;
 pub use types::{
-    ConfirmLogEntry, FinanceAccount, FinanceAccountKind, FinanceBudgetVsActual, FinanceEntryStatus,
-    FinanceFxRate, FinanceInvoice, FinanceInvoiceStatus, FinanceJournalEntry, FinanceJournalLine,
-    FinancePeriod, FinancePeriodStatus, FinancePnl, FinanceReportRow, JournalSide, LegalDocKind,
-    LegalDocStatus, LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource,
-    MessageRecord, NewFinanceAccount, NewFinanceInvoice, NewJournalEntry, NewJournalLine,
-    NewLegalDocument, NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost,
-    NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask,
-    SessionInfo, SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch,
+    ConfirmLogEntry, CrmContact, CrmStatus, CrmTouch, FinanceAccount, FinanceAccountKind,
+    FinanceBudgetVsActual, FinanceEntryStatus, FinanceFxRate, FinanceInvoice, FinanceInvoiceStatus,
+    FinanceJournalEntry, FinanceJournalLine, FinancePeriod, FinancePeriodStatus, FinancePnl,
+    FinanceReportRow, JournalSide, LegalDocKind, LegalDocStatus, LegalDocument, McpClientInfo,
+    MemoryRecord, MemorySearchHit, MemorySource, MessageRecord, NewCrmContact, NewCrmTouch,
+    NewFinanceAccount, NewFinanceInvoice, NewJournalEntry, NewJournalLine, NewLegalDocument,
+    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
+    NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
+    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch,
     SocialPostStatus, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
     WorkTaskFilter, WorkTaskUpdate, canonical_utc,
 };
 
 pub use crate::traits::traits::{
-    ConfirmLogStore, FinanceStore, LegalStore, McpClientStore, MemoryStore as MemoryOpsStore,
-    MessageStore, OutboxStore, ProjectAllowStore, ProjectToolAllow, PushStore, SessionStore,
-    TaskStore, ToolOverride, ToolOverrideStore, UsageStore, WebSessionStore, WorkStore,
+    ConfirmLogStore, CrmStore, FinanceStore, LegalStore, McpClientStore,
+    MemoryStore as MemoryOpsStore, MessageStore, OutboxStore, ProjectAllowStore, ProjectToolAllow,
+    PushStore, SessionStore, TaskStore, ToolOverride, ToolOverrideStore, UsageStore,
+    WebSessionStore, WorkStore,
 };

@@ -1329,6 +1329,52 @@ export const vi = {
   "legal.check.invoiceId": "Hóa đơn #{id}",
   "legal.check.emptyTitle": "Không phát hiện vấn đề",
   "legal.check.emptyDesc": "Các hóa đơn gần nhất đều đạt về hình thức theo NĐ 123/2020 và TT 78/2021.",
+
+  // --- M43 — CRM (D40) --------------------------------------------------------
+  "nav.crm": "CRM",
+  "crm.title": "CRM",
+  "crm.desc":
+    "Danh bạ khách hàng, lịch sử tiếp xúc và nhắc follow-up — chỉ ghi sổ nội bộ: Bean không tự gửi email/nhắn tin cho khách (D40), dữ liệu khách hiển thị dạng văn bản thuần.",
+  "crm.tab.contacts": "Danh bạ",
+  "crm.tab.followups": "Follow-up",
+  "crm.contacts.title": "Tra danh bạ",
+  "crm.contacts.searchLabel": "Từ khóa tra danh bạ",
+  "crm.contacts.searchPlaceholder": "Tên, công ty hoặc email…",
+  "crm.contacts.includeArchived": "Kèm đã lưu trữ",
+  "crm.contacts.noQuery":
+    "Nhập từ khóa để tra — danh bạ không hỗ trợ đọc toàn bộ (không có gì để rò rỉ, D40).",
+  "crm.contacts.emptyTitle": "Không có liên hệ khớp",
+  "crm.contacts.emptyDesc":
+    "Không tìm thấy liên hệ nào với từ khóa này. Agent có thể ghi lượt tiếp xúc mới bằng tool crm_log_touch.",
+  "crm.contacts.statusArchived": "Đã lưu trữ",
+  "crm.contacts.detailEmpty": "Chọn một liên hệ ở bên trái để xem lịch sử tiếp xúc.",
+  "crm.contacts.colCompany": "Công ty",
+  "crm.contacts.colEmail": "Email",
+  "crm.contacts.colPhone": "Số điện thoại",
+  "crm.contacts.colNotes": "Ghi chú",
+  "crm.touches.title": "Lượt tiếp xúc",
+  "crm.touches.empty": "Chưa có lượt tiếp xúc nào.",
+  "crm.followups.title": "Follow-up đến hạn",
+  "crm.followups.days": "Trong vòng",
+  "crm.followups.daysOption": "{days} ngày tới",
+  "crm.followups.note":
+    "Chỉ là nhắc việc nội bộ — Bean không tự gửi gì ra ngoài (D40); hành động thật (gọi, email, họp) do bạn thực hiện.",
+  "crm.followups.colContact": "Liên hệ",
+  "crm.followups.colAction": "Việc tiếp theo",
+  "crm.followups.colDue": "Hạn",
+  "crm.followups.colSummary": "Bối cảnh",
+  "crm.followups.dueNow": "Đến hạn",
+  "crm.followups.dueSoon": "Sắp hạn",
+  "crm.followups.emptyTitle": "Không có follow-up nào đến hạn",
+  "crm.followups.emptyDesc":
+    "Không có việc tiếp theo nào trong cửa sổ ngày đã chọn. Ghi lượt tiếp xúc mới bằng tool crm_log_touch kèm ngày hẹn.",
+  "crm.archive.button": "Lưu trữ",
+  "crm.archive.title": "Lưu trữ liên hệ CRM",
+  "crm.archive.desc":
+    "Lưu trữ liên hệ #{id}: ẩn khỏi danh sách mặc định và ngừng nhắc follow-up — dữ liệu KHÔNG bị xoá (D40). Cần mật khẩu để xác nhận.",
+  "crm.archive.confirm": "Lưu trữ",
+  "crm.archive.failed": "Không lưu trữ được liên hệ. Kiểm tra mật khẩu hoặc quyền admin rồi thử lại.",
+  "crm.archive.stepUpPassword": "Mật khẩu",
 } as const;
 
 export type MessageKey = keyof typeof vi;

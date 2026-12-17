@@ -593,7 +593,25 @@ pub(crate) async fn build_registry(
         "legal",
     )?;
 
-    // (D25) `update_plan` — cơ chế lập kế hoạch của chính vòng lặp, đăng ký **luôn**
+    // (M43, D40) Domain CRM giai đoạn 1: tra danh bạ (đọc) + ghi lần tiếp xúc /
+    // lưu trữ liên hệ (xác nhận từng lượt). Luôn đăng ký (dữ liệu nằm trong
+    // store); visibility do RBAC tag crm-read / crm-write quyết định. Bất biến
+    // D40: không tool liệt kê toàn bộ danh bạ, không tool xoá, không tool gửi
+    // ra ngoài.
+    register_group(
+        &mut registry,
+        vec![
+            bean_crm::crm_lookup(Arc::clone(&store)),
+            bean_crm::crm_log_touch(Arc::clone(&store)),
+            bean_crm::crm_archive_contact(Arc::clone(&store)),
+        ],
+        bean_types::config::CRM_TOOL_GROUP,
+        enabled_groups,
+        &mut seed_disabled,
+        "crm",
+    )?;
+
+    // (D25) `update_plan` — cơ chế lập kế hoạch của chính vòng lặp, đăng ký **luần**
     // (không thuộc nhóm `[tools].enabled`): kế hoạch là bộ phận của agent chứ không
     // phải nhóm khả năng cho phép bật/tắt như files/web. Safe, không chạm tài nguyên.
     registry

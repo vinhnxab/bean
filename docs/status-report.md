@@ -395,3 +395,24 @@ Các nhóm sau không phải milestone đang dang dở và không nên tính là
 ## 11. Kết luận
 
 Bean hiện là một **bản v1 chức năng phong phú, tự kiểm thử tốt và có thể chạy demo bằng FakeProvider**. M17(A) đã hoàn thành. Rủi ro lớn nhất hiện nay không nằm ở thiếu chức năng chính, mà ở việc chưa kiểm chứng hệ thống thật: provider dài hạn, Telegram thật (K15), E2E bền vững, soak test và production deployment (K1 đã đóng 2026-09-27).
+
+**Đợt 2026-12-17 — M41 hardening + M43 CRM:**
+
+- **M41 hardening (D38.9, commit `42ab7de`):** báo cáo công nợ AR/AP — `compute_aging` (thuần)
+  + tool `finance_aging` (Safe, finance-read, Safe không cần confirm vì chỉ đọc sổ đã duyệt) +
+  REST `GET /api/finance/aging` + tab "Công nợ" trong FinancePage; task nền nhắc hạn hóa đơn
+  (`finance_reminders`, `[finance.reminders]` mặc định tắt, fail-closed, dedup 1 lần/ngày/hóa
+  đơn). 15 test mới (aging + reminders) xanh.
+- **M43 — CRM giai đoạn 1 (D40):** crate `bean-crm` 3 tool: `crm_lookup` (Safe, crm-read —
+  tra theo từ khóa, **không tool liệt kê toàn bộ danh bạ** D40.2), `crm_log_touch` (Confirm,
+  crm-write — ghi lượt tiếp xúc, tự tạo liên hệ khi chưa có), `crm_archive_contact` (Confirm,
+  crm-write — **chỉ đánh dấu lưu trữ, không xoá** D40.3; **không tool gửi ra ngoài** D40.4);
+  store `CrmStore` (in-memory + PostgreSQL cùng đi qua `crm_rules.rs`) bảng `crm_contacts` +
+  `crm_touches` + contract test chung cả hai Store; `validate_rbac()` chặn role giữ `crm-write`
+  cùng dev-write/infra-* trừ wildcard (D40.1) + role `marketing` được cấp crm-read/crm-write;
+  REST `rest_crm.rs`: đọc = crm-read (`q` bắt buộc — 422 khi thiếu, D40.2), archive = admin +
+  step-up + audit `crm.contact.archive` (D40.3); task nền nhắc follow-up
+  `crm_followup_reminders` (`[crm.reminders]` mặc định tắt, D40.6); UI `web/src/features/crm/`
+  2 tab (danh bạ + tra bắt buộc có từ khóa, follow-up đến hạn khuôn tab công nợ), route `/crm`,
+  i18n vi+en; skill `cham-soc-khach-hang` dặn agent 5 bất biến D40 | **Chưa dùng thật** —
+  cần người dùng cho agent ghi lượt tiếp xúc đầu tiên + bật `[crm.reminders]` nếu muốn nhắc.

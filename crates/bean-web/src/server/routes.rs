@@ -27,6 +27,7 @@ use super::rest_config::{
     create_llm_provider_profile, delete_llm_provider_profile, get_llm_config, update_llm_model,
     update_llm_provider, update_llm_provider_profile,
 };
+use super::rest_crm::{crm_contact_archive, crm_contacts_list, crm_followups, crm_touches_list};
 use super::rest_finance::{
     finance_aging, finance_entries_list, finance_entry_approve, finance_entry_draft,
     finance_entry_reject, finance_invoice_create, finance_invoice_set_status,
@@ -215,6 +216,12 @@ pub fn build_router(state: WebState) -> AxumRouter {
         .route("/legal/documents/{id}", patch(legal_document_status))
         .route("/legal/deadlines", get(legal_deadlines))
         .route("/legal/check/invoices", get(legal_check_invoices))
+        // M43 — CRM giai đoạn 1: danh bạ (q bắt buộc, D40), lần tiếp xúc,
+        // follow-up đến hạn; archive admin + step-up, không có đường xoá (D40).
+        .route("/crm/contacts", get(crm_contacts_list))
+        .route("/crm/contacts/{id}/touches", get(crm_touches_list))
+        .route("/crm/contacts/{id}/archive", post(crm_contact_archive))
+        .route("/crm/followups", get(crm_followups))
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))
         // WAV 16 kHz nặng ~32 KB/giây (base64 ~43 KB/s) — nới riêng trần body cho

@@ -27,6 +27,7 @@
 //! ├─ q_push.rs          web push subscription
 //! ├─ q_social.rs        sổ tài khoản mạng xã hội (M37)
 //! ├─ q_social_post.rs   hàng đợi bài đăng MXH (M37 Phase 3)
+//! ├─ q_crm.rs           sổ CRM: liên hệ + lượt tiếp xúc (M43)
 //! ├─ q_finance.rs       sổ kế toán (M41): facade impl FinanceStore
 //! │  ├─ q_finance_accounts.rs  danh mục, kỳ, tỷ giá
 //! │  ├─ q_finance_entries.rs   bút toán nháp/posted
@@ -51,6 +52,7 @@ mod q_bw_note;
 mod q_bw_project;
 mod q_bw_task;
 mod q_confirm;
+mod q_crm;
 mod q_finance;
 mod q_finance_accounts;
 mod q_finance_entries;

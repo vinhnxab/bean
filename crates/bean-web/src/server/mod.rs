@@ -74,6 +74,8 @@ mod rest_bw;
 mod rest_config;
 mod rest_finance;
 mod rest_finance_catalog;
+// M43: CRM giai đoạn 1 — danh bạ, lần tiếp xúc, follow-up (D40).
+mod rest_crm;
 mod rest_hardware;
 mod rest_host_mode;
 mod rest_lan_access;

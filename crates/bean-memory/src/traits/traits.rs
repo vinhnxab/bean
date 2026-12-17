@@ -27,14 +27,15 @@
 //! khi tab đã đóng (Android/PWA): endpoint là khoá chính, gửi 410 Gone thì xoá.
 
 use crate::store::{
-    ConfirmLogEntry, FinanceAccount, FinanceBudgetVsActual, FinanceEntryStatus, FinanceInvoice,
-    FinanceInvoiceStatus, FinanceJournalEntry, FinancePeriod, FinancePnl, FinanceReportRow,
-    LegalDocKind, LegalDocStatus, LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit,
-    MessageRecord, NewFinanceAccount, NewFinanceInvoice, NewJournalEntry, NewLegalDocument,
-    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
-    NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
-    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch, StoreError,
-    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    ConfirmLogEntry, CrmContact, CrmTouch, FinanceAccount, FinanceBudgetVsActual,
+    FinanceEntryStatus, FinanceInvoice, FinanceInvoiceStatus, FinanceJournalEntry, FinancePeriod,
+    FinancePnl, FinanceReportRow, LegalDocKind, LegalDocStatus, LegalDocument, McpClientInfo,
+    MemoryRecord, MemorySearchHit, MessageRecord, NewCrmContact, NewCrmTouch, NewFinanceAccount,
+    NewFinanceInvoice, NewJournalEntry, NewLegalDocument, NewPushSubscription, NewScheduledTask,
+    NewSocialAccount, NewSocialPost, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
+    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, SocialAccount,
+    SocialAccountPatch, SocialPost, SocialPostPatch, StoreError, StoredMessage, WebSessionInfo,
+    WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 use bean_types::{Message, Outbound, SessionId, Usage};
 
@@ -777,4 +778,67 @@ pub trait LegalStore: Send + Sync {
         id: i64,
         status: LegalDocStatus,
     ) -> Result<bool, StoreError>;
+}
+
+// ============================================================================ //
+// CRM STORE - Single Responsibility: sổ liên hệ + lượt tiếp xúc (M43)
+// ============================================================================ //
+
+/// Sổ CRM (M43) — liên hệ và lượt tiếp xúc. Tách theo ISP cùng mẫu
+/// `LegalStore`: người đọc sổ liên hệ không cần biết schema sổ kế toán hay sổ
+/// hồ sơ pháp lý.
+///
+/// Bất biến: liên hệ chỉ ĐÁNH DẤU `archived`, không có đường xoá; lượt tiếp
+/// xúc chỉ thêm, không sửa/xoá — lịch sử chăm sóc là nhật ký chỉ-append.
+#[async_trait::async_trait]
+pub trait CrmStore: Send + Sync {
+    /// Liên hệ theo truy vấn (`None` = tất cả), khớp con trên
+    /// name/company/email; mặc định ẩn liên hệ đã lưu trữ, `include_archived`
+    /// để đọc cả sổ cũ. Id tăng dần, `limit` chặn trên.
+    async fn list_crm_contacts(
+        &self,
+        query: Option<&str>,
+        include_archived: bool,
+        limit: u32,
+    ) -> Result<Vec<CrmContact>, StoreError>;
+
+    /// Một liên hệ theo id; `None` khi không tồn tại.
+    async fn get_crm_contact(&self, id: i64) -> Result<Option<CrmContact>, StoreError>;
+
+    /// Tạo liên hệ `active`. Validate tại đây (name bắt buộc ≤ 200, email có
+    /// đúng một `@`) — tool không tự kiểm lại.
+    async fn create_crm_contact(
+        &self,
+        contact: &NewCrmContact,
+        created_by: &str,
+    ) -> Result<CrmContact, StoreError>;
+
+    /// Lưu trữ liên hệ: `active → archived`; `false` khi id không tồn tại
+    /// hoặc đã archived (idempotent). KHÔNG có delete.
+    async fn archive_crm_contact(&self, id: i64) -> Result<bool, StoreError>;
+
+    /// Lượt tiếp xúc của một liên hệ, MỚI NHẤT trước, `limit` chặn trên.
+    async fn list_crm_touches(
+        &self,
+        contact_id: i64,
+        limit: u32,
+    ) -> Result<Vec<CrmTouch>, StoreError>;
+
+    /// Ghi một lượt tiếp xúc. Validate tại đây (summary bắt buộc, ngày
+    /// `YYYY-MM-DD` hoặc rỗng); liên hệ phải tồn tại.
+    async fn create_crm_touch(
+        &self,
+        touch: &NewCrmTouch,
+        created_by: &str,
+    ) -> Result<CrmTouch, StoreError>;
+
+    /// Việc tiếp theo đến hạn: lượt tiếp xúc MỚI NHẤT của mỗi liên hệ CHƯA
+    /// lưu trữ có `next_action_date` khác rỗng và ≤ `as_of` + `days_ahead`
+    /// ngày. `as_of` dạng `YYYY-MM-DD`.
+    async fn crm_followups_due(
+        &self,
+        as_of: &str,
+        days_ahead: u32,
+        limit: u32,
+    ) -> Result<Vec<(CrmContact, CrmTouch)>, StoreError>;
 }

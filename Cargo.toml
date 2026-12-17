@@ -7,6 +7,7 @@ members = [
   "crates/bean-billing",
   "crates/bean-browser",
   "crates/bean-channels",
+  "crates/bean-crm",
   "crates/bean-core",
   "crates/bean-db",
   "crates/bean-llm",
@@ -70,6 +71,8 @@ bean-browser = { path = "crates/bean-browser" }
 bean-llm = { path = "crates/bean-llm" }
 bean-finance = { path = "crates/bean-finance" }
 bean-legal = { path = "crates/bean-legal" }
+# M43: domain CRM giai đoạn 1 — danh bạ, lần tiếp xúc, nhắc follow-up (D40).
+bean-crm = { path = "crates/bean-crm" }
 bean-marketing = { path = "crates/bean-marketing" }
 bean-qa = { path = "crates/bean-qa" }
 bean-scan = { path = "crates/bean-scan" }

@@ -71,6 +71,20 @@ impl Config {
                     }
                 }
             }
+            // (D40) Tách biệt nghĩa vụ CRM: role ghi danh bạ/tương tác không được
+            // đồng thời sửa code hay đụng hạ tầng — dữ liệu CRM do role chuyên trách
+            // ghi, truy được nguồn gốc, không lẫn với người sửa code. Role giữ `*`
+            // (administrator) là ngoại lệ có chủ đích.
+            if granted.contains(CRM_WRITE_TAG) && !granted.contains(WILDCARD_TAG) {
+                for conflict in [DEV_WRITE_TAG, INFRA_READ_TAG, INFRA_SCAN_TAG] {
+                    if granted.contains(conflict) {
+                        return Err(invalid(format!(
+                            "role `{name}` vừa có `crm-write` vừa có `{conflict}` — danh bạ CRM \
+                             phải do role chuyên trách ghi, tách biệt với code/hạ tầng (D40)"
+                        )));
+                    }
+                }
+            }
             if role
                 .context_budget_tokens
                 .is_some_and(|value| value < 1_000)

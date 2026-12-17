@@ -74,7 +74,7 @@ base_url = "https://openrouter.ai/api/v1"
 # Nhóm `browser` chỉ có tác dụng khi `[browser].enabled = true` (mặc định tắt).
 # Nhóm `work` = tools Bean World (`work_project_*`, `work_task_*`): bảng công việc
 # dùng chung giữa người thật và agent; `work_project_create` là Confirm.
-enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work", "finance", "legal"]
+enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work", "finance", "legal", "crm"]
 # Nhóm `finance` (M41) = `finance_report` (Safe, tag finance-read),
 # `finance_entry_draft` + `finance_invoice_draft` (Confirm, tag finance-write).
 # TẤT CẢ chỉ tạo BẢN NHÁP — đăng sổ (draft → posted) là hành động của người dùng
@@ -82,6 +82,9 @@ enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "
 # Nhóm `legal` (M42) = `legal_deadlines` + `legal_check_invoice` (Safe, tag legal-read),
 # `legal_doc_draft` (Confirm, tag legal-draft). KHÔNG tồn tại tool duyệt hồ sơ —
 # draft → active là hành động admin + step-up ở màn Pháp lý (D39.3).
+# Nhóm `crm` (M43, D40) = `crm_lookup` (Safe, tag crm-read), `crm_log_touch` +
+# `crm_archive_contact` (Confirm, tag crm-write). Bất biến D40: KHÔNG tool liệt kê
+# toàn bộ danh bạ, KHÔNG tool xoá (chỉ archive), KHÔNG tool gửi ra ngoài.
 
 # ---------------------------------------------------------------------------
 # M26 — Tool browser nội bộ: nói thẳng Chrome DevTools Protocol qua crate Rust
@@ -181,6 +184,18 @@ offer_timeout_seconds = 30
 # khác rỗng mới chạy (fail-closed). Chi tiết: màn Kế toán → Báo cáo → Công nợ.
 [finance]
 # [finance.reminders]
+# channel = "telegram"
+# chat_id = "123456789"
+# days_ahead = 3
+
+# ---------------------------------------------------------------------------
+# M43 — CRM giai đoạn 1 (D40): nhắc follow-up khách hàng — task nền đọc sổ CRM
+# 1 lần/ngày, follow-up đến hạn ≤ days_ahead ngày hoặc đã trễ thì thông báo qua
+# kênh chính. MẶC ĐỊNH TẮT — cả channel lẫn chat_id phải khác rỗng mới chạy
+# (fail-closed). Chi tiết: màn CRM → Follow-up.
+# ---------------------------------------------------------------------------
+[crm]
+# [crm.reminders]
 # channel = "telegram"
 # chat_id = "123456789"
 # days_ahead = 3
@@ -428,10 +443,12 @@ forbid_tags = ["dev-write"]           # four-eyes: agent review không được 
 # (rỗng ở role khác = không giới hạn, giữ nguyên hành vi cũ). Nhờ vậy marketing thấy
 # `web_fetch`/`web_search` (mở thêm bằng `also_visible_to`) mà KHÔNG thấy `write_file`,
 # `run_shell` hay bất kỳ tool `infra-*`/`billing-*` nào.
+# M43 (D40): marketing sở hữu CRM — chăm sóc khách hàng là việc của marketing;
+# crm-write bị validate_rbac chặn cấp cùng dev-write/infra-* (tách nghĩa vụ).
 [[roles]]
 name = "marketing"
-tool_tags = ["marketing-read", "marketing-draft", "marketing-publish"]
-allowed_tool_tags = ["marketing-read", "marketing-draft", "marketing-publish"]
+tool_tags = ["marketing-read", "marketing-draft", "marketing-publish", "crm-read", "crm-write"]
+allowed_tool_tags = ["marketing-read", "marketing-draft", "marketing-publish", "crm-read", "crm-write"]
 
 # ---------------------------------------------------------------------------
 # M21 — Project profile. `default` là project dự phòng, ánh xạ tới

@@ -1717,6 +1717,43 @@ fn wildcard_role_is_exempt_from_legal_separation() {
     Config::load(&path).expect("role wildcard phải hợp lệ");
 }
 
+// ---------------------------------------------------------------------------
+// D40 — tách biệt nghĩa vụ CRM: `crm-write` không được cấp cùng
+// dev-write / infra-read / infra-scan
+// ---------------------------------------------------------------------------
+
+#[test]
+fn crm_write_cannot_be_combined_with_code_or_infra_tags() {
+    for conflict in ["dev-write", "infra-read", "infra-scan"] {
+        let body =
+            format!("[[roles]]\nname = \"crm\"\ntool_tags = [\"crm-write\", \"{conflict}\"]\n");
+        let (_dir, path) = write_config(&body);
+        let err = Config::load(&path).unwrap_err();
+        assert!(
+            matches!(&err, ConfigError::Invalid(message)
+                if message.contains("crm-write") && message.contains(conflict)),
+            "crm-write + {conflict} phải bị chặn, nhận {err:}"
+        );
+    }
+}
+
+#[test]
+fn wildcard_role_is_exempt_from_crm_separation() {
+    // Role `*` (administrator) giữ mọi quyền theo định nghĩa — có cả `crm-write`
+    // bên cạnh wildcard vẫn hợp lệ, không bị chặn oan.
+    let body = "[[roles]]\nname = \"administrator\"\ntool_tags = [\"*\", \"crm-write\"]\n";
+    let (_dir, path) = write_config(body);
+    Config::load(&path).expect("role wildcard + crm-write phải hợp lệ");
+}
+
+#[test]
+fn crm_read_standalone_role_is_accepted() {
+    // Role chỉ đọc danh bạ CRM là đúng thiết kế D40 — không đụng nghĩa vụ ghi nào.
+    let body = "[[roles]]\nname = \"crm-reader\"\ntool_tags = [\"crm-read\"]\n";
+    let (_dir, path) = write_config(body);
+    Config::load(&path).expect("role chỉ đọc CRM phải hợp lệ");
+}
+
 #[test]
 fn direct_to_user_tag_puts_role_in_the_direct_tier() {
     // D39.6: tag kiến trúc `direct-to-user` — role pháp lý trực trật, làm việc

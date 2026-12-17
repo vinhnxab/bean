@@ -226,6 +226,20 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
             cancel: shutdown.clone(),
         });
     }
+    // (M43, D40) Nhắc follow-up khách hàng nền — khuôn nhắc hạn công nợ. Chỉ
+    // spawn khi `[crm.reminders]` đủ channel + chat_id (fail-closed, mặc định tắt).
+    if config.crm.reminders.enabled() {
+        let sink =
+            router.alert_sink_to(&config.crm.reminders.channel, &config.crm.reminders.chat_id);
+        let _crm_followup_task = bean_crm::crm_followup_reminders(bean_crm::FollowupDeps {
+            store: Arc::clone(&store_dyn),
+            sink,
+            today: Arc::new(|| chrono::Utc::now().date_naive()),
+            interval: std::time::Duration::from_secs(24 * 60 * 60),
+            days_ahead: config.crm.reminders.days_ahead,
+            cancel: shutdown.clone(),
+        });
+    }
     let scheduler = Arc::new(
         Scheduler::new(
             store_dyn.clone(),

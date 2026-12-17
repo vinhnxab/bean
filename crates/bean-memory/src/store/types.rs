@@ -642,3 +642,7 @@ pub use crate::store::types_finance::{
 pub use crate::store::types_legal::{
     LegalDocKind, LegalDocStatus, LegalDocument, NewLegalDocument,
 };
+
+// ── Kiểu CRM (M43) nằm ở `types_crm.rs` — re-export qua đây để đường import
+// `crate::store::CrmX` ổn định, cùng lý do với types_legal.
+pub use crate::store::types_crm::{CrmContact, CrmStatus, CrmTouch, NewCrmContact, NewCrmTouch};

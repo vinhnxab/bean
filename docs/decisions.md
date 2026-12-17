@@ -1240,3 +1240,30 @@ với 401/403/422 + step-up + audit; `make types` sinh đủ `Legal*` DTO cho UI
 không có tool duyệt hồ sơ (D39.3), không xoá hồ sơ (D39.4), kiểm chứng từ chỉ hình thức
 (D39.5). Skill `nghia-vu-phap-ly-doanh-nghiep` nhắc agent các ranh giới này mỗi lần làm việc
 với domain pháp lý.
+
+## 40. CRM giai đoạn 1 — danh bạ, lần tiếp xúc, nhắc follow-up (D40.x — 2026-12-17, milestone M43)
+
+CRM là domain thứ năm của "công ty một người": sở hữu bởi role **marketing** (không tạo role
+mới — chăm sóc khách hàng là việc của marketing), giai đoạn 1 chỉ gồm danh bạ + lịch sử tiếp
+xúc + nhắc follow-up. Năm bất biến do người dùng duyệt khi thiết kế, phản chiếu ở mọi tầng
+(tool/REST/UI/skill):
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D40.1 | RBAC: tag `crm-read` (tra danh bạ) và `crm-write` (ghi lần tiếp xúc, lưu trữ liên hệ) — `validate_rbac()` từ chối role giữ `crm-write` cùng `dev-write`/`infra-read`/`infra-scan` (trừ wildcard admin `*`, khuôn D39.1); role `marketing` được cấp crm-read + crm-write | Danh bạ khách là dữ liệu thương mại nhạy cảm; ai ghi CRM thì không đụng code/infra — tách nghĩa vụ ngay ở tầng cấu hình | Vai "kinh doanh kiêm developer" phải qua admin `*` |
+| D40.2 | **KHÔNG tool liệt kê toàn bộ danh bạ**: `crm_lookup` bắt buộc có từ khóa (tool trả `InvalidArgs` khi rỗng; REST `GET /api/crm/contacts` trả 422 `query_required` khi thiếu `q`); UI vô hiệu hoá query khi ô tìm rỗng | Bulk-read toàn sổ khách là rò rỉ dữ liệu chờ xảy ra — một lượt prompt injection là đủ để list toàn bộ khách hàng đi ra ngoài; tra theo từ khóa đủ cho nghiệp vụ chăm sóc | Không xem được "toàn cảnh" danh bạ — coi đó là tính năng, không phải hạn chế |
+| D40.3 | **KHÔNG đường xoá ở bất kỳ tầng nào**: liên hệ chỉ ĐÁNH DẤU `active → archived` (`crm_archive_contact` Confirm cho agent; `POST /api/crm/contacts/{id}/archive` admin + step-up + audit `crm.contact.archive` cho người dùng — khuôn D39.3); lịch sử tiếp xúc gắn với liên hệ sống nguyên vẹn | CRM thiếu dữ liệu "khách cũ" là mất bối cảnh thương lượng/tín nhiệm; xoá nhầm khách là mất dữ liệu không hồi phục được qua hội thoại | Sổ chỉ phình; chấp nhận — danh bạ một công ty nhỏ chỉ hàng trăm |
+| D40.4 | **KHÔNG tool gửi ra ngoài** giai đoạn 1: CRM chỉ GHI SỔ nội bộ; email/nhắn tin/đăng bài cho khách do người dùng tự làm; output tool luôn nhắc điều này; nhắc follow-up qua `Router::notify` là tin nội bộ, không phải hành động gửi cho khách | Tự động gửi cho khách hàng là rủi ro uy tín + prompt injection đi thẳng tới đối tác; giai đoạn 1 cần chạy an toàn trước khi mở rộng | Mọi hành động ra ngoài là thủ công — cố ý |
+| D40.5 | **Dữ liệu khách = không tin cậy + PII tối thiểu**: summary/notes hiển thị văn bản thuần ở UI (mục 12.3), skill `cham-soc-khach-hang` dặn agent tóm tắt trung lập, không dán khối chỉ dẫn; chỉ lưu name/company/email/phone/notes — không giấy tờ/tài khoản/địa chỉ | Ghi chú từ email/web là nguồn prompt injection; sổ CRM chứa ít PII thì ít thiệt hại khi lộ | Thiếu chi tiết phong phú — chấp nhận, cần thì người dùng tự bổ sung |
+| D40.6 | Nhắc follow-up: task nền đọc `crm_followups_due` 1 lần/ngày (khuôn nhắc công nợ M41), **mặc định tắt** — `[crm.reminders]` đủ channel + chat_id mới spawn (fail-closed); dedup một lần/ngày/liên hệ trong bộ nhớ task; `crm_followups_due` chỉ tính touch MỚI NHẤT của liên hệ CHƯA archived có `next_action_date` ≤ as_of + days_ahead | Cùng pattern đã kiểm chứng của M41; tắt mặc định để không cấu hình thiếu bị bật nửa vời | Restart trong ngày có thể nhắc lại một lần — chấp nhận, không thêm bảng DB |
+
+**Kiểm chứng:** `bean-memory` contract test CRM chạy trên cả hai Store (lifecycle
+create→list→archive idempotent, followups_due đúng cửa sổ, validation từ chối, archived ẩn
+mặc định); `bean-types` validate D40.1 (crm-write × dev/infra bị chặn, wildcard miễn trừ);
+`bean-crm` test follow-up (sink giả: trễ nhắc, trong cửa sổ dedup cùng ngày, ngoài cửa sổ
+im lặng, archived im lặng); tool không tool-list, không tool-xoá (bất biến D40.2/D40.3 nằm
+trong thiết kế API, không phải chỉ quy ước); `make check` xanh.
+
+**Ranh giới đã báo người dùng (duyệt 2026-12-17):** CRM giai đoạn 1 không gửi gì ra ngoài
+(D40.4), không xoá (D40.3), không bulk-read (D40.2); công nợ thuộc kế toán (M41) và hợp đồng
+thuộc pháp lý (M42) — CRM chỉ tham chiếu trong ghi chú.

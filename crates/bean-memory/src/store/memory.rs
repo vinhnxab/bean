@@ -24,11 +24,11 @@ use tokio::sync::RwLock;
 use super::compaction::compact_via;
 use super::shared::{now_rfc3339, seq_to_index, slice_start, title_from, truncate_chars};
 use super::types::{
-    ConfirmLogEntry, FinanceAccount, FinanceInvoice, FinanceJournalEntry, FinancePeriodStatus,
-    LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
-    NewScheduledTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
-    SocialAccount, SocialPost, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject,
-    WorkTask,
+    ConfirmLogEntry, CrmContact, CrmTouch, FinanceAccount, FinanceInvoice, FinanceJournalEntry,
+    FinancePeriodStatus, LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource,
+    MessageRecord, NewScheduledTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
+    SessionSummary, SocialAccount, SocialPost, StoreError, StoredMessage, WebSessionInfo, WorkNote,
+    WorkProject, WorkTask,
 };
 use super::{MEMORY_HIT_PREVIEW_CHARS, MEMORY_SEARCH_LIMIT, Store};
 use crate::traits::traits::*;
@@ -139,6 +139,14 @@ pub struct MemoryStore {
     pub(super) legal_documents: RwLock<BTreeMap<i64, LegalDocument>>,
     /// `pub(super)` vì `memory_legal.rs` sinh id khi tạo hồ sơ.
     pub(super) next_legal_document_id: RwLock<u64>,
+    /// Sổ CRM (M43). `pub(super)` vì impl `CrmStore` nằm ở `memory_crm.rs` —
+    /// cùng mẫu tách file theo ranh giới nghiệp vụ.
+    pub(super) crm_contacts: RwLock<BTreeMap<i64, CrmContact>>,
+    /// Lượt tiếp xúc theo thứ tự tạo (id tăng dần); đọc mới nhất thì duyệt ngược.
+    pub(super) crm_touches: RwLock<Vec<CrmTouch>>,
+    /// `pub(super)` vì `memory_crm.rs` sinh id khi tạo liên hệ/lượt tiếp xúc.
+    pub(super) next_crm_contact_id: RwLock<u64>,
+    pub(super) next_crm_touch_id: RwLock<u64>,
 }
 
 impl Default for MemoryStore {
@@ -183,6 +191,10 @@ impl Default for MemoryStore {
             next_finance_line_id: RwLock::new(1),
             legal_documents: RwLock::new(BTreeMap::new()),
             next_legal_document_id: RwLock::new(1),
+            crm_contacts: RwLock::new(BTreeMap::new()),
+            crm_touches: RwLock::new(Vec::new()),
+            next_crm_contact_id: RwLock::new(1),
+            next_crm_touch_id: RwLock::new(1),
         }
     }
 }
