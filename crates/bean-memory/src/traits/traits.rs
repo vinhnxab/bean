@@ -27,11 +27,14 @@
 //! khi tab đã đóng (Android/PWA): endpoint là khoá chính, gửi 410 Gone thì xoá.
 
 use crate::store::{
-    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord,
-    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
-    NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
-    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch, StoreError,
-    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
+    ConfirmLogEntry, FinanceAccount, FinanceBudgetVsActual, FinanceEntryStatus, FinanceInvoice,
+    FinanceInvoiceStatus, FinanceJournalEntry, FinancePeriod, FinancePnl, FinanceReportRow,
+    McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord, NewFinanceAccount,
+    NewFinanceInvoice, NewJournalEntry, NewPushSubscription, NewScheduledTask, NewSocialAccount,
+    NewSocialPost, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription,
+    ScheduledTask, SessionInfo, SessionSummary, SocialAccount, SocialAccountPatch, SocialPost,
+    SocialPostPatch, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
+    WorkTaskFilter, WorkTaskUpdate,
 };
 use bean_types::{Message, Outbound, SessionId, Usage};
 
@@ -562,6 +565,128 @@ pub trait SocialStore: Send + Sync {
     /// Ghi kết quả đăng thất bại — chỉ hiệu lực khi bài còn `queued`; duyệt lại
     /// là con đường retry duy nhất (D35.12 — không tự động thử lại).
     async fn mark_social_post_failed(&self, id: i64, error: &str) -> Result<(), StoreError>;
+}
+
+// ============================================================================ //
+// FINANCE STORE - Single Responsibility: sổ kế toán ghi sổ kép (M41)
+// ============================================================================ //
+//
+// Bất biến mà TẤT CẢ cài đặt phải giữ (D38.x):
+// * Cân Nợ/Có theo `amount_base_minor` kiểm ở TẦNG STORE — cả tool lẫn REST
+//   đều đi qua đây, không có đường nào ghi sổ lệch.
+// * `amount_base_minor` lưu cứng lúc tạo; sửa tỷ giá không đổi dòng đã ghi.
+// * Agent chỉ tạo được `draft`: `approve_finance_entry` là con đường duy nhất
+//   draft→posted, chỉ tầng REST (admin + step-up) được gọi.
+// * Posted bất biến; bút toán sai nêu bằng bút toán đảo (reversing entry).
+#[async_trait::async_trait]
+pub trait FinanceStore: Send + Sync {
+    /// Toàn bộ danh mục tài khoản, sort theo `code`.
+    async fn list_finance_accounts(&self) -> Result<Vec<FinanceAccount>, StoreError>;
+
+    /// Thêm/sửa một tài khoản danh mục (UPSERT theo `code`). Tắt `active`
+    /// qua cờ riêng — không có đường xoá (danh mục là dữ liệu pháp lý).
+    async fn upsert_finance_account(&self, account: &NewFinanceAccount) -> Result<(), StoreError>;
+
+    /// Bật/tắt một tài khoản; `false` khi mã không tồn tại.
+    async fn set_finance_account_active(
+        &self,
+        code: &str,
+        active: bool,
+    ) -> Result<bool, StoreError>;
+
+    /// Danh sách kỳ, sort theo period tăng dần.
+    async fn list_finance_periods(&self) -> Result<Vec<FinancePeriod>, StoreError>;
+
+    /// Chốt một kỳ: `open → closed`; `false` khi kỳ không tồn tại hoặc đã chốt.
+    /// Bút toán đã đăng của kỳ chốt vẫn đọc được cho báo cáo — chỉ chặn ghi mới.
+    async fn close_finance_period(&self, period: &str) -> Result<bool, StoreError>;
+
+    /// Ghi tỷ giá của một ngày (UPSERT); `currency` phải khác tiền chức năng
+    /// — tỷ giá VND/VND là vô nghĩa và bị từ chối.
+    async fn set_finance_fx_rate(
+        &self,
+        currency: &str,
+        rate_date: &str,
+        rate_scaled: i64,
+    ) -> Result<(), StoreError>;
+
+    /// Tra tỷ giá một ngày; `None` khi chưa ghi. Tra VND trả `Some(FINANCE_FX_SCALE)`
+    /// (1.0) để dòng gốc VND không cần bảng tra.
+    async fn get_finance_fx_rate(
+        &self,
+        currency: &str,
+        rate_date: &str,
+    ) -> Result<Option<i64>, StoreError>;
+
+    /// Tạo bút toán NHÁP. Validate đầy đủ tại đây: ngày hợp lệ, kỳ đang mở,
+    /// tài khoản tồn tại + đang bật, tiền tệ hợp lệ, mỗi dòng một bên,
+    /// tỷ giá ngày chứng từ có đủ, tổng Nợ = tổng Có theo `amount_base_minor`.
+    /// Trả bản ghi đầy đủ kèm dòng đã tính `amount_base_minor`.
+    async fn create_finance_entry_draft(
+        &self,
+        entry: &NewJournalEntry,
+        created_by: &str,
+    ) -> Result<FinanceJournalEntry, StoreError>;
+
+    /// Bút toán theo trạng thái (`None` = tất cả), mới nhất trước, kèm dòng;
+    /// `limit` chặn trên để payload không phình vô hạn.
+    async fn list_finance_entries(
+        &self,
+        status: Option<FinanceEntryStatus>,
+        limit: u32,
+    ) -> Result<Vec<FinanceJournalEntry>, StoreError>;
+
+    /// Duyệt một bút toán: `draft → posted`, ghi người duyệt + thời điểm.
+    /// Chỉ hiệu lực khi kỳ còn mở; `false` khi id không tồn tại hoặc đã posted.
+    async fn approve_finance_entry(&self, id: i64, approved_by: &str) -> Result<bool, StoreError>;
+
+    /// Bỏ một bút toán nháp (xoá hẳn, cascade dòng); `false` khi id không
+    /// tồn tại hoặc đã posted — posted không có đường xoá, sai thì bút toán đảo.
+    async fn reject_finance_entry(&self, id: i64) -> Result<bool, StoreError>;
+
+    /// Hóa đơn mới nhất trước; `limit` chặn trên.
+    async fn list_finance_invoices(&self, limit: u32) -> Result<Vec<FinanceInvoice>, StoreError>;
+
+    /// Nhập một hóa đơn. Validate tại đây: MST đối tác (10/13 số), mức thuế
+    /// 0/5/8/10, `total == net + vat`, ngày hợp lệ, tiền tệ hợp lệ, trùng
+    /// (kind, symbol, number) bị từ chối.
+    async fn create_finance_invoice(
+        &self,
+        invoice: &NewFinanceInvoice,
+        created_by: &str,
+    ) -> Result<FinanceInvoice, StoreError>;
+
+    /// Đổi trạng thái thanh toán; `false` khi id không tồn tại.
+    async fn set_finance_invoice_status(
+        &self,
+        id: i64,
+        status: FinanceInvoiceStatus,
+    ) -> Result<bool, StoreError>;
+
+    /// Cân đối số phát sinh một kỳ (chỉ bút toán đã đăng), theo tài khoản.
+    async fn finance_trial_balance(
+        &self,
+        period: &str,
+    ) -> Result<Vec<FinanceReportRow>, StoreError>;
+
+    /// Lãi/lỗ một kỳ (doanh thu − chi phí, chỉ bút toán đã đăng).
+    async fn finance_pnl(&self, period: &str) -> Result<FinancePnl, StoreError>;
+
+    /// Ghi hạn mức ngân sách một kỳ/tài khoản (UPSERT).
+    async fn set_finance_budget(
+        &self,
+        period: &str,
+        account_code: &str,
+        amount_base_minor: i64,
+    ) -> Result<(), StoreError>;
+
+    /// Ngân sách so với thực tế một kỳ: mỗi hàng ngân sách ghép số thực tế đã
+    /// đăng (chi phí: tổng Nợ; doanh thu: tổng Có). Ngân sách chưa đặt kỳ này
+    /// trả danh sách rỗng — báo cáo "vượt ngân sách" chỉ có ý nghĩa khi có hạn mức.
+    async fn finance_budget_vs_actual(
+        &self,
+        period: &str,
+    ) -> Result<Vec<FinanceBudgetVsActual>, StoreError>;
 }
 
 // ============================================================================ //

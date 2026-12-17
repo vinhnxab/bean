@@ -61,8 +61,11 @@
 
 mod budget;
 mod compaction;
+// M41: luật kế toán dùng chung cả hai bản cài đặt Store.
+mod finance_rules;
 mod memory;
 mod memory_confirm;
+mod memory_finance;
 mod memory_project_allow;
 mod memory_push;
 mod memory_social;
@@ -76,6 +79,7 @@ mod shared;
 mod postgres;
 mod trait_def;
 mod types;
+mod types_finance;
 
 #[cfg(test)]
 mod tests;
@@ -126,16 +130,19 @@ pub fn validate_work_status(s: &str) -> bool {
 
 pub use trait_def::Store;
 pub use types::{
-    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
-    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
-    NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
-    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch,
-    SocialPostStatus, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
-    WorkTaskFilter, WorkTaskUpdate, canonical_utc,
+    ConfirmLogEntry, FinanceAccount, FinanceAccountKind, FinanceBudgetVsActual, FinanceEntryStatus,
+    FinanceFxRate, FinanceInvoice, FinanceInvoiceStatus, FinanceJournalEntry, FinanceJournalLine,
+    FinancePeriod, FinancePeriodStatus, FinancePnl, FinanceReportRow, JournalSide, McpClientInfo,
+    MemoryRecord, MemorySearchHit, MemorySource, MessageRecord, NewFinanceAccount,
+    NewFinanceInvoice, NewJournalEntry, NewJournalLine, NewPushSubscription, NewScheduledTask,
+    NewSocialAccount, NewSocialPost, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
+    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, SocialAccount,
+    SocialAccountPatch, SocialPost, SocialPostPatch, SocialPostStatus, StoreError, StoredMessage,
+    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate, canonical_utc,
 };
 
 pub use crate::traits::traits::{
-    ConfirmLogStore, McpClientStore, MemoryStore as MemoryOpsStore, MessageStore, OutboxStore,
-    ProjectAllowStore, ProjectToolAllow, PushStore, SessionStore, TaskStore, ToolOverride,
-    ToolOverrideStore, UsageStore, WebSessionStore, WorkStore,
+    ConfirmLogStore, FinanceStore, McpClientStore, MemoryStore as MemoryOpsStore, MessageStore,
+    OutboxStore, ProjectAllowStore, ProjectToolAllow, PushStore, SessionStore, TaskStore,
+    ToolOverride, ToolOverrideStore, UsageStore, WebSessionStore, WorkStore,
 };

@@ -24,10 +24,10 @@ use tokio::sync::RwLock;
 use super::compaction::compact_via;
 use super::shared::{now_rfc3339, seq_to_index, slice_start, title_from, truncate_chars};
 use super::types::{
-    ConfirmLogEntry, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
-    NewScheduledTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
-    SocialAccount, SocialPost, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject,
-    WorkTask,
+    ConfirmLogEntry, FinanceAccount, FinanceInvoice, FinanceJournalEntry, FinancePeriodStatus,
+    McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord, NewScheduledTask,
+    OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary, SocialAccount,
+    SocialPost, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
 };
 use super::{MEMORY_HIT_PREVIEW_CHARS, MEMORY_SEARCH_LIMIT, Store};
 use crate::traits::traits::*;
@@ -121,6 +121,18 @@ pub struct MemoryStore {
     pub(super) social_posts: RwLock<Vec<SocialPost>>,
     /// `pub(super)` vì `memory_social_post.rs` sinh id khi tạo bài đăng.
     pub(super) next_social_post_id: RwLock<u64>,
+    /// Sổ kế toán (M41). `pub(super)` vì impl `FinanceStore` nằm ở
+    /// `memory_finance.rs` — cùng mẫu tách file theo ranh giới nghiệp vụ.
+    pub(super) finance_accounts: RwLock<BTreeMap<String, FinanceAccount>>,
+    pub(super) finance_periods: RwLock<BTreeMap<String, FinancePeriodStatus>>,
+    pub(super) finance_fx_rates: RwLock<BTreeMap<(String, String), i64>>,
+    pub(super) finance_entries: RwLock<Vec<FinanceJournalEntry>>,
+    pub(super) finance_invoices: RwLock<Vec<FinanceInvoice>>,
+    pub(super) finance_budgets: RwLock<BTreeMap<(String, String), i64>>,
+    /// `pub(super)` vì `memory_finance.rs` sinh id khi tạo bút toán.
+    pub(super) next_finance_entry_id: RwLock<u64>,
+    pub(super) next_finance_invoice_id: RwLock<u64>,
+    pub(super) next_finance_line_id: RwLock<u64>,
 }
 
 impl Default for MemoryStore {
@@ -154,6 +166,15 @@ impl Default for MemoryStore {
             next_social_account_id: RwLock::new(1),
             social_posts: RwLock::new(Vec::new()),
             next_social_post_id: RwLock::new(1),
+            finance_accounts: RwLock::new(BTreeMap::new()),
+            finance_periods: RwLock::new(BTreeMap::new()),
+            finance_fx_rates: RwLock::new(BTreeMap::new()),
+            finance_entries: RwLock::new(Vec::new()),
+            finance_invoices: RwLock::new(Vec::new()),
+            finance_budgets: RwLock::new(BTreeMap::new()),
+            next_finance_entry_id: RwLock::new(1),
+            next_finance_invoice_id: RwLock::new(1),
+            next_finance_line_id: RwLock::new(1),
         }
     }
 }

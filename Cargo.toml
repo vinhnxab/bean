@@ -11,6 +11,7 @@ members = [
   "crates/bean-db",
   "crates/bean-llm",
   "crates/bean-memory",
+  "crates/bean-finance",
   "crates/bean-marketing",
   "crates/bean-qa",
   "crates/bean-scan",
@@ -66,6 +67,7 @@ bean-backup = { path = "crates/bean-backup" }
 bean-billing = { path = "crates/bean-billing" }
 bean-browser = { path = "crates/bean-browser" }
 bean-llm = { path = "crates/bean-llm" }
+bean-finance = { path = "crates/bean-finance" }
 bean-marketing = { path = "crates/bean-marketing" }
 bean-qa = { path = "crates/bean-qa" }
 bean-scan = { path = "crates/bean-scan" }

@@ -1634,6 +1634,45 @@ fn role_model_without_provider_validates_against_default_profile() {
     let err = Config::load(&path).unwrap_err();
     assert!(
         matches!(&err, ConfigError::Invalid(message) if message.contains("m-khac")),
-        "model lạ trên profile default phải bị chặn, nhận {err:?}"
+        "model lạ trên profile default phải bị chặn, nhận {err:}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// M41 — tách biệt nghĩa vụ kế toán: `finance-write` không được cấp cùng
+// dev-write/infra-scan/infra-read (D38.1)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn finance_write_cannot_be_combined_with_code_or_infra_tags() {
+    for conflict in ["dev-write", "infra-scan", "infra-read"] {
+        let body = format!(
+            "[[roles]]\nname = \"bookkeeper\"\ntool_tags = [\"finance-write\", \"{conflict}\"]\n"
+        );
+        let (_dir, path) = write_config(&body);
+        let err = Config::load(&path).unwrap_err();
+        assert!(
+            matches!(&err, ConfigError::Invalid(message)
+                if message.contains("finance-write") && message.contains(conflict)),
+            "finance-write + {conflict} phải bị chặn, nhận {err:}"
+        );
+    }
+}
+
+#[test]
+fn finance_write_standalone_role_is_accepted() {
+    // Role chuyên trách kế toán (đúng thiết kế D38.1) và role chỉ đọc sổ cùng
+    // dev-read đều hợp lệ — chỉ cấm khi finance-write gặp tag code/hạ tầng.
+    let body = "[[roles]]\nname = \"bookkeeper\"\ntool_tags = [\"finance-read\", \"finance-write\"]\n\
+        \n[[roles]]\nname = \"reviewer\"\ntool_tags = [\"dev-read\", \"finance-read\"]\n";
+    let (_dir, path) = write_config(body);
+    Config::load(&path).expect("role kế toán chuyên trách phải hợp lệ");
+}
+
+#[test]
+fn wildcard_role_is_exempt_from_finance_separation() {
+    // Role `*` (administrator) giữ mọi quyền theo định nghĩa — không bị chặn oan.
+    let body = "[[roles]]\nname = \"administrator\"\ntool_tags = [\"*\"]\n";
+    let (_dir, path) = write_config(body);
+    Config::load(&path).expect("role wildcard phải hợp lệ");
 }

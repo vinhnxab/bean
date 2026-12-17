@@ -26,6 +26,8 @@
 //!    ├─ rest_tasks.rs            tác vụ định kỳ
 //!    ├─ rest_audit_tools.rs      audit log + danh sách tool
 //!    ├─ rest_settings.rs         cài đặt thống nhất + secret slot + probe (M29)
+//!    ├─ rest_finance.rs          sổ kế toán: bút toán/hóa đơn/báo cáo (M41)
+//!    ├─ rest_finance_catalog.rs  sổ kế toán: danh mục/NGS/tỷ giá/kỳ (M41)
 //!    └─ rest_usage_system.rs     lịch sử token + thông tin hệ thống
 //! ```
 //!
@@ -70,6 +72,8 @@ mod rest_audit_tools;
 mod rest_auth_status;
 mod rest_bw;
 mod rest_config;
+mod rest_finance;
+mod rest_finance_catalog;
 mod rest_hardware;
 mod rest_host_mode;
 mod rest_lan_access;

@@ -48,7 +48,7 @@ Xây dựng **personal AI agent self-hosted, chạy lâu dài**, phát hành dư
 
 **Đã mở rộng sau v1** (chi tiết `docs/status-report.md` mục 2):
 
-- **RBAC theo tag** (M21): `agent.user_roles` + `[[roles]]`; bật RBAC là **fail-closed** — user không có trong map là `no-access`, không thấy tool nào. Các "agent con" (developer, qa, monitor, security-scan, marketing, finance-readonly) là **role trong cùng một tiến trình**, không phải tiến trình riêng.
+- **RBAC theo tag** (M21): `agent.user_roles` + `[[roles]]`; bật RBAC là **fail-closed** — user không có trong map là `no-access`, không thấy tool nào. Các "agent con" (developer, qa, monitor, security-scan, marketing, finance-readonly, bookkeeper — kế toán sổ sách M41) là **role trong cùng một tiến trình**, không phải tiến trình riêng. D38.1: role giữ `finance-write` không được cùng `dev-write`/`infra-*` (trừ admin `*`).
 - **Bean làm MCP server read-only** (M25) cho Cline/Cursor/OpenCode/Claude Code.
 - **Tool browser nội bộ** nói thẳng Chrome DevTools Protocol (M26), chạy `Dangerous` theo origin.
 - **Voice push-to-talk** trên web (M27): STT/TTS `local` (whisper.cpp + Piper) hoặc `api` (ElevenLabs; audio **rời khỏi máy**). Lượt voice chỉ chạy tool `Risk::Safe`.

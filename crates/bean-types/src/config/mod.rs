@@ -179,6 +179,8 @@ pub const KNOWN_TOOL_GROUPS: &[&str] = &[
     WORK_TOOL_GROUP,
     STREAMER_TOOL_GROUP,
     LIVE_TOOL_GROUP,
+    // Nhóm tool kế toán (M41): báo cáo đọc, bút toán/hóa đơn ghi nháp.
+    FINANCE_TOOL_GROUP,
 ];
 
 /// Tên nhóm tool billing trong `[tools] enabled`.
@@ -186,6 +188,44 @@ pub const BILLING_TOOL_GROUP: &str = "billing";
 
 /// Tag RBAC của domain tài chính (M22a).
 pub const BILLING_TAG: &str = "billing-read";
+
+/// Tag RBAC **đọc** sổ kế toán (M41) — báo cáo, hóa đơn, danh mục.
+/// Tách khỏi `billing-read`: cloud cost là số tiền ra khỏi máy, sổ kế toán
+/// là dữ liệu pháp lý nội bộ — cấp riêng để có thể cho đọc sổ mà không mở
+/// billing và ngược lại.
+pub const FINANCE_READ_TAG: &str = "finance-read";
+
+/// Tag RBAC **ghi nháp** sổ kế toán (M41) — tạo bút toán nháp, nhập hóa đơn.
+/// KHÔNG bao giờ cho đăng sổ: duyệt là hành động người dùng qua REST step-up
+/// (D38.3), không tồn tại tool nào chuyển draft→posted.
+pub const FINANCE_WRITE_TAG: &str = "finance-write";
+
+/// Tên nhóm tool kế toán trong `[tools] enabled` (M41).
+pub const FINANCE_TOOL_GROUP: &str = "finance";
+
+/// Tiền chức năng của sổ (M41, D38.2) — mọi `amount_base_minor` quy về VND.
+pub const FINANCE_BASE_CURRENCY: &str = "VND";
+
+/// Các đồng tiền sổ nhận (M41, D38.2): VND (tiền chức năng) + USD.
+/// Cặp là hợp đồng của schema: thêm tiền tệ là quyết định thiết kế riêng,
+/// không phải tham số cấu hình (một công ty, hai tiền tệ — quyết định 2026-12-17).
+pub const FINANCE_CURRENCIES: &[&str] = &["VND", "USD"];
+
+/// Số chữ số thập phân của đơn vị nhỏ nhất theo ISO 4217: VND exponent 0
+/// (đồng), USD exponent 2 (cent). UI/REST định dạng tiền từ cặp
+/// (amount_minor, exponent) này.
+#[must_use]
+pub fn finance_minor_exponent(currency: &str) -> Option<u32> {
+    match currency {
+        "VND" => Some(0),
+        "USD" => Some(2),
+        _ => None,
+    }
+}
+
+/// Tỷ giá scale: 1.0000 VND/đơn vị → 10_000. Ví dụ 25.410,1234 VND/USD →
+/// 254_101_234. Số nguyên để không mất chính xác qua float.
+pub const FINANCE_FX_SCALE: i64 = 10_000;
 
 // Tag RBAC của domain marketing (M24) định nghĩa ở `rbac.rs`; re-export ở đây để các
 // tool import cùng chỗ với `INFRA_SCAN_TAG`/`BILLING_TAG`.

@@ -501,6 +501,7 @@ dependencies = [
  "bean-core",
  "bean-db",
  "bean-eval",
+ "bean-finance",
  "bean-hardware",
  "bean-llm",
  "bean-marketing",
@@ -688,6 +689,19 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
+]
+
+[[package]]
+name = "bean-finance"
+version = "0.1.2"
+dependencies = [
+ "async-trait",
+ "bean-memory",
+ "bean-tools",
+ "bean-types",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

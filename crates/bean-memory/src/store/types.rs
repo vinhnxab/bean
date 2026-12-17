@@ -48,6 +48,11 @@ pub enum StoreError {
         /// Trần được cấu hình.
         limit: u64,
     },
+    /// Dữ liệu vi phạm bất biến nghiệp vụ (M41 kế toán): bút toán lệch Nợ/Có,
+    /// thiếu tỷ giá, kỳ đã chốt, hóa đơn trùng số… Lỗi này là **chủ đích thiết kế**
+    /// (fail-closed) — tầng trên hiển thị nguyên văn để người gọi tự sửa.
+    #[error("{0}")]
+    Validation(String),
 }
 
 /// Nguồn gốc của một kết quả `memory_search`.
@@ -622,3 +627,12 @@ impl From<sqlx::Error> for StoreError {
         }
     }
 }
+
+// ── Kiểu sổ kế toán (M41) nằm ở `types_finance.rs` — re-export qua đây để đường
+// import `crate::store::FinanceX` và `super::types::FinanceX` giữ nguyên. ──
+pub use crate::store::types_finance::{
+    FinanceAccount, FinanceAccountKind, FinanceBudgetVsActual, FinanceEntryStatus, FinanceFxRate,
+    FinanceInvoice, FinanceInvoiceStatus, FinanceJournalEntry, FinanceJournalLine, FinancePeriod,
+    FinancePeriodStatus, FinancePnl, FinanceReportRow, JournalSide, NewFinanceAccount,
+    NewFinanceInvoice, NewJournalEntry, NewJournalLine,
+};

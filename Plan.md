@@ -97,8 +97,9 @@ Nếu một thiết kế buộc phải phá 1 trong 3 điều trên, coding agen
 test-runner + voice push-to-talk), M28 (đổi tên `BeanAgent` → `bean`), M29 (secrets thống
 nhất), M30 (updater), M31 (restart), M32/M33 (PostgreSQL), M34 (hybrid search), M35/M36
 (streamer + livestream), M37 (sổ tài khoản MXH), M38 (role designer + quản lý role UI),
-M39 (giám sát phần cứng), M40 (model chuyên trách theo role) — trạng thái chi tiết:
-`docs/status-report.md` mục 2. Bảo vệ vật lý và kiến trúc B: để backlog, không có số milestone.
+M39 (giám sát phần cứng), M40 (model chuyên trách theo role), M41 (sổ kế toán ghi sổ kép) —
+trạng thái chi tiết: `docs/status-report.md` mục 2. Bảo vệ vật lý và kiến trúc B: để backlog,
+không có số milestone.
 
 ### 5.0 — Kênh chat: web + Telegram là bộ cuối cùng
 
@@ -289,6 +290,55 @@ make check xanh.
 
 ---
 
+### M41 — Sổ kế toán ghi sổ kép cho Bean (VND/USD, hợp chuẩn kép IFRS + luật VN)
+
+> ✅ **Đã hoàn thành 2026-12-17.** Quyết định thiết kế: `docs/decisions.md` mục 38
+> (D38.1–D38.8). Store đầy đủ ở `bean-memory::FinanceStore` (bản in-memory + PostgreSQL
+> qua contract test chung), tool agent ở `bean-finance`, REST ở `bean-web/server/rest_finance.rs`,
+> UI ở `web/src/features/finance/`.
+
+```
+Mục tiêu: Bean quản được sổ kế toán của MỘT công ty với hai tiền tệ VND + USD; mô hình dữ liệu
+tham chiếu IFRS (bảng cân đối, P&L, ghi nhận theo ngày phát sinh, tiền chức năng VND), danh mục
+tài khoản / hóa đơn / hồ sơ / kỳ kế toán theo luật Việt Nam (Luật Kế toán 2015, Thông tư
+200/2014/TT-BTC, NĐ 123/2020 + TT 78/2021, lưu trữ tối thiểu 10 năm).
+
+Ranh giới cứng, không thương lượng:
+- ĐĂNG SỔ (draft → posted) là hành động của NGƯỜI DÙNG: REST approve/reject yêu cầu admin +
+  step-up mật khẩu (D19.5). Agent CHỈ tạo được bút toán NHÁP — không tồn tại tool nào tạo
+  trạng thái posted (D38.3).
+- Bean KHÔNG phát hành hóa đơn điện tử (D38.8): /finance/invoices là sổ chứng từ đầu vào/đầu ra
+  (số, ký hiệu, MST đối tác, thuế suất 0/5/8/10%, tổng = net + VAT); hóa đơn hủy chỉ đánh dấu
+  void, bản gốc giữ nguyên (lưu trữ 10 năm).
+- Sổ đã đăng là bất biến; sai sót xử lý bằng bút toán điều chỉnh ở kỳ sau. Kỳ đã chốt từ chối
+  ghi thêm (fail-closed).
+
+Việc cần làm:
+1. Store: bảng finance_* trên PostgreSQL (migrations), trait FinanceStore tách khỏi Store; mọi
+   bất biến sổ (cân Nợ/Có theo VND quy đổi, VAT, format MST/ngày, kỳ chốt) kiểm ở MỘT chỗ
+   (finance_rules.rs) dùng chung cho cả bản in-memory lẫn PostgreSQL (D38.4); contract test
+   chung chạy trên cả hai bản.
+2. Tiền tệ: money i64 minor (VND exp 0, USD exp 2); tỷ giá lưu cứng theo ngày phát sinh,
+   scale ×10⁴ (rate_scaled); amount_base_minor luôn VND, chốt lúc tạo, không re-rate (D38.2).
+3. Tool agent (crate bean-finance): finance_report (Safe, tag finance-read), finance_entry_draft,
+   finance_invoice_draft (Confirm, tag finance-write); kết quả bọc untrusted như mọi tool đọc.
+4. REST (rest_finance.rs): đọc = finance-read; ghi nháp = finance-write; ĐĂNG SỔ + chốt kỳ =
+   admin + step-up + audit; danh mục/FX = admin. RBAC tắt ⇒ mọi user trong allowed_users đọc
+   được sổ (nhất quán hardware-read M39).
+5. RBAC: role bookkeeper mẫu = finance-read + finance-write, KHÔNG dev-write; validate_rbac()
+   chặn role giữ finance-write cùng dev-write/infra-scan/infra-read (trừ wildcard admin) —
+   D38.1.
+6. UI: màn Kế toán 5 tab (nháp chờ duyệt + step-up, sổ nhật ký, hóa đơn, báo cáo, danh mục/FX/kỳ);
+   đăng sổ hiển thị rõ là quyết định của người đăng nhập.
+7. Skills: tai-chinh-doanh-nghiep, ke-toan-so-sach, hop-chuan-ifrs-luat-vn.
+
+Test bắt buộc: contract test finance trên cả hai Store (cân Nợ/Có, VAT, kỳ chốt, MST, trùng
+hóa đơn); REST 401/403/422 + step-up; validate_rbac D38.1; make check xanh.
+```
+
+---
+
+## 7. Câu hỏi mở còn lại
 ## 6. Backlog — chưa có số milestone, chờ quyết định thêm
 
 - **Nhà thông minh / loa thông minh**: domain mới, tag riêng (ví dụ `home-control`), **không** mở rộng quyền của kênh `voice`. Bắt buộc: (1) danh sách thiết bị khai báo **fail-closed** — rỗng = từ chối mọi thứ, theo mẫu `[[infra_scope]]`; (2) hành động vật lý luôn `Dangerous`, không có tuỳ chọn "trong phiên"; (3) xác thực mạnh bước hai (WebAuthn/passkey) cho bước duyệt; (4) token riêng cho từng thiết bị, theo mẫu `auth mcp-token` (`D16.3`). Chỉ làm sau khi `voice` và quản lý thiết bị đã ổn định.

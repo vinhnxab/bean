@@ -22,6 +22,8 @@ ui = ["bean-web/ui"]
 
 [dependencies]
 bean-billing.workspace = true
+# M41: domain kế toán — tool báo cáo + bút toán/hóa đơn nháp.
+bean-finance.workspace = true
 bean-browser.workspace = true
 bean-marketing.workspace = true
 bean-scan.workspace = true

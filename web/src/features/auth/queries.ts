@@ -76,6 +76,15 @@ export const queryKeys = {
   // kèm path nên mở file khác là query riêng; lưu xong invalidate cả hai tiền tố.
   workspaceFiles: ["workspace-files"] as const,
   workspaceFile: (path: string) => ["workspace-files", path] as const,
+  // Kế toán (M41) — invalidate tiền tố `finance` là đánh trúng mọi query của
+  // màn này: đăng sổ một bút toán làm đổi cả sổ nhật ký lẫn báo cáo.
+  finance: ["finance"] as const,
+  financeAccounts: ["finance", "accounts"] as const,
+  financeEntries: (status: string | null) => ["finance", "entries", { status }] as const,
+  financeInvoices: ["finance", "invoices"] as const,
+  financeReport: (kind: string, period: string) => ["finance", "reports", kind, period] as const,
+  financeFx: (currency: string, date: string) => ["finance", "fx", currency, date] as const,
+  financePeriods: ["finance", "periods"] as const,
 };
 
 export function useAuth() {

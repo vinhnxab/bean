@@ -38,6 +38,20 @@ impl Config {
                     )));
                 }
             }
+            // (M41/D38.1) Tách biệt nghĩa vụ kế toán: role ghi sổ không được đồng thời
+            // đọc/ghi code hay đụng hạ tầng — một agent vừa sửa code vừa ghi sổ thì
+            // không ai kiểm soát được bút toán do ai tạo. Role giữ `*`
+            // (administrator) là ngoại lệ có chủ đích: giữ mọi quyền theo định nghĩa.
+            if granted.contains(FINANCE_WRITE_TAG) && !granted.contains(WILDCARD_TAG) {
+                for conflict in [DEV_WRITE_TAG, INFRA_SCAN_TAG, INFRA_READ_TAG] {
+                    if granted.contains(conflict) {
+                        return Err(invalid(format!(
+                            "role `{name}` vừa có `finance-write` vừa có `{conflict}` — sổ kế toán \
+                             phải do role chuyên trách ghi, tách biệt với code/hạ tầng (D38.1)"
+                        )));
+                    }
+                }
+            }
             if role
                 .context_budget_tokens
                 .is_some_and(|value| value < 1_000)

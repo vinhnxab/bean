@@ -27,6 +27,14 @@ use super::rest_config::{
     create_llm_provider_profile, delete_llm_provider_profile, get_llm_config, update_llm_model,
     update_llm_provider, update_llm_provider_profile,
 };
+use super::rest_finance::{
+    finance_entries_list, finance_entry_approve, finance_entry_draft, finance_entry_reject,
+    finance_invoice_create, finance_invoice_set_status, finance_invoices_list, finance_report,
+};
+use super::rest_finance_catalog::{
+    finance_account_set_active, finance_account_upsert, finance_accounts_list, finance_budget_put,
+    finance_fx_get, finance_fx_put, finance_period_close, finance_periods_list,
+};
 use super::rest_hardware::{hardware_alerts, hardware_history, hardware_snapshot};
 use super::rest_host_mode::{host_mode_status, host_mode_update};
 use super::rest_lan_access::{lan_access_status, lan_access_update};
@@ -157,6 +165,36 @@ pub fn build_router(state: WebState) -> AxumRouter {
         .route(
             "/social/posts/{id}",
             patch(social_post_update).delete(social_post_delete),
+        )
+        // M41: sổ kế toán ghi sổ kép (D38) — draft do agent/UI tạo; **đăng sổ**
+        // (approve) và chốt kỳ là hành động của người dùng, admin + step-up mật
+        // khẩu; agent không có tool nào tạo trạng thái `posted` (D38.3).
+        .route(
+            "/finance/accounts",
+            get(finance_accounts_list).put(finance_account_upsert),
+        )
+        .route(
+            "/finance/accounts/{code}/active",
+            put(finance_account_set_active),
+        )
+        .route(
+            "/finance/entries",
+            get(finance_entries_list).post(finance_entry_draft),
+        )
+        .route("/finance/entries/{id}/approve", post(finance_entry_approve))
+        .route("/finance/entries/{id}/reject", post(finance_entry_reject))
+        .route(
+            "/finance/invoices",
+            get(finance_invoices_list).post(finance_invoice_create),
+        )
+        .route("/finance/invoices/{id}", patch(finance_invoice_set_status))
+        .route("/finance/reports/{kind}", get(finance_report))
+        .route("/finance/budgets", put(finance_budget_put))
+        .route("/finance/fx", get(finance_fx_get).put(finance_fx_put))
+        .route("/finance/periods", get(finance_periods_list))
+        .route(
+            "/finance/periods/{period}/close",
+            post(finance_period_close),
         )
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))

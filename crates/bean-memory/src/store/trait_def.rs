@@ -24,8 +24,6 @@ use bean_types::SessionId;
 
 use super::types::StoreError;
 
-// pub use crate::traits::traits::*;
-
 #[async_trait::async_trait]
 pub trait Store:
     crate::traits::traits::SessionStore
@@ -41,6 +39,7 @@ pub trait Store:
     + crate::traits::traits::ProjectAllowStore
     + crate::traits::traits::PushStore
     + crate::traits::traits::SocialStore
+    + crate::traits::traits::FinanceStore
     + crate::traits::traits::ConfirmLogStore
     + Send
     + Sync

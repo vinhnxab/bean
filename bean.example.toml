@@ -74,7 +74,11 @@ base_url = "https://openrouter.ai/api/v1"
 # Nhóm `browser` chỉ có tác dụng khi `[browser].enabled = true` (mặc định tắt).
 # Nhóm `work` = tools Bean World (`work_project_*`, `work_task_*`): bảng công việc
 # dùng chung giữa người thật và agent; `work_project_create` là Confirm.
-enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work"]
+enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work", "finance"]
+# Nhóm `finance` (M41) = `finance_report` (Safe, tag finance-read),
+# `finance_entry_draft` + `finance_invoice_draft` (Confirm, tag finance-write).
+# TẤT CẢ chỉ tạo BẢN NHÁP — đăng sổ (draft → posted) là hành động của người dùng
+# ở màn Kế toán, admin + step-up mật khẩu; không tồn tại tool nào đăng sổ (D38.3).
 
 # ---------------------------------------------------------------------------
 # M26 — Tool browser nội bộ: nói thẳng Chrome DevTools Protocol qua crate Rust
@@ -367,6 +371,15 @@ tool_tags = ["billing-read"]
 # M22a — domain tài chính TÁCH BIỆT khỏi infra-*. `validate()` từ chối cấu hình
 # vừa cấp vừa cấm; thêm `infra-read`/`infra-scan` vào `tool_tags` sẽ không khởi động được.
 forbid_tags = ["infra-read", "infra-scan"]
+
+# M41 — Kế toán sổ sách: ghi bút toán nháp + hóa đơn chứng từ, xem báo cáo.
+# `validate_rbac()` (D38.1) TỪ CHỐI role giữ `finance-write` cùng `dev-write`/
+# `infra-scan`/`infra-read` — người ghi sổ không được đụng workspace/infra; cần
+# vai trộn thì dùng admin (wildcard `*`). Đăng sổ KHÔNG thuộc role nào cả: là
+# hành động admin + step-up ở màn Kế toán (D38.3).
+[[roles]]
+name = "bookkeeper"
+tool_tags = ["finance-read", "finance-write"]
 
 [[roles]]
 name = "developer"

@@ -558,6 +558,23 @@ pub(crate) async fn build_registry(
         "work",
     )?;
 
+    // (M41) Domain kế toán: báo cáo đọc + bút toán/hóa đơn ghi NHÁP. Luôn đăng ký
+    // (không cần credential, dữ liệu nằm trong store); visibility do RBAC tag
+    // finance-read / finance-write quyết định. Duyệt đăng sổ không có tool — chỉ
+    // người thật qua REST step-up (D38.3).
+    register_group(
+        &mut registry,
+        vec![
+            bean_finance::finance_report(Arc::clone(&store)),
+            bean_finance::finance_entry_draft(Arc::clone(&store)),
+            bean_finance::finance_invoice_draft(Arc::clone(&store)),
+        ],
+        bean_types::config::FINANCE_TOOL_GROUP,
+        enabled_groups,
+        &mut seed_disabled,
+        "finance",
+    )?;
+
     // (D25) `update_plan` — cơ chế lập kế hoạch của chính vòng lặp, đăng ký **luôn**
     // (không thuộc nhóm `[tools].enabled`): kế hoạch là bộ phận của agent chứ không
     // phải nhóm khả năng cho phép bật/tắt như files/web. Safe, không chạm tài nguyên.
