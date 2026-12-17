@@ -39,6 +39,7 @@ bean-streamer.workspace = true
 # M39: REST /api/hardware đọc snapshot + lịch sử từ `bean-hardware`.
 bean-hardware.workspace = true
 base64.workspace = true
+bean-legal.workspace = true
 bean-memory.workspace = true
 bean-skills.workspace = true
 bean-security.workspace = true

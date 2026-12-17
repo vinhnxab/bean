@@ -1212,3 +1212,30 @@ là hành động của người dùng** — agent chỉ tạo nháp.
 **Kiểm chứng:** `bean-memory` contract test finance chạy trên cả hai Store (cân Nợ/Có, VAT, kỳ chốt, MST, trùng hóa đơn, tách `q_finance*` 5 file < 300 dòng theo test kiến trúc); `bean-types/tests/config.rs` 74/74 (3 test D38.1: finance-write × dev/infra tag bị chặn, role bookkeeper hợp lệ, wildcard miễn trừ); REST `rest_finance.rs` 15 handler với 401/403/422; `make types` sinh đủ `Finance*` DTO cho UI; `make check` xanh.
 
 **Ranh giới đã báo người dùng (duyệt 2026-12-17):** Bean không phát hành hóa đơn điện tử (D38.8), không tự tính lãi/lỗ tỷ giá cuối kỳ, báo cáo không tính nháp (D38.5). Ba skill kèm theo (`tai-chinh-doanh-nghiep`, `ke-toan-so-sach`, `hop-chuan-ifrs-luat-vn`) nhắc agent các ranh giới này mỗi lần làm sổ.
+
+## 39. Domain pháp lý chuyên trách — hồ sơ, hạn kê khai, kiểm chứng từ (D39.x — 2026-12-17, milestone M42)
+
+Bộ phận pháp lý là role chuyên trách trong cùng tiến trình (mẫu M41): sổ hồ sơ pháp lý của
+**một** công ty (hợp đồng, giấy phép, biên bản), tính hạn kê khai/nộp thuế Việt Nam, và kiểm
+tra hình thức chứng từ hóa đơn đã nhập sổ kế toán M41. Ranh giới được người dùng duyệt:
+**Bean không tư vấn pháp lý ràng buộc**; duyệt hồ sơ là hành động của người dùng.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D39.1 | RBAC: tag `legal-read` (tra hạn, kiểm chứng từ) và `legal-draft` (soạn hồ sơ nháp) tách biệt khỏi `finance-write`/`dev-write`/`infra-*` — `validate_rbac()` từ chối role giữ `legal-draft` cùng bất kỳ tag trên (trừ wildcard admin `*`); role mẫu `legal` = legal-read + legal-draft | Bộ phận pháp lý không ghi sổ, không đụng code/infra — tách nghĩa vụ ngay ở tầng cấu hình như D38.1; văn bản pháp lý là dữ liệu nhạy cảm không trộn vai | Cần role riêng; vai "pháp lý kiêm kế toán" phải qua admin `*` |
+| D39.2 | Hạn kê khai **tính điểm trong thời gian** từ tham số `as_of` (mặc định hôm nay), KHÔNG lưu DB — `legal_deadlines` là hàm thuần; bảng hạn hardcode kèm căn cứ pháp lý (VAT tháng/quý Đ.44 Luật QLTV 38/2019, BHXH NĐ 115/2015, TNDN tạm tính Đ.42 NĐ 91/2022, quyết toán TNDN 31/3, TNCN 30/4, môn bài 30/1) | Dữ liệu tính lại được từ lịch + ngày mốc; lưu DB tạo bản sao lạc hậu và vấn đề đồng bộ; trang luật ít đổi, khi đổi thì sửa code kèm test là một nguồn chân lý | Cập nhật luật = thay code; chấp nhận vì tần suất thấp và kèm test thuần lịch |
+| D39.3 | Con đường DUY NHẤT `draft → active` là `POST /api/legal/documents/{id}/approve` — admin + step-up mật khẩu (D19.5), ghi audit `legal.doc.approve`; KHÔNG tồn tại tool nào của agent duyệt hồ sơ; `legal_doc_draft` (Confirm, tag legal-draft) chỉ tạo nháp với `created_by = agent:s<session>` / `ui:<user>` | Nhất quán D38.3 (đăng sổ): yêu cầu gốc "đăng sổ sẽ được tôi duyệt" mở rộng sang hồ sơ pháp lý — dòng chữ trong hội thoại không phải biên bản duyệt | Mỗi lần duyệt gõ mật khẩu — cố ý |
+| D39.4 | Hồ sơ hết hiệu lực chỉ ĐÁNH DẤU `expired`/`terminated` qua `PATCH /api/legal/documents/{id}`; KHÔNG có đường xoá hồ sơ bằng API hay tool nào — kể cả hồ sơ nháp sai | Hồ sơ công ty lưu trữ tối thiểu 10 năm (NĐ 41/2018/NĐ-CP); xoá hồ sơ pháp lý là mất bằng chứng, không phải "dọn dẹp" | Sổ chỉ phình theo thời gian; chấp nhận — số hồ sơ pháp lý của một công ty nhỏ chỉ hàng chục/năm |
+| D39.5 | `legal_check_invoice` chỉ kiểm **hình thức** chứng từ (MST 10/13/14 số, ngày, thuế suất 0/5/8/10%, `total == net + vat`, trường bắt buộc) đối chiếu NĐ 123/2020 + TT 78/2021; kết luận luôn kèm "tham khảo — không thay cơ quan thuế"; Bean không tư vấn pháp lý ràng buộc, output tool và UI đều nhắc điều này | Kiểm tra sâu (chống khống hóa đơn, đối chiếu kê khai thật) cần dữ liệu cơ quan thuế và năng lực chuyên môn — mạo nhận kết luận "hợp pháp" là rủi ro pháp lý cho cả người dùng | Người dùng vẫn phải đối chiếu nội dung nghiệp vụ; Bean chỉ bắt lỗi hình thức sớm |
+
+**Kiểm chứng:** `bean-memory` contract test legal chạy trên cả hai Store (vòng đời
+draft → active → expired/terminated, không xoá, expiry ≥ effective); `bean-types` validate
+D39.1 (legal-draft × finance/dev/infra bị chặn, role legal hợp lệ, wildcard miễn trừ);
+`bean-legal` test thuần lịch hạn kê khai (17/12 → hạn VAT kế là 20/12 kỳ tháng 11; tạm tính
+TNDN quý 4 → 30/1 năm sau; quý ranh giới quarter==0 lùi năm); REST `rest_legal.rs` 6 handler
+với 401/403/422 + step-up + audit; `make types` sinh đủ `Legal*` DTO cho UI; `make check` xanh.
+
+**Ranh giới đã báo người dùng (duyệt 2026-12-17):** Bean không tư vấn pháp lý ràng buộc,
+không có tool duyệt hồ sơ (D39.3), không xoá hồ sơ (D39.4), kiểm chứng từ chỉ hình thức
+(D39.5). Skill `nghia-vu-phap-ly-doanh-nghiep` nhắc agent các ranh giới này mỗi lần làm việc
+với domain pháp lý.

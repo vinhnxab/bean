@@ -57,6 +57,7 @@ const MarketingPage = lazy(() =>
 const FinancePage = lazy(() =>
   import("@/features/finance/FinancePage").then((m) => ({ default: m.FinancePage })),
 );
+const LegalPage = lazy(() => import("@/features/legal/LegalPage").then((m) => ({ default: m.LegalPage })));
 const WorkPage = lazy(() =>
   import("@/features/work/BeanWorldPage").then((m) => ({ default: m.BeanWorldPage })),
 );
@@ -116,6 +117,7 @@ export default function App() {
             <Route path="live" element={<LivePage />} />
             <Route path="marketing" element={<MarketingPage />} />
             <Route path="finance" element={<FinancePage />} />
+            <Route path="legal" element={<LegalPage />} />
             <Route path="work" element={<WorkPage />} />
             {/* Cài đặt: `/settings` rơi về section general; nav các section nằm ở
                 sidebar phải (SettingsSidebar), không phải nav dọc trong trang. */}

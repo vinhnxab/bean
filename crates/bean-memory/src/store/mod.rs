@@ -63,9 +63,12 @@ mod budget;
 mod compaction;
 // M41: luật kế toán dùng chung cả hai bản cài đặt Store.
 mod finance_rules;
+// M42: luật hồ sơ pháp lý dùng chung cả hai bản cài đặt Store.
+mod legal_rules;
 mod memory;
 mod memory_confirm;
 mod memory_finance;
+mod memory_legal;
 mod memory_project_allow;
 mod memory_push;
 mod memory_social;
@@ -80,6 +83,7 @@ mod postgres;
 mod trait_def;
 mod types;
 mod types_finance;
+mod types_legal;
 
 #[cfg(test)]
 mod tests;
@@ -132,17 +136,18 @@ pub use trait_def::Store;
 pub use types::{
     ConfirmLogEntry, FinanceAccount, FinanceAccountKind, FinanceBudgetVsActual, FinanceEntryStatus,
     FinanceFxRate, FinanceInvoice, FinanceInvoiceStatus, FinanceJournalEntry, FinanceJournalLine,
-    FinancePeriod, FinancePeriodStatus, FinancePnl, FinanceReportRow, JournalSide, McpClientInfo,
-    MemoryRecord, MemorySearchHit, MemorySource, MessageRecord, NewFinanceAccount,
-    NewFinanceInvoice, NewJournalEntry, NewJournalLine, NewPushSubscription, NewScheduledTask,
-    NewSocialAccount, NewSocialPost, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry,
-    PushSubscription, ScheduledTask, SessionInfo, SessionSummary, SocialAccount,
-    SocialAccountPatch, SocialPost, SocialPostPatch, SocialPostStatus, StoreError, StoredMessage,
-    WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate, canonical_utc,
+    FinancePeriod, FinancePeriodStatus, FinancePnl, FinanceReportRow, JournalSide, LegalDocKind,
+    LegalDocStatus, LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource,
+    MessageRecord, NewFinanceAccount, NewFinanceInvoice, NewJournalEntry, NewJournalLine,
+    NewLegalDocument, NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost,
+    NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask,
+    SessionInfo, SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch,
+    SocialPostStatus, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
+    WorkTaskFilter, WorkTaskUpdate, canonical_utc,
 };
 
 pub use crate::traits::traits::{
-    ConfirmLogStore, FinanceStore, McpClientStore, MemoryStore as MemoryOpsStore, MessageStore,
-    OutboxStore, ProjectAllowStore, ProjectToolAllow, PushStore, SessionStore, TaskStore,
-    ToolOverride, ToolOverrideStore, UsageStore, WebSessionStore, WorkStore,
+    ConfirmLogStore, FinanceStore, LegalStore, McpClientStore, MemoryStore as MemoryOpsStore,
+    MessageStore, OutboxStore, ProjectAllowStore, ProjectToolAllow, PushStore, SessionStore,
+    TaskStore, ToolOverride, ToolOverrideStore, UsageStore, WebSessionStore, WorkStore,
 };

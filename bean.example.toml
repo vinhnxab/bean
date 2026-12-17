@@ -74,11 +74,14 @@ base_url = "https://openrouter.ai/api/v1"
 # Nhóm `browser` chỉ có tác dụng khi `[browser].enabled = true` (mặc định tắt).
 # Nhóm `work` = tools Bean World (`work_project_*`, `work_task_*`): bảng công việc
 # dùng chung giữa người thật và agent; `work_project_create` là Confirm.
-enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work", "finance"]
+enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work", "finance", "legal"]
 # Nhóm `finance` (M41) = `finance_report` (Safe, tag finance-read),
 # `finance_entry_draft` + `finance_invoice_draft` (Confirm, tag finance-write).
 # TẤT CẢ chỉ tạo BẢN NHÁP — đăng sổ (draft → posted) là hành động của người dùng
 # ở màn Kế toán, admin + step-up mật khẩu; không tồn tại tool nào đăng sổ (D38.3).
+# Nhóm `legal` (M42) = `legal_deadlines` + `legal_check_invoice` (Safe, tag legal-read),
+# `legal_doc_draft` (Confirm, tag legal-draft). KHÔNG tồn tại tool duyệt hồ sơ —
+# draft → active là hành động admin + step-up ở màn Pháp lý (D39.3).
 
 # ---------------------------------------------------------------------------
 # M26 — Tool browser nội bộ: nói thẳng Chrome DevTools Protocol qua crate Rust
@@ -380,6 +383,13 @@ forbid_tags = ["infra-read", "infra-scan"]
 [[roles]]
 name = "bookkeeper"
 tool_tags = ["finance-read", "finance-write"]
+
+# M42 — Pháp lý chuyên trách: tra hạn kê khai, kiểm chứng từ, soạn hồ sơ pháp lý
+# NHÁP. Duyệt hồ sơ (draft → active) KHÔNG thuộc role nào cả: là hành động admin +
+# step-up ở màn Pháp lý (D39.3). Bean không tư vấn pháp lý ràng buộc (D39.5).
+[[roles]]
+name = "legal"
+tool_tags = ["legal-read", "legal-draft"]
 
 [[roles]]
 name = "developer"

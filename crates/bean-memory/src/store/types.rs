@@ -636,3 +636,9 @@ pub use crate::store::types_finance::{
     FinancePeriodStatus, FinancePnl, FinanceReportRow, JournalSide, NewFinanceAccount,
     NewFinanceInvoice, NewJournalEntry, NewJournalLine,
 };
+
+// ── Kiểu hồ sơ pháp lý (M42) nằm ở `types_legal.rs` — re-export qua đây để
+// đường import `crate::store::LegalX` ổn định, cùng lý do với types_finance.
+pub use crate::store::types_legal::{
+    LegalDocKind, LegalDocStatus, LegalDocument, NewLegalDocument,
+};

@@ -25,9 +25,10 @@ use super::compaction::compact_via;
 use super::shared::{now_rfc3339, seq_to_index, slice_start, title_from, truncate_chars};
 use super::types::{
     ConfirmLogEntry, FinanceAccount, FinanceInvoice, FinanceJournalEntry, FinancePeriodStatus,
-    McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord, NewScheduledTask,
-    OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary, SocialAccount,
-    SocialPost, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
+    LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource, MessageRecord,
+    NewScheduledTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo, SessionSummary,
+    SocialAccount, SocialPost, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject,
+    WorkTask,
 };
 use super::{MEMORY_HIT_PREVIEW_CHARS, MEMORY_SEARCH_LIMIT, Store};
 use crate::traits::traits::*;
@@ -133,6 +134,11 @@ pub struct MemoryStore {
     pub(super) next_finance_entry_id: RwLock<u64>,
     pub(super) next_finance_invoice_id: RwLock<u64>,
     pub(super) next_finance_line_id: RwLock<u64>,
+    /// Sổ hồ sơ pháp lý (M42). `pub(super)` vì impl `LegalStore` nằm ở
+    /// `memory_legal.rs` — cùng mẫu tách file theo ranh giới nghiệp vụ.
+    pub(super) legal_documents: RwLock<BTreeMap<i64, LegalDocument>>,
+    /// `pub(super)` vì `memory_legal.rs` sinh id khi tạo hồ sơ.
+    pub(super) next_legal_document_id: RwLock<u64>,
 }
 
 impl Default for MemoryStore {
@@ -175,6 +181,8 @@ impl Default for MemoryStore {
             next_finance_entry_id: RwLock::new(1),
             next_finance_invoice_id: RwLock::new(1),
             next_finance_line_id: RwLock::new(1),
+            legal_documents: RwLock::new(BTreeMap::new()),
+            next_legal_document_id: RwLock::new(1),
         }
     }
 }

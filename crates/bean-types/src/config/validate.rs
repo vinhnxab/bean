@@ -52,6 +52,25 @@ impl Config {
                     }
                 }
             }
+            // (M42/D39.1) Tách biệt nghĩa vụ pháp lý: role soạn hồ sơ/văn bản pháp
+            // lý không được đồng thời ghi sổ, sửa code hay đụng hạ tầng — văn bản
+            // do agent soạn phải truy được nguồn gốc, không lẫn với người ghi sổ.
+            // Role giữ `*` (administrator) là ngoại lệ có chủ đích.
+            if granted.contains(LEGAL_DRAFT_TAG) && !granted.contains(WILDCARD_TAG) {
+                for conflict in [
+                    FINANCE_WRITE_TAG,
+                    DEV_WRITE_TAG,
+                    INFRA_SCAN_TAG,
+                    INFRA_READ_TAG,
+                ] {
+                    if granted.contains(conflict) {
+                        return Err(invalid(format!(
+                            "role `{name}` vừa có `legal-draft` vừa có `{conflict}` — hồ sơ pháp \
+                             lý phải do role chuyên trách ghi, tách biệt với sổ/code/hạ tầng (D39.1)"
+                        )));
+                    }
+                }
+            }
             if role
                 .context_budget_tokens
                 .is_some_and(|value| value < 1_000)

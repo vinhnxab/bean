@@ -1676,3 +1676,42 @@ fn wildcard_role_is_exempt_from_finance_separation() {
     let (_dir, path) = write_config(body);
     Config::load(&path).expect("role wildcard phải hợp lệ");
 }
+
+// ---------------------------------------------------------------------------
+// M42 — tách biệt nghĩa vụ pháp lý: `legal-draft` không được cấp cùng
+// finance-write / dev-write / infra-scan / infra-read (D39.1)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn legal_draft_cannot_be_combined_with_finance_code_or_infra_tags() {
+    for conflict in ["finance-write", "dev-write", "infra-scan", "infra-read"] {
+        let body =
+            format!("[[roles]]\nname = \"legal\"\ntool_tags = [\"legal-draft\", \"{conflict}\"]\n");
+        let (_dir, path) = write_config(&body);
+        let err = Config::load(&path).unwrap_err();
+        assert!(
+            matches!(&err, ConfigError::Invalid(message)
+                if message.contains("legal-draft") && message.contains(conflict)),
+            "legal-draft + {conflict} phải bị chặn, nhận {err:}"
+        );
+    }
+}
+
+#[test]
+fn legal_draft_standalone_role_is_accepted() {
+    // Role pháp lý chuyên trách (đúng thiết kế D39.1) và role chỉ đọc hồ sơ cùng
+    // finance-read (kết hợp kiểm tra chứng từ với sổ) đều hợp lệ — chỉ cấm khi
+    // legal-draft gặp tag ghi sổ/code/hạ tầng.
+    let body = "[[roles]]\nname = \"legal\"\ntool_tags = [\"legal-read\", \"legal-draft\"]\n\
+        \n[[roles]]\nname = \"compliance-reader\"\ntool_tags = [\"legal-read\", \"finance-read\"]\n";
+    let (_dir, path) = write_config(body);
+    Config::load(&path).expect("role pháp lý chuyên trách phải hợp lệ");
+}
+
+#[test]
+fn wildcard_role_is_exempt_from_legal_separation() {
+    // Role `*` (administrator) giữ mọi quyền theo định nghĩa — không bị chặn oan.
+    let body = "[[roles]]\nname = \"administrator\"\ntool_tags = [\"*\"]\n";
+    let (_dir, path) = write_config(body);
+    Config::load(&path).expect("role wildcard phải hợp lệ");
+}

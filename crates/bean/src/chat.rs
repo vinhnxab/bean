@@ -575,6 +575,23 @@ pub(crate) async fn build_registry(
         "finance",
     )?;
 
+    // (M42) Domain pháp lý: hạn kê khai + kiểm chứng từ (đọc) + hồ sơ pháp lý
+    // ghi NHÁP. Luôn đăng ký (không cần credential); visibility do RBAC tag
+    // legal-read / legal-draft quyết định. Duyệt hồ sơ draft → active không có
+    // tool — chỉ người thật qua REST step-up (D39.3).
+    register_group(
+        &mut registry,
+        vec![
+            bean_legal::legal_deadlines(),
+            bean_legal::legal_check_invoice(Arc::clone(&store)),
+            bean_legal::legal_doc_draft(Arc::clone(&store)),
+        ],
+        bean_types::config::LEGAL_TOOL_GROUP,
+        enabled_groups,
+        &mut seed_disabled,
+        "legal",
+    )?;
+
     // (D25) `update_plan` — cơ chế lập kế hoạch của chính vòng lặp, đăng ký **luôn**
     // (không thuộc nhóm `[tools].enabled`): kế hoạch là bộ phận của agent chứ không
     // phải nhóm khả năng cho phép bật/tắt như files/web. Safe, không chạm tài nguyên.

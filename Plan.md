@@ -336,6 +336,51 @@ Test bắt buộc: contract test finance trên cả hai Store (cân Nợ/Có, VA
 hóa đơn); REST 401/403/422 + step-up; validate_rbac D38.1; make check xanh.
 ```
 
+### M42 — Domain pháp lý chuyên trách: hồ sơ pháp lý, hạn kê khai, kiểm chứng từ
+
+> ✅ **Đã hoàn thành 2026-12-17.** Quyết định thiết kế: `docs/decisions.md` mục 39
+> (D39.1–D39.5). Sổ hồ sơ ở `bean-memory::LegalStore` (bản in-memory + PostgreSQL
+> qua contract test chung), tool agent ở `bean-legal`, REST ở `bean-web/server/rest_legal.rs`,
+> UI ở `web/src/features/legal/`.
+
+```
+Mục tiêu: bộ phận pháp lý chuyên trách — Bean giữ sổ hồ sơ pháp lý của công ty (hợp đồng,
+giấy phép, biên bản), tính hạn kê khai/nộp thuế VN, và kiểm tra hình thức chứng từ hóa đơn
+đã nhập sổ kế toán M41 đối chiếu NĐ 123/2020 + TT 78/2021.
+
+Ranh giới cứng, không thương lượng:
+- Bean KHÔNG tư vấn pháp lý ràng buộc: mọi kết luận mang tính tham khảo; khuyên luật sư
+  khi rủi ro (D39.5). KHÔNG tool duyệt hồ sơ: draft → active là hành động người dùng admin
+  + step-up mật khẩu + audit (D39.3) — giống đăng sổ kế toán (D38.3).
+- Hồ sơ hết hiệu lực chỉ ĐÁNH DẤU expired/terminated, KHÔNG có đường xoá (D39.4) — hồ sơ
+  công ty lưu trữ tối thiểu 10 năm (NĐ 41/2018/NĐ-CP).
+- Hạn kê khai tính ĐIỂM TRONG THỜI GIAN từ as_of, KHÔNG lưu DB (D39.2) — chạy lại luôn
+  ra cùng kết quả.
+
+Việc cần làm:
+1. Store: bảng legal_documents (CHECK kind/status, index (status, kind)), trait LegalStore;
+   validate dùng chung finance_rules-style (legal_rules.rs) cho cả hai bản in-memory +
+   PostgreSQL; contract test chung.
+2. Tool agent (crate bean-legal): legal_deadlines (Safe, legal-read), legal_check_invoice
+   (Safe, legal-read), legal_doc_draft (Confirm, legal-draft, created_by = agent:s<session>).
+   deadline_for/invoice_form_issues pub cho REST — một nguồn chân lý.
+3. RBAC (D39.1): tag legal-read (đọc hạn, kiểm chứng từ) + legal-draft (tạo hồ sơ nháp);
+   validate_rbac() chặn role giữ legal-draft cùng finance-write/dev-write/infra-* (trừ
+   wildcard); role mẫu legal = legal-read + legal-draft.
+4. REST (rest_legal.rs): documents CRUD-nháp + approve (admin + step-up + audit
+   legal.doc.approve) + status; deadlines; check/invoices. Đọc = legal-read, nháp =
+   legal-draft, duyệt = admin + step-up.
+5. UI: màn Pháp lý 3 tab (hồ sơ + duyệt step-up, hạn kê khai, kiểm hóa đơn), route /legal.
+6. Skill: nghia-vu-phap-ly-doanh-nghiep.
+
+Test bắt buộc: contract test legal trên cả hai Store (vòng đời draft → active → expired,
+không xoá, expiry ≥ effective); bean-types validate D39.1; hạn kê khai test thuần lịch
+(17/12 → hạn VAT kế là 20/12 kỳ tháng 11, tạm tính TNDN quý 4 → 30/1 năm sau); REST
+401/403/422 + step-up; make check xanh.
+```
+
+---
+
 ---
 
 ## 7. Câu hỏi mở còn lại

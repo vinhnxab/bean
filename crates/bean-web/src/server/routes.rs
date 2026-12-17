@@ -38,6 +38,10 @@ use super::rest_finance_catalog::{
 use super::rest_hardware::{hardware_alerts, hardware_history, hardware_snapshot};
 use super::rest_host_mode::{host_mode_status, host_mode_update};
 use super::rest_lan_access::{lan_access_status, lan_access_update};
+use super::rest_legal::{
+    legal_check_invoices, legal_deadlines, legal_document_approve, legal_document_create,
+    legal_document_status, legal_documents_list,
+};
 use super::rest_live::{live_offer, live_rtmp_settings, live_rtmp_url_put};
 use super::rest_memories::{delete_memory, get_memory_file, list_memories, put_memory_file};
 use super::rest_push::{push_key, push_status, push_subscribe, push_test, push_unsubscribe};
@@ -196,6 +200,19 @@ pub fn build_router(state: WebState) -> AxumRouter {
             "/finance/periods/{period}/close",
             post(finance_period_close),
         )
+        // M42 — pháp lý: hồ sơ (duyệt admin + step-up, D39.3), hạn kê khai,
+        // kiểm chứng từ — chỉ đọc/draft, không tool agent nào approve (D39.5).
+        .route(
+            "/legal/documents",
+            get(legal_documents_list).post(legal_document_create),
+        )
+        .route(
+            "/legal/documents/{id}/approve",
+            post(legal_document_approve),
+        )
+        .route("/legal/documents/{id}", patch(legal_document_status))
+        .route("/legal/deadlines", get(legal_deadlines))
+        .route("/legal/check/invoices", get(legal_check_invoices))
         .route("/usage", get(usage_history))
         .route("/voice", get(voice_status).patch(voice_update))
         // WAV 16 kHz nặng ~32 KB/giây (base64 ~43 KB/s) — nới riêng trần body cho

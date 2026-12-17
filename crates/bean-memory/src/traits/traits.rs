@@ -29,12 +29,12 @@
 use crate::store::{
     ConfirmLogEntry, FinanceAccount, FinanceBudgetVsActual, FinanceEntryStatus, FinanceInvoice,
     FinanceInvoiceStatus, FinanceJournalEntry, FinancePeriod, FinancePnl, FinanceReportRow,
-    McpClientInfo, MemoryRecord, MemorySearchHit, MessageRecord, NewFinanceAccount,
-    NewFinanceInvoice, NewJournalEntry, NewPushSubscription, NewScheduledTask, NewSocialAccount,
-    NewSocialPost, NewWorkNote, NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription,
-    ScheduledTask, SessionInfo, SessionSummary, SocialAccount, SocialAccountPatch, SocialPost,
-    SocialPostPatch, StoreError, StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask,
-    WorkTaskFilter, WorkTaskUpdate,
+    LegalDocKind, LegalDocStatus, LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit,
+    MessageRecord, NewFinanceAccount, NewFinanceInvoice, NewJournalEntry, NewLegalDocument,
+    NewPushSubscription, NewScheduledTask, NewSocialAccount, NewSocialPost, NewWorkNote,
+    NewWorkProject, NewWorkTask, OutboxEntry, PushSubscription, ScheduledTask, SessionInfo,
+    SessionSummary, SocialAccount, SocialAccountPatch, SocialPost, SocialPostPatch, StoreError,
+    StoredMessage, WebSessionInfo, WorkNote, WorkProject, WorkTask, WorkTaskFilter, WorkTaskUpdate,
 };
 use bean_types::{Message, Outbound, SessionId, Usage};
 
@@ -736,4 +736,45 @@ pub trait ConfirmLogStore: Send + Sync {
         &self,
         session_id: SessionId,
     ) -> Result<Vec<ConfirmLogEntry>, StoreError>;
+}
+
+// ============================================================================ //
+// LEGAL STORE - Single Responsibility: sổ hồ sơ pháp lý (M42)
+// ============================================================================ //
+
+/// Sổ hồ sơ pháp lý (M42, D39) — hợp đồng/giấy phép/biên bản. Tách khỏi
+/// `FinanceStore` theo ISP: người đọc hạn kê khai không cần biết schema sổ.
+///
+/// Vòng đời bất biến: `draft → active` chỉ qua `approve_legal_document` (gọi
+/// từ REST step-up — người thật duyệt, D39.3); hết hiệu lực chỉ ĐÁNH DẤU
+/// (`expired`/`terminated`), không có đường xoá — lưu trữ ≥ 10 năm (NĐ 41/2018).
+#[async_trait::async_trait]
+pub trait LegalStore: Send + Sync {
+    /// Hồ sơ theo bộ lọc (`None` = tất cả), id tăng dần; `limit` chặn trên.
+    async fn list_legal_documents(
+        &self,
+        kind: Option<LegalDocKind>,
+        status: Option<LegalDocStatus>,
+        limit: u32,
+    ) -> Result<Vec<LegalDocument>, StoreError>;
+
+    /// Tạo hồ sơ NHÁP. Validate tại đây (title bắt buộc, ngày hợp lệ, hiệu lực
+    /// ≤ hết hạn, đường dẫn file nội workspace) — tool không tự kiểm lại.
+    async fn create_legal_document(
+        &self,
+        doc: &NewLegalDocument,
+        created_by: &str,
+    ) -> Result<LegalDocument, StoreError>;
+
+    /// Duyệt hồ sơ: `draft → active`, ghi người duyệt + thời điểm; `false` khi
+    /// id không tồn tại hoặc không còn là draft. KHÔNG có tool nào gọi được.
+    async fn approve_legal_document(&self, id: i64, approved_by: &str) -> Result<bool, StoreError>;
+
+    /// Đánh dấu hết hạn/chấm dứt trên hồ sơ đang hiệu lực; lỗi Validation khi
+    /// hồ sơ không ở trạng thái `active` hoặc trạng thái đích quay ngược đời.
+    async fn set_legal_document_status(
+        &self,
+        id: i64,
+        status: LegalDocStatus,
+    ) -> Result<bool, StoreError>;
 }

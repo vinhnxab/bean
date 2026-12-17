@@ -77,6 +77,7 @@ mod rest_finance_catalog;
 mod rest_hardware;
 mod rest_host_mode;
 mod rest_lan_access;
+mod rest_legal;
 mod rest_live;
 mod rest_memories;
 mod rest_push;

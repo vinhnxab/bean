@@ -181,6 +181,8 @@ pub const KNOWN_TOOL_GROUPS: &[&str] = &[
     LIVE_TOOL_GROUP,
     // Nhóm tool kế toán (M41): báo cáo đọc, bút toán/hóa đơn ghi nháp.
     FINANCE_TOOL_GROUP,
+    // Nhóm tool pháp lý (M42): tra hạn, kiểm chứng từ đọc; hồ sơ pháp lý ghi nháp.
+    LEGAL_TOOL_GROUP,
 ];
 
 /// Tên nhóm tool billing trong `[tools] enabled`.
@@ -202,6 +204,19 @@ pub const FINANCE_WRITE_TAG: &str = "finance-write";
 
 /// Tên nhóm tool kế toán trong `[tools] enabled` (M41).
 pub const FINANCE_TOOL_GROUP: &str = "finance";
+
+/// Tag RBAC **đọc** hồ sơ pháp lý (M42) — sổ hồ sơ, hạn kê khai, kết quả kiểm
+/// tra chứng từ. Tách khỏi `finance-read`: người pháp lý cần hồ sơ + hạn nhưng
+/// không phải thấy số tiền từng bút toán.
+pub const LEGAL_READ_TAG: &str = "legal-read";
+
+/// Tag RBAC **ghi nháp** hồ sơ pháp lý (M42) — tạo hồ sơ/điều chỉnh trạng thái
+/// vòng đời. KHÔNG bao giờ cho duyệt hồ sơ: duyệt là hành động người dùng qua
+/// REST step-up (D39.3), không tồn tại tool nào chuyển draft→active.
+pub const LEGAL_DRAFT_TAG: &str = "legal-draft";
+
+/// Tên nhóm tool pháp lý trong `[tools] enabled` (M42).
+pub const LEGAL_TOOL_GROUP: &str = "legal";
 
 /// Tiền chức năng của sổ (M41, D38.2) — mọi `amount_base_minor` quy về VND.
 pub const FINANCE_BASE_CURRENCY: &str = "VND";

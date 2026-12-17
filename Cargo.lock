@@ -503,6 +503,7 @@ dependencies = [
  "bean-eval",
  "bean-finance",
  "bean-hardware",
+ "bean-legal",
  "bean-llm",
  "bean-marketing",
  "bean-memory",
@@ -722,6 +723,20 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "bean-legal"
+version = "0.1.2"
+dependencies = [
+ "async-trait",
+ "bean-memory",
+ "bean-tools",
+ "bean-types",
+ "chrono",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1026,6 +1041,7 @@ dependencies = [
  "base64 0.22.1",
  "bean-core",
  "bean-hardware",
+ "bean-legal",
  "bean-llm",
  "bean-memory",
  "bean-security",

@@ -1,0 +1,21 @@
+[package]
+name = "bean-legal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Domain phap ly (M42): han ke khai, kiem tra chung tu, ho so phap ly nhap (duyet do nguoi dung)"
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+bean-memory.workspace = true
+bean-tools.workspace = true
+bean-types.workspace = true
+chrono.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true

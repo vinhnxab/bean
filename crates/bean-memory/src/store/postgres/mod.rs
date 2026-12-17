@@ -57,6 +57,7 @@ mod q_finance_entries;
 mod q_finance_invoices;
 mod q_finance_reports;
 mod q_finance_rows;
+mod q_legal;
 mod q_mcp;
 mod q_memory;
 mod q_memory_hybrid;

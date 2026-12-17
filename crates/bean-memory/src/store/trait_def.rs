@@ -40,6 +40,7 @@ pub trait Store:
     + crate::traits::traits::PushStore
     + crate::traits::traits::SocialStore
     + crate::traits::traits::FinanceStore
+    + crate::traits::traits::LegalStore
     + crate::traits::traits::ConfirmLogStore
     + Send
     + Sync

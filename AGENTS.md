@@ -48,7 +48,7 @@ Xây dựng **personal AI agent self-hosted, chạy lâu dài**, phát hành dư
 
 **Đã mở rộng sau v1** (chi tiết `docs/status-report.md` mục 2):
 
-- **RBAC theo tag** (M21): `agent.user_roles` + `[[roles]]`; bật RBAC là **fail-closed** — user không có trong map là `no-access`, không thấy tool nào. Các "agent con" (developer, qa, monitor, security-scan, marketing, finance-readonly, bookkeeper — kế toán sổ sách M41) là **role trong cùng một tiến trình**, không phải tiến trình riêng. D38.1: role giữ `finance-write` không được cùng `dev-write`/`infra-*` (trừ admin `*`).
+- **RBAC theo tag** (M21): `agent.user_roles` + `[[roles]]`; bật RBAC là **fail-closed** — user không có trong map là `no-access`, không thấy tool nào. Các "agent con" (developer, qa, monitor, security-scan, marketing, finance-readonly, bookkeeper — kế toán sổ sách M41, legal — pháp lý chuyên trách M42) là **role trong cùng một tiến trình**, không phải tiến trình riêng. D38.1: role giữ `finance-write` không được cùng `dev-write`/`infra-*` (trừ admin `*`); D39.1: `legal-draft` tách biệt khỏi finance/dev/infra tương tự.
 - **Bean làm MCP server read-only** (M25) cho Cline/Cursor/OpenCode/Claude Code.
 - **Tool browser nội bộ** nói thẳng Chrome DevTools Protocol (M26), chạy `Dangerous` theo origin.
 - **Voice push-to-talk** trên web (M27): STT/TTS `local` (whisper.cpp + Piper) hoặc `api` (ElevenLabs; audio **rời khỏi máy**). Lượt voice chỉ chạy tool `Risk::Safe`.
@@ -165,6 +165,7 @@ bean/
 │  ├─ bean-billing/                 # domain finance-readonly: đọc chi phí cloud (M22a)
 │  ├─ bean-scan/                    # domain security-scan: kiểm [[infra_scope]] rồi mới chạy scanner (M23)
 │  ├─ bean-marketing/               # domain marketing: đọc web, lưu nháp, đăng thật (M24)
+│  ├─ bean-legal/                   # domain pháp lý: hạn kê khai, hồ sơ nháp, kiểm chứng từ (M42)
 │  ├─ bean-qa/                      # domain QA: chạy test suite có sẵn, workspace mount read-only (M27)
 │  ├─ bean-mcp-test-server/         # MCP stdio server tối thiểu, chỉ dùng cho test (M14)
 │  └─ bean/                         # bin: `bean chat | serve | auth | mcp`
