@@ -1,12 +1,12 @@
 #!/bin/sh
-# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary cf01508f — M38 CRUD role RBAC + M39 hardware monitor + K39 docs, 2026-12-16) lên sandbox "bean".
+# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary 702677c5 — M40 model chuyên trách theo role (D37) + fix D37.7/D37.8, 2026-12-17) lên sandbox "bean".
 # Yêu cầu trước khi deploy: instance đã có PostgreSQL + pgvector và BEAN_PG_URL trong
 # secrets.env (M33 xoá SQLite — binary PG-only sẽ không boot trên instance thiếu PG).
 # Chạy nền bằng nohup; log đầy đủ ở /tmp/bean-instabox-deploy.log.
 # Kết quả: dòng RESULT=OK / RESULT=FAIL ... ở cuối log + file marker /tmp/bean-instabox-deploy.done khi thành công.
 LOG=/tmp/bean-instabox-deploy.log
 KEY=ibk_2lkq4baz3gyjbyi6ldwm6n5xbe4bxdxj4f3nis7snclpuzdc4vza
-SHA=cf01508f840876cf7cad565b204b8f3b39a8858447323677a879d68bc9fd53ec
+SHA=702677c5523102ed82e8a5950072914ec78153646c8890d28983aad9e7ca6f0c
 # Cooldown cũ (2026-11-30) đã qua — đặt 0 để probe chạy ngay.
 WAKE_EPOCH=0
 
