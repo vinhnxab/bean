@@ -18,6 +18,7 @@ const ROLE_NAME_KEYS: Readonly<Record<string, MessageKey>> = {
   marketing: "hub.roleName.marketing",
   qa: "hub.roleName.qa",
   "finance-readonly": "hub.roleName.finance-readonly",
+  legal: "hub.roleName.legal",
   "it-security": "hub.roleName.it-security",
   "security-scan": "hub.roleName.security-scan",
 };
@@ -33,6 +34,7 @@ const ROLE_DESC_KEYS: Readonly<Record<string, MessageKey>> = {
   marketing: "hub.roleDesc.marketing",
   qa: "hub.roleDesc.qa",
   "finance-readonly": "hub.roleDesc.finance-readonly",
+  legal: "hub.roleDesc.legal",
   "it-security": "hub.roleDesc.it-security",
   "security-scan": "hub.roleDesc.security-scan",
 };

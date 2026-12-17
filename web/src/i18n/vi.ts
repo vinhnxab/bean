@@ -28,6 +28,7 @@ export const vi = {
   "hub.roleName.marketing": "Marketing",
   "hub.roleName.qa": "Kiểm thử",
   "hub.roleName.finance-readonly": "Tài chính",
+  "hub.roleName.legal": "Pháp lý",
   "hub.roleName.it-security": "An ninh",
   "hub.roleName.security-scan": "Quét bảo mật",
   // Mô tả vai trò agent, hiện trong popover khi bấm dấu hỏi `?` trên mỗi ô.
@@ -40,6 +41,7 @@ export const vi = {
   "hub.roleDesc.marketing": "Nội dung, truyền thông.",
   "hub.roleDesc.qa": "Duyệt công việc độc lập trước khi hoàn thành.",
   "hub.roleDesc.finance-readonly": "Xem chi phí, chỉ đọc.",
+  "hub.roleDesc.legal": "Hồ sơ pháp lý, hạn kê khai, kiểm chứng từ — chỉ tạo nháp, duyệt là của bạn.",
   "hub.roleDesc.it-security": "Chính sách, truy cập hệ thống.",
   "hub.roleDesc.security-scan": "Quét lỗ hổng, mối đe dọa.",
   "hub.topo.subtitle": "Trạng thái agent theo thời gian thực",

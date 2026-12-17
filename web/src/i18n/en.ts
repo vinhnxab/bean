@@ -27,6 +27,7 @@ export const en: Record<MessageKey, string> = {
   "hub.roleName.marketing": "Marketing",
   "hub.roleName.qa": "QA",
   "hub.roleName.finance-readonly": "Finance",
+  "hub.roleName.legal": "Legal",
   "hub.roleName.it-security": "IT Security",
   "hub.roleName.security-scan": "Security Scan",
   // Role description, shown in popover when clicking the `?` hint on each node.
@@ -39,6 +40,7 @@ export const en: Record<MessageKey, string> = {
   "hub.roleDesc.marketing": "Content and communications.",
   "hub.roleDesc.qa": "Reviews work independently before completion.",
   "hub.roleDesc.finance-readonly": "Views costs, read-only.",
+  "hub.roleDesc.legal": "Legal records, filing deadlines, invoice checks — drafts only; approval is yours.",
   "hub.roleDesc.it-security": "Policies and system access.",
   "hub.roleDesc.security-scan": "Scans for vulnerabilities and threats.",
   "hub.topo.subtitle": "Live agent status",
