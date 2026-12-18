@@ -23,6 +23,7 @@
 //!   thành báo cáo `status = "error"`; chỉ lỗi không dựng nổi báo cáo mới là `Err`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use bean_llm::LlmProvider;
@@ -191,6 +192,8 @@ impl SubagentRunner for SubagentDispatcher {
             parent: self.parent_io.clone(),
             role: request.role.clone(),
             cancel: child_cancel.clone(),
+            text_label_pending: AtomicBool::new(true),
+            reasoning_label_pending: AtomicBool::new(true),
         });
         // (S5) Báo Router biết agent con đang chạy để HUB hiện node `Working` đúng
         // role — run của agent con không qua hàng đợi nên không thể suy ra từ danh
@@ -310,10 +313,40 @@ fn summarize(task: &str) -> String {
 /// Io của agent con: forward tiến trình (text, tool start/end) lên parent với
 /// tiền tố `[subagent {role}]` để UI phân biệt hoạt động của worker so với Manager.
 /// Confirm và hành vi background cũng forward lên parent như trước.
+///
+/// Với streaming (M17), tiền tố **chỉ được gắn một lần đầu mỗi block** — block bắt
+/// đầu khi `reset == true` (mỗi lượt gọi LLM, kèm mỗi lần retry stream). Gắn nhãn
+/// vào từng delta khiến UI nối text thành `[subagent r] [subagent r] …`spam mọi
+/// token — lỗi thật đã gặp trên production.
 struct SubagentIo {
     parent: Arc<dyn RunIo>,
     role: String,
     cancel: CancellationToken,
+    /// `true` = delta tiếp theo của block text là delta đầu ⇒ gắn nhãn một lần.
+    text_label_pending: AtomicBool,
+    /// Như trên cho block reasoning (riêng biệt vì hai luồng delta độc lập nhau).
+    reasoning_label_pending: AtomicBool,
+}
+
+impl SubagentIo {
+    /// Gắn nhãn đúng một lần: nếu delta này mở block (`reset`) thì đặt lại cờ;
+    /// delta đầu **không rỗng** của block được bọc nhãn, các delta sau pass-through.
+    /// Delta rỗng (marker mở block `("", 0, true)` của `fetch_stream_response`)
+    /// KHÔNG tiêu tốn cờ — nếu không, delta nội dung đầu (cũng mang `reset=true`)
+    /// sẽ bị gắn nhãn lần nữa.
+    fn label_once(pending: &AtomicBool, role: &str, delta: &str, reset: bool) -> String {
+        if reset {
+            pending.store(true, Ordering::Relaxed);
+        }
+        if delta.is_empty() {
+            return delta.to_string();
+        }
+        if pending.swap(false, Ordering::Relaxed) {
+            format!("[subagent {role}] {delta}")
+        } else {
+            delta.to_string()
+        }
+    }
 }
 
 #[async_trait]
@@ -324,16 +357,13 @@ impl RunIo for SubagentIo {
     }
 
     fn on_text_delta(&self, delta: &str, index: u32, reset: bool) {
-        self.parent
-            .on_text_delta(&format!("[subagent {}] {}", self.role, delta), index, reset);
+        let prefixed = Self::label_once(&self.text_label_pending, &self.role, delta, reset);
+        self.parent.on_text_delta(&prefixed, index, reset);
     }
 
     fn on_reasoning_delta(&self, delta: &str, index: u32, reset: bool) {
-        self.parent.on_reasoning_delta(
-            &format!("[subagent {}] {}", self.role, delta),
-            index,
-            reset,
-        );
+        let prefixed = Self::label_once(&self.reasoning_label_pending, &self.role, delta, reset);
+        self.parent.on_reasoning_delta(&prefixed, index, reset);
     }
 
     fn on_tool_start(&self, id: &str, tool: &str, risk: Risk, summary: &str, args: &str) {
@@ -428,5 +458,49 @@ mod tests {
         let title = summarize(&task);
         assert!(title.chars().count() <= TITLE_TASK_CHARS + 1);
         assert!(title.ends_with('…'));
+    }
+
+    /// Nhãn `[subagent {role}]` chỉ được gắn MỘT lần đầu mỗi block delta — không
+    /// phải vào từng delta (spam streaming, lỗi thật trên production).
+    #[test]
+    fn label_once_đầu_mỗi_block_chứ_không_từng_delta() {
+        let pending = AtomicBool::new(true);
+        // Marker mở block rỗng: không gắn nhãn, không tiêu tốn cờ.
+        assert_eq!(SubagentIo::label_once(&pending, "designer", "", true), "");
+        // Delta nội dung đầu (cũng mang reset=true sau marker): gắn nhãn đúng 1 lần.
+        assert_eq!(
+            SubagentIo::label_once(&pending, "designer", "Tôi ", true),
+            "[subagent designer] Tôi "
+        );
+        // Các delta sau: nguyên vẹn, không nhãn.
+        assert_eq!(
+            SubagentIo::label_once(&pending, "designer", "đã nắm skill", false),
+            "đã nắm skill"
+        );
+        assert_eq!(
+            SubagentIo::label_once(&pending, "designer", ".", false),
+            "."
+        );
+        // Lượt gọi LLM mới (reset=true) ⇒ block mới ⇒ nhãn lại gắn một lần.
+        assert_eq!(SubagentIo::label_once(&pending, "designer", "", true), "");
+        assert_eq!(
+            SubagentIo::label_once(&pending, "designer", "Tiếp tục", true),
+            "[subagent designer] Tiếp tục"
+        );
+    }
+
+    /// Delta đầu KHÔNG mang reset (trường hợp hiếm: không có marker mở block)
+    /// vẫn phải được gắn nhãn — cờ khởi tạo là `true`.
+    #[test]
+    fn label_once_gắn_nhãn_delta_đầu_tiên_không_cần_reset() {
+        let pending = AtomicBool::new(true);
+        assert_eq!(
+            SubagentIo::label_once(&pending, "qa", "khảo sát", false),
+            "[subagent qa] khảo sát"
+        );
+        assert_eq!(
+            SubagentIo::label_once(&pending, "qa", "xong", false),
+            "xong"
+        );
     }
 }
