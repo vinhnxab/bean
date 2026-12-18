@@ -1,4 +1,4 @@
-//! Relay RTSP H.264 → WebRTC cho một camera (M35).
+//! Relay RTSP H.264 → WebRTC (M35, đa camera từ cameras.toml).
 //!
 //! Tách bạch hai vai trò trong cùng crate:
 //!
@@ -10,6 +10,7 @@
 //!   tiến trình chính.
 
 pub mod audio;
+pub mod cameras;
 pub mod h264;
 pub mod live;
 pub mod rtp_h264;

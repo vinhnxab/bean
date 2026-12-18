@@ -1,5 +1,5 @@
 [Unit]
-Description=Bean Streamer — RTSP H.264 to WebRTC relay (one camera, one peer)
+Description=Bean Streamer — RTSP H.264 to WebRTC relay (multi-camera, one peer per camera)
 # 5 lần khởi động thất bại liên tiếp trong 5 phút → dừng thay vì restart vô hạn
 # (env hỏng, port bị chiếm… nổi lên rõ ràng). Restart tay không cộng vào giới hạn.
 # Hai khoá này thuộc [Unit] — đặt trong [Service] sẽ bị systemd bỏ qua im lặng.
@@ -10,11 +10,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Cấu hình (URL camera, username) và mật khẩu camera đều nằm trong env file;
-# streamer đọc mật khẩu qua --password-env (BEAN_STREAMER_CAMERA_PASSWORD).
-# File này KHÔNG chứa secret — sh đọc env lúc chạy, journal không thấy giá trị.
+# Cấu hình camera: --cameras-file (đa camera, KHÔNG chứa secret) thắng legacy
+# --rtsp-url khi file có ít nhất một camera; file rỗng/không có ⇒ rơi về legacy.
+# Mật khẩu camera nằm trong env file — cameras.toml chỉ tham chiếu TÊN biến.
 EnvironmentFile=-%h/.config/bean-streamer/env
-ExecStart=/bin/sh -c 'exec /home/bean/dev/bean/target/release/bean-streamer --rtsp-url "$BEAN_STREAMER_RTSP_URL" --username "$BEAN_STREAMER_USERNAME" --password-env BEAN_STREAMER_CAMERA_PASSWORD'
+ExecStart=/bin/sh -c 'exec /home/bean/dev/bean/target/release/bean-streamer --cameras-file "%h/.config/bean-streamer/cameras.toml" --rtsp-url "$BEAN_STREAMER_RTSP_URL" --username "$BEAN_STREAMER_USERNAME" --password-env BEAN_STREAMER_CAMERA_PASSWORD'
 Restart=on-failure
 RestartSec=3
 

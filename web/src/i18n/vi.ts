@@ -92,6 +92,7 @@ export const vi = {
   "login.submit": "Đăng nhập",
   "login.signingIn": "Đang đăng nhập…",
   "login.invalid": "Thông tin đăng nhập không đúng.",
+  "login.about": "Bean là gì?",
   "login.rateLimited": "Bạn đã thử quá nhiều lần. Hãy chờ một lúc rồi thử lại.",
   "nav.main": "Điều hướng chính",
   "nav.collapse": "Thu gọn thanh điều hướng",
@@ -319,7 +320,7 @@ export const vi = {
   // --- Camera (xem camera qua proxy signaling, D33.8) ----------------------
   "camera.title": "Camera",
   "camera.description":
-    "Xem camera nhà qua Bean Streamer (RTSP → WebRTC). Chỉ đường tín hiệu (signaling) đi qua Bean để dùng đúng phiên đăng nhập; hình ảnh nối trực tiếp relay trong mạng LAN nên không tốn băng thông qua máy Bean. Relay chỉ hỗ trợ một người xem cùng lúc.",
+    "Xem camera nhà qua Bean Streamer (RTSP → WebRTC). Chỉ đường tín hiệu (signaling) đi qua Bean để dùng đúng phiên đăng nhập; hình ảnh nối trực tiếp relay trong mạng LAN nên không tốn băng thông qua máy Bean. Mỗi camera hỗ trợ một người xem cùng lúc; các camera khác nhau xem song song được.",
   "camera.watch": "Xem camera",
   "camera.stop": "Ngắt",
   "camera.retry": "Thử lại",
@@ -327,10 +328,13 @@ export const vi = {
   "camera.live": "Đang phát",
   "camera.idle": "Chưa kết nối",
   "camera.errorTitle": "Không xem được",
-  "camera.hintOnePeer":
-    "Đang chiếm slot xem duy nhất của relay — bấm Ngắt trước khi chuyển sang thiết bị khác.",
+  "camera.hintOnePeer": "Đang chiếm slot xem của camera này — bấm Ngắt trước khi chuyển sang thiết bị khác.",
+  "camera.selectCamera": "Chọn camera",
+  "camera.active": "đang xem",
   "camera.errorBusy":
-    "Đã có người xem — relay chỉ hỗ trợ một peer. Ngắt bên kia (hoặc chờ ~45 giây relay tự dọn) rồi thử lại.",
+    "Đã có người xem camera này — mỗi camera chỉ một peer. Ngắt bên kia (hoặc chờ ~45 giây relay tự dọn) rồi thử lại.",
+  "camera.errorCameraNotFound":
+    "Không tìm thấy camera đã chọn — danh sách có thể đã đổi. Tải lại trang rồi chọn camera khác.",
   "camera.errorNotConfigured":
     "Relay chưa cấu hình camera (thiếu --rtsp-url). Nhắn bean để kiểm tra streamer_status.",
   "camera.errorRelayDown":

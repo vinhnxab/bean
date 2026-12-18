@@ -146,6 +146,12 @@ enabled = true
 # trong UI forward SDP offer tới http://{http}/api/offer — giữ mặc định khi
 # relay chạy cùng máy; relay ở máy khác trong LAN thì đổi host tương ứng.
 http = "127.0.0.1:8765"
+# ĐA CAMERA (D33.10–D33.13): danh sách camera KHÔNG cấu hình tại đây — nguồn
+# chân lý là `~/.config/bean-streamer/cameras.toml` phía relay (id, tên, URL
+# RTSP, username, password_env). Bean chỉ proxy danh sách qua
+# GET /api/streamer/cameras để UI hiện bộ chọn; file cameras.toml không chứa
+# secret — giá trị mật khẩu nằm trong env file 0600 của streamer. Bỏ trống
+# (mặc định) thì relay dùng luồng legacy một camera qua --rtsp-url như cũ.
 # Đường dẫn tới script điều khiển (spawn trực tiếp, không qua shell). Tương đối
 # nghĩa là theo thư mục chạy bean — production chạy với CWD = repo.
 ctl = "scripts/streamerctl"

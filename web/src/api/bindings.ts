@@ -125,6 +125,8 @@ export type { SocialPostsListResponse } from "./generated/SocialPostsListRespons
 export type { SocialPostUpdateRequest } from "./generated/SocialPostUpdateRequest";
 export type { StatusResponse } from "./generated/StatusResponse";
 export type { StreamerAnswerResponse } from "./generated/StreamerAnswerResponse";
+export type { StreamerCameraInfo } from "./generated/StreamerCameraInfo";
+export type { StreamerCamerasResponse } from "./generated/StreamerCamerasResponse";
 export type { StreamerOfferRequest } from "./generated/StreamerOfferRequest";
 export type { SystemResponse } from "./generated/SystemResponse";
 export type { JsonValue } from "./generated/serde_json/JsonValue";

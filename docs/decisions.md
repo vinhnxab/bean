@@ -1079,6 +1079,32 @@ chất lượng nghe thật do người dùng xác nhận.
 `rtsp://192.168.1.16:554/live` qua relay chạy systemd — Digest auth bằng mật khẩu
 trong env file, `ice:connected · conn:connected` ngay lần đầu.
 
+## 33b. Đa camera trong bean-streamer (D33.10–D33.13 — 2026-12-18, mở rộng M35)
+
+Nhu cầu: nhà có nhiều camera (và có thể camera qua VPN/Tailscale, "cloud camera"),
+không chỉ một. Chủ dự án đã chốt **phương án A**: relay đa camera độc lập +
+on-demand + UI chọn camera; phương án C (NVR + nhận diện khuôn mặt AI) chỉ ghi lại
+làm cửa mở rộng, **chưa làm**.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D33.10 | Nguồn chân lý camera = **phía streamer**: `~/.config/bean-streamer/cameras.toml`, KHÔNG trong `bean.toml`; bean chỉ **proxy** danh sách qua `GET /api/streamer/cameras` | Giữ D33.1 — streamer không đọc bean.toml, tránh lệch đĩa/sync hai nguồn; thêm camera chỉ sửa file streamer + restart streamer, không đụng bean. File **không chứa secret** — `password_env` chỉ là tên biến, giá trị trong env file `0600` (đối xứng D33.6). Option C sau này cũng cấu hình tại đây | Người dùng phải biết hai file cấu hình; `streamerctl` sinh template mẫu để đỡ tay |
+| D33.11 | Một phiên **mỗi camera** (`409` theo camera), các camera khác nhau chạy song song; RTSP vẫn on-demand như cũ | Hai người xem hai camera là nghiệp vụ hợp lệ; chặn toàn cục là quá khắt khe. On-demand giữ nguyên: không camera nào kết nối khi không ai xem | Nhiều người xem cùng một camera vẫn `409` — mỗi camera một peer, đúng phạm vi A |
+| D33.12 | Tương thích ngược: `--cameras-file` **thắng** legacy `--rtsp-url` chỉ khi cho ra ≥ 1 camera; file thiếu/rỗng/sai ⇒ rơi về legacy một camera. Offer không có `camera` ⇒ camera đầu tiên; camera lạ ⇒ `404 camera_not_found`; không camera nào cấu hình ⇒ `501` như cũ | Không vỡ unit systemd/ét trang web gốc (`web/index.html` không biết gì về camera) khi nâng cấp; client cũ không gửi `camera` vẫn xem được | File cameras.toml sai cú pháp không chết relay — chỉ warn + fallback; người dùng phải đọc log để biết cấu hình bị bỏ qua |
+| D33.13 | SSRF guardrail thêm dải **CGNAT 100.64/10** (Tailscale); IP public vẫn chặn. Tool `streamer_status`/`streamer_control` **không đổi** | Camera qua Tailscale là địa chỉ 100.x — không thêm dải thì không xem được dù đúng là mạng riêng của người dùng. Tool điều khiển cấp tiến trình, không biết camera nào — thêm tham số là mở rộng scope | 100.64/10 là dải NAT — nếu một ngày có camera thật ở đó qua NAT kép vẫn bị chặn; chấp nhận vì hiếm |
+
+**Cửa mở rộng (Option C — CHƯA làm, chỉ ghi lại):** NVR tự host (đầu thu) + nhận
+diện khuôn mặt bằng AI. Khi làm: cấu hình NVR/NVR channel nằm tiếp trong
+`cameras.toml` (D33.10), nhận diện chạy trong bean-streamer (hay tiến trình bên
+cạnh) và bean chỉ proxy kết quả — giữ nguyên ranh giới "bean không giữ socket
+media" (D33.1). Không quyết định chi tiết tại đây.
+
+**Kiểm chứng:** bean-streamer 52 lib + 6 main + 1 Chrome + 3 ICE loopback test pass
+(gồm parse/validate cameras.toml, resolve camera qua closure lookup không đụng env,
+fallback cameras-file → legacy, CGNAT); bean-web 11/11 test `streamer_rest` (thêm
+`GET /api/streamer/cameras` proxy + offer mang `camera`); web `tsc` + vitest 428/428
+(gồm map 404 `camera_not_found`); `make check` xanh.
+
 ## 34. Livestream ingest trình duyệt → RTMPS (D34.x — 2026-12-12, milestone M36)
 
 Mở rộng `bean-streamer` (crate M35) thành **ingest livestream**: trình duyệt gửi

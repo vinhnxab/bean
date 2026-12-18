@@ -91,6 +91,7 @@ export const en: Record<MessageKey, string> = {
   "login.submit": "Sign in",
   "login.signingIn": "Signing in…",
   "login.invalid": "The sign-in information is not correct.",
+  "login.about": "What is Bean?",
   "login.rateLimited": "Too many attempts. Wait a moment and try again.",
   "nav.main": "Main navigation",
   "nav.collapse": "Collapse sidebar",
@@ -313,7 +314,7 @@ export const en: Record<MessageKey, string> = {
   // --- Camera (view via signaling proxy, D33.8) ----------------------------
   "camera.title": "Camera",
   "camera.description":
-    "Watch your home camera through Bean Streamer (RTSP → WebRTC). Only signaling goes through Bean so your login session is the gate; the video itself connects directly to the relay on the LAN, so it does not consume Bean's bandwidth. The relay supports a single viewer at a time.",
+    "Watch your home cameras through Bean Streamer (RTSP → WebRTC). Only signaling goes through Bean so your login session is the gate; the video itself connects directly to the relay on the LAN, so it does not consume Bean's bandwidth. Each camera supports one viewer at a time; different cameras can be watched in parallel.",
   "camera.watch": "Watch camera",
   "camera.stop": "Stop",
   "camera.retry": "Retry",
@@ -322,9 +323,13 @@ export const en: Record<MessageKey, string> = {
   "camera.idle": "Not connected",
   "camera.errorTitle": "Cannot watch",
   "camera.hintOnePeer":
-    "You are using the relay's single viewing slot — press Stop before switching to another device.",
+    "You are using this camera's viewing slot — press Stop before switching to another device.",
+  "camera.selectCamera": "Select camera",
+  "camera.active": "watching",
   "camera.errorBusy":
-    "Someone is already watching — the relay supports one peer. Stop the other viewer (or wait ~45 seconds for cleanup) and retry.",
+    "Someone is already watching this camera — each camera supports one peer. Stop the other viewer (or wait ~45 seconds for cleanup) and retry.",
+  "camera.errorCameraNotFound":
+    "The selected camera was not found — the list may have changed. Reload the page and pick another camera.",
   "camera.errorNotConfigured":
     "The relay has no camera configured (missing --rtsp-url). Ask bean to check streamer_status.",
   "camera.errorRelayDown":

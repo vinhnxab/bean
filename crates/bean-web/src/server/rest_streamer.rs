@@ -31,7 +31,9 @@ use bean_streamer::StreamerCtl;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
-use crate::api_types::{StreamerAnswerResponse, StreamerOfferRequest};
+use crate::api_types::{
+    StreamerAnswerResponse, StreamerCameraInfo, StreamerCamerasResponse, StreamerOfferRequest,
+};
 
 use super::{ApiFailure, ApiResult, WebState, require_user};
 
@@ -79,6 +81,88 @@ pub(super) async fn streamer_offer(
     }
     let answer = forward_offer(&state, &request).await?;
     Ok(Json(answer))
+}
+
+/// `GET /api/streamer/cameras` — danh sách camera đã cấu hình phía relay.
+///
+/// Đa camera (cameras.toml phía streamer): UI cần danh sách id/name để chọn
+/// camera trước khi offer. Chỉ proxy đọc; relay chưa chạy ⇒ 502 có chủ ý
+/// (không auto-start ở đây — auto-start là hành vi của offer, danh sách không
+/// đáng đánh thức cả dịch vụ).
+pub(super) async fn streamer_cameras(
+    State(state): State<WebState>,
+    jar: CookieJar,
+) -> ApiResult<Json<StreamerCamerasResponse>> {
+    require_user(&state, &jar).await?;
+    let origin = relay_origin(&state);
+    let base = format!("{origin}/api/cameras");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(RELAY_TIMEOUT_SECONDS))
+        .build()
+        .map_err(|_| ApiFailure::internal())?;
+    let response = client
+        .get(&base)
+        .send()
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, relay = %origin, "relay streamer không phản hồi khi lấy danh sách camera");
+            unreachable_failure()
+        })?;
+    let status = response.status();
+    let payload: serde_json::Value = response.json().await.map_err(|error| {
+        tracing::warn!(%error, relay = %origin, "relay streamer trả body không phải JSON");
+        ApiFailure::new(
+            StatusCode::BAD_GATEWAY,
+            "relay_invalid_response",
+            "relay trả danh sách camera không đọc được",
+        )
+    })?;
+    if !status.is_success() {
+        // Lỗi của relay (vd 501 chưa cấu hình camera): giữ nguyên mã, gói chuẩn Bean.
+        let relay: RelayError = serde_json::from_value(payload).unwrap_or(RelayError {
+            error: "relay_error".to_string(),
+            detail: String::new(),
+        });
+        let message = if relay.detail.is_empty() {
+            format!("relay từ chối: {}", relay.error)
+        } else {
+            format!("relay từ chối: {}", relay.detail)
+        };
+        return Err(ApiFailure::new(status, "relay_rejected", message));
+    }
+    // Relay trả `{cameras: [{id, name, active}]}` — chốt schema ở đây để client
+    // không bao giờ thấy trường lạ từ tiến trình ngoài lõi.
+    #[derive(serde::Deserialize)]
+    struct RawCamera {
+        id: String,
+        name: String,
+        #[serde(default)]
+        active: bool,
+    }
+    #[derive(serde::Deserialize)]
+    struct RawCameras {
+        #[serde(default)]
+        cameras: Vec<RawCamera>,
+    }
+    let raw: RawCameras = serde_json::from_value(payload).map_err(|error| {
+        tracing::warn!(%error, relay = %origin, "danh sách camera relay sai schema");
+        ApiFailure::new(
+            StatusCode::BAD_GATEWAY,
+            "relay_invalid_response",
+            "relay trả danh sách camera thiếu trường id/name",
+        )
+    })?;
+    Ok(Json(StreamerCamerasResponse {
+        cameras: raw
+            .cameras
+            .into_iter()
+            .map(|c| StreamerCameraInfo {
+                id: c.id,
+                name: c.name,
+                active: c.active,
+            })
+            .collect(),
+    }))
 }
 
 /// Gửi offer tới relay và diễn giải đáp trả thành answer hoặc lỗi có mã ổn định.

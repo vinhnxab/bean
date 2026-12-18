@@ -24,11 +24,18 @@ const ICE_GATHERING_TIMEOUT_MS = 3_000;
  *    relay trả answer kèm candidate `192.168.x` của nó.
  * 4. `setRemoteDescription(answer)` → media nối P2P, signaling không chạm lại.
  *
+ * # Đa camera (D33.10)
+ *
+ * `start(cameraId)` gắn id camera vào offer; mỗi camera có **một** slot riêng
+ * nên hai người xem hai camera khác nhau chạy song song, còn hai người xem cùng
+ * một camera thì người sau nhận 409. Bỏ `cameraId` = camera mặc định (camera
+ * đầu trong `cameras.toml`, hoặc luồng legacy `--rtsp-url`).
+ *
  * # Dọn dẹp
  *
- * Peer cũ phải `close()` trước khi tạo phiên mới (relay chỉ có **một** slot —
- * peer zombie giữ slot tới khi watchdog của relay dọn sau ~45s). Unmount cũng
- * đóng peer: rời trang là nhả slot ngay, không đợi watchdog.
+ * Peer cũ phải `close()` trước khi tạo phiên mới (mỗi camera chỉ có **một**
+ * slot — peer zombie giữ slot tới khi watchdog của relay dọn sau ~45s).
+ * Unmount cũng đóng peer: rời trang là nhả slot ngay, không đợi watchdog.
  */
 export function useCameraStream(videoRef: RefObject<HTMLVideoElement | null>) {
   const [status, setStatus] = useState<CameraStatus>("idle");
@@ -58,56 +65,63 @@ export function useCameraStream(videoRef: RefObject<HTMLVideoElement | null>) {
     setDetail(null);
   }, [closePeer]);
 
-  const start = useCallback(async () => {
-    closePeer();
-    setStatus("connecting");
-    setErrorCode(null);
-    setDetail(null);
-
-    const peer = new RTCPeerConnection({ iceServers: [] });
-    peerRef.current = peer;
-    peer.addTransceiver("video", { direction: "recvonly" });
-    peer.addTransceiver("audio", { direction: "recvonly" });
-    peer.ontrack = (event) => {
-      const video = videoRef.current;
-      if (video) video.srcObject = event.streams[0] ?? null;
-    };
-    // Đổi state của peer phải bỏ qua phiên đã đóng: sự kiện cũ bắn muộn không
-    // được đè status của phiên mới.
-    // `connectionState` tổng hợp cả ICE lẫn DTLS — chỉ cần theo dõi một nguồn;
-    // theo dõi thêm `iceConnectionState` là hai nguồn cùng báo một sự kiện.
-    peer.onconnectionstatechange = () => {
-      if (peerRef.current !== peer) return;
-      const next = statusFromPeerState(peer.connectionState);
-      if (next === null) return;
-      if (next === "error") {
-        setErrorCode("connectionLost");
-        setDetail(null);
-      }
-      setStatus(next);
-    };
-
-    try {
-      await peer.setLocalDescription(await peer.createOffer());
-      await waitIceGathering(peer, ICE_GATHERING_TIMEOUT_MS);
-      const offer = peer.localDescription;
-      if (peerRef.current !== peer || offer === null) return;
-      const answer = await api.streamerOffer({ type: offer.type, sdp: offer.sdp });
-      if (peerRef.current !== peer) return;
-      if (answer.type !== "answer") {
-        throw new ApiRequestError(502, "relay_invalid_response", "relay trả answer sai loại SDP");
-      }
-      await peer.setRemoteDescription({ type: answer.type, sdp: answer.sdp });
-      // Giữ "connecting" tới khi `connectionState === connected` — sự kiện
-      // onconnectionstatechange sẽ chuyển status, đừng hứa trước qua sớm.
-    } catch (error) {
-      if (peerRef.current !== peer) return;
+  const start = useCallback(
+    async (cameraId?: string) => {
       closePeer();
-      setErrorCode(cameraErrorFromApi(error));
-      setDetail(error instanceof ApiRequestError ? error.message : null);
-      setStatus("error");
-    }
-  }, [closePeer, videoRef]);
+      setStatus("connecting");
+      setErrorCode(null);
+      setDetail(null);
+
+      const peer = new RTCPeerConnection({ iceServers: [] });
+      peerRef.current = peer;
+      peer.addTransceiver("video", { direction: "recvonly" });
+      peer.addTransceiver("audio", { direction: "recvonly" });
+      peer.ontrack = (event) => {
+        const video = videoRef.current;
+        if (video) video.srcObject = event.streams[0] ?? null;
+      };
+      // Đổi state của peer phải bỏ qua phiên đã đóng: sự kiện cũ bắn muộn không
+      // được đè status của phiên mới.
+      // `connectionState` tổng hợp cả ICE lẫn DTLS — chỉ cần theo dõi một nguồn;
+      // theo dõi thêm `iceConnectionState` là hai nguồn cùng báo một sự kiện.
+      peer.onconnectionstatechange = () => {
+        if (peerRef.current !== peer) return;
+        const next = statusFromPeerState(peer.connectionState);
+        if (next === null) return;
+        if (next === "error") {
+          setErrorCode("connectionLost");
+          setDetail(null);
+        }
+        setStatus(next);
+      };
+
+      try {
+        await peer.setLocalDescription(await peer.createOffer());
+        await waitIceGathering(peer, ICE_GATHERING_TIMEOUT_MS);
+        const offer = peer.localDescription;
+        if (peerRef.current !== peer || offer === null) return;
+        const answer = await api.streamerOffer({
+          type: offer.type,
+          sdp: offer.sdp,
+          ...(cameraId !== undefined && cameraId !== "" ? { camera: cameraId } : {}),
+        });
+        if (peerRef.current !== peer) return;
+        if (answer.type !== "answer") {
+          throw new ApiRequestError(502, "relay_invalid_response", "relay trả answer sai loại SDP");
+        }
+        await peer.setRemoteDescription({ type: answer.type, sdp: answer.sdp });
+        // Giữ "connecting" tới khi `connectionState === connected` — sự kiện
+        // onconnectionstatechange sẽ chuyển status, đừng hứa trước qua sớm.
+      } catch (error) {
+        if (peerRef.current !== peer) return;
+        closePeer();
+        setErrorCode(cameraErrorFromApi(error));
+        setDetail(error instanceof ApiRequestError ? error.message : null);
+        setStatus("error");
+      }
+    },
+    [closePeer, videoRef],
+  );
 
   // Rời trang = đóng peer ngay để nhả slot duy nhất của relay cho người xem sau.
   useEffect(() => closePeer, [closePeer]);

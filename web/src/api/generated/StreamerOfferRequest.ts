@@ -12,4 +12,9 @@ type: string,
 /**
  * Nội dung SDP offer (văn bản).
  */
-sdp: string, };
+sdp: string, 
+/**
+ * Camera muốn xem (`id` trong cameras.toml của relay); bỏ trống ⇒ camera
+ * đầu tiên (tương thích client cũ). Camera lạ ⇒ relay trả 404.
+ */
+camera?: string, };

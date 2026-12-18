@@ -72,6 +72,7 @@ import type {
   SocialPostUpdateRequest,
   StatusResponse,
   StreamerAnswerResponse,
+  StreamerCamerasResponse,
   StreamerOfferRequest,
   SystemResponse,
   TaskDto,
@@ -687,6 +688,14 @@ export const api = {
   pushTest: () => requestJson<PushTestResponse>("/api/push/test", { method: "POST", body: {} }),
 
   // --- Camera (proxy signaling Bean Streamer, D33.8) ------------------------
+
+  /**
+   * Danh sách camera đã cấu hình trong `cameras.toml` của bean-streamer (D33.10):
+   * `id`, tên hiển thị và cờ đang có người xem. Danh sách rỗng nghĩa là relay
+   * chạy legacy `--rtsp-url` (một camera ẩn danh) hoặc chưa chạy.
+   */
+  streamerCameras: (signal?: AbortSignal) =>
+    requestJson<StreamerCamerasResponse>("/api/streamer/cameras", { signal }),
 
   /**
    * Trao đổi SDP: gửi offer của trình duyệt, nhận answer của relay. Bean giữ

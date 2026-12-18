@@ -67,7 +67,7 @@ use super::rest_social_post::{
     social_post_approve, social_post_create, social_post_delete, social_post_update,
     social_posts_list,
 };
-use super::rest_streamer::streamer_offer;
+use super::rest_streamer::{streamer_cameras, streamer_offer};
 use super::rest_tasks::{create_task, delete_task, list_tasks, update_task};
 use super::rest_update::update_check;
 use super::rest_usage_system::{system_info, usage_history};
@@ -132,6 +132,8 @@ pub fn build_router(state: WebState) -> AxumRouter {
         // D33.8: proxy signaling cho trang Camera — SDP offer đi qua Bean để cookie
         // phiên là hàng rào duy nhất trước relay không-auth; media vẫn P2P qua LAN.
         .route("/streamer/offer", post(streamer_offer))
+        // Đa camera: danh sách id/name phía relay để UI chọn trước khi offer.
+        .route("/streamer/cameras", get(streamer_cameras))
         // M39: phần cứng chỉ đọc — snapshot, lịch sử một metric, sự kiện cảnh báo.
         // RBAC tag `hardware-read`; module tắt ⇒ 404 JSON (rest_hardware.rs).
         .route("/hardware", get(hardware_snapshot))

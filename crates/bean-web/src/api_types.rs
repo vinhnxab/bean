@@ -2058,6 +2058,11 @@ pub struct StreamerOfferRequest {
     pub kind: String,
     /// Nội dung SDP offer (văn bản).
     pub sdp: String,
+    /// Camera muốn xem (`id` trong cameras.toml của relay); bỏ trống ⇒ camera
+    /// đầu tiên (tương thích client cũ). Camera lạ ⇒ relay trả 404.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub camera: Option<String>,
 }
 
 /// SDP answer relay trả về sau khi nối camera; client đặt làm remote description.
@@ -2070,6 +2075,27 @@ pub struct StreamerAnswerResponse {
     pub kind: String,
     /// Nội dung SDP answer (văn bản, kèm candidate của relay).
     pub sdp: String,
+}
+
+/// Một camera đã cấu hình phía relay, nguồn `GET /api/streamer/cameras`
+/// (proxy cùng nguồn gốc qua Bean — relay vẫn không-auth, D33.8).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StreamerCameraInfo {
+    /// Định danh ngắn (`id` trong cameras.toml) — client gửi lại trong offer.
+    pub id: String,
+    /// Tên hiển thị cho người dùng.
+    pub name: String,
+    /// Đang có phiên stream phục vụ (một slot mỗi camera) — camera khác vẫn xem được.
+    pub active: bool,
+}
+
+/// `GET /api/streamer/cameras` — danh sách camera đã cấu hình phía relay.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StreamerCamerasResponse {
+    /// Camera theo thứ tự cấu hình trong cameras.toml của relay.
+    pub cameras: Vec<StreamerCameraInfo>,
 }
 
 /// SDP offer do trình duyệt livestream sinh, forward nguyên văn tới bean-streamer

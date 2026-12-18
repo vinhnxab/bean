@@ -9,8 +9,9 @@ import {
 } from "./protocol";
 
 describe("cameraErrorFromApi", () => {
-  it("map 409/501/502/400/422 đúng mã nghiệp vụ", () => {
+  it("map 409/404/501/502/400/422 đúng mã nghiệp vụ", () => {
     expect(cameraErrorFromApi(new ApiRequestError(409, "relay_rejected", "x"))).toBe("busy");
+    expect(cameraErrorFromApi(new ApiRequestError(404, "camera_not_found", "x"))).toBe("cameraNotFound");
     expect(cameraErrorFromApi(new ApiRequestError(501, "relay_rejected", "x"))).toBe("notConfigured");
     expect(cameraErrorFromApi(new ApiRequestError(502, "relay_unreachable", "x"))).toBe("relayDown");
     expect(cameraErrorFromApi(new ApiRequestError(400, "invalid_offer", "x"))).toBe("invalidOffer");

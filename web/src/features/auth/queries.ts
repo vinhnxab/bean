@@ -86,6 +86,8 @@ export const queryKeys = {
   financeAging: ["finance", "aging"] as const,
   financeFx: (currency: string, date: string) => ["finance", "fx", currency, date] as const,
   financePeriods: ["finance", "periods"] as const,
+  /** Danh sách camera đã cấu hình trong bean-streamer (cameras.toml, D33.10). */
+  streamerCameras: ["streamer-cameras"] as const,
 };
 
 export function useAuth() {

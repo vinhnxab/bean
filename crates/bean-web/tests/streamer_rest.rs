@@ -1,5 +1,5 @@
-//! Black-box tests cho `POST /api/streamer/offer` — proxy signaling trang Camera
-//! (D33.8).
+//! Black-box tests cho `POST /api/streamer/offer` và `GET /api/streamer/cameras`
+//! — proxy signaling trang Camera (D33.8, đa camera cameras.toml).
 //!
 //! # Trọng tâm
 //!
@@ -7,6 +7,7 @@
 //! * offer hỏng (thiếu `type`, `sdp` rỗng) bị từ chối 400 **ngay tại Bean**,
 //!   không rờ relay;
 //! * relay trả answer 200 → proxy trả nguyên answer (JSON `{type,sdp}`);
+//! * `camera` trong body được forward nguyên đến relay (đa camera);
 //! * relay từ chối 409/501 → giữ nguyên mã HTTP, gói JSON lỗi `{code,message}`;
 //! * relay không chạy → 502 `relay_unreachable`, UI hiện hướng dẫn khởi động.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -158,8 +159,29 @@ async fn post_offer(app: &AxumRouter, cookie: &str, body: Value) -> (StatusCode,
     (status, json)
 }
 
+async fn get_cameras(app: &AxumRouter, cookie: Option<&str>) -> (StatusCode, Value) {
+    let mut builder = Request::builder()
+        .method("GET")
+        .uri("/api/streamer/cameras")
+        .header(header::HOST, "127.0.0.1:7878")
+        .header(header::ORIGIN, ORIGIN);
+    if let Some(cookie) = cookie {
+        builder = builder.header(header::COOKIE, format!("bean_session={cookie}"));
+    }
+    let request = builder.body(Body::empty()).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let payload = response.into_body().collect().await.unwrap().to_bytes();
+    let json: Value = serde_json::from_slice(&payload).unwrap_or(Value::Null);
+    (status, json)
+}
+
 fn offer_body() -> Value {
     json!({"type": "offer", "sdp": "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\n"})
+}
+
+fn offer_body_camera(camera: &str) -> Value {
+    json!({"type": "offer", "sdp": "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\n", "camera": camera})
 }
 
 #[tokio::test]
@@ -264,4 +286,92 @@ async fn relay_garbage_answer_is_bad_gateway() {
     let (status, payload) = post_offer(&fixture.app, &cookie, offer_body()).await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     assert_eq!(payload["code"], "relay_invalid_response");
+}
+
+#[tokio::test]
+async fn offer_camera_id_is_forwarded_to_relay() {
+    let server = MockServer::start().await;
+    let answer = json!({"type": "answer", "sdp": "v=0\r\n"});
+    // Relay phải NHẬN được id camera — mock chết nếu body không đúng camera này.
+    Mock::given(method("POST"))
+        .and(path("/api/offer"))
+        .and(body_json(offer_body_camera("som-ngoai")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(answer.clone()))
+        .mount(&server)
+        .await;
+    let fixture = build(server.uri().trim_start_matches("http://")).await;
+    let cookie = login(&fixture.app).await;
+
+    let (status, payload) = post_offer(&fixture.app, &cookie, offer_body_camera("som-ngoai")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(payload, answer);
+}
+
+#[tokio::test]
+async fn cameras_without_session_is_unauthorized() {
+    let fixture = build("127.0.0.1:1").await;
+    let (status, _) = get_cameras(&fixture.app, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn cameras_endpoint_proxies_relay_list() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/cameras"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "cameras": [
+                {"id": "cua-truoc", "name": "Camera cửa trước", "active": false},
+                {"id": "som-ngoai", "name": "som-ngoai", "active": true}
+            ]
+        })))
+        .mount(&server)
+        .await;
+    let fixture = build(server.uri().trim_start_matches("http://")).await;
+    let cookie = login(&fixture.app).await;
+
+    let (status, payload) = get_cameras(&fixture.app, Some(&cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    let cameras = payload["cameras"].as_array().unwrap();
+    assert_eq!(cameras.len(), 2);
+    assert_eq!(cameras[0]["id"], "cua-truoc");
+    assert_eq!(cameras[0]["name"], "Camera cửa trước");
+    assert_eq!(cameras[0]["active"], false);
+    assert_eq!(cameras[1]["id"], "som-ngoai");
+    assert_eq!(cameras[1]["active"], true);
+}
+
+#[tokio::test]
+async fn cameras_endpoint_relay_rejection_keeps_status() {
+    let server = MockServer::start().await;
+    // Relay chưa cấu hình camera ⇒ 501 — proxy giữ nguyên mã, gói chuẩn Bean.
+    Mock::given(method("GET"))
+        .and(path("/api/cameras"))
+        .respond_with(ResponseTemplate::new(501).set_body_json(json!({
+            "error": "media_pipeline_unavailable",
+            "detail": "No cameras configured."
+        })))
+        .mount(&server)
+        .await;
+    let fixture = build(server.uri().trim_start_matches("http://")).await;
+    let cookie = login(&fixture.app).await;
+
+    let (status, payload) = get_cameras(&fixture.app, Some(&cookie)).await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(payload["code"], "relay_rejected");
+    assert!(payload["message"].as_str().unwrap().contains("cameras"));
+}
+
+#[tokio::test]
+async fn cameras_endpoint_relay_down_is_bad_gateway() {
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let fixture = build(&format!("127.0.0.1:{port}")).await;
+    let cookie = login(&fixture.app).await;
+
+    let (status, payload) = get_cameras(&fixture.app, Some(&cookie)).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(payload["code"], "relay_unreachable");
 }

@@ -3,6 +3,12 @@
 # systemd --user, ĐÚNG MỘT instance. Binary nằm trong workspace bean
 # (target/release/bean-streamer, crate crates/bean-streamer).
 #
+# ĐA CAMERA: danh sách camera nằm trong ~/.config/bean-streamer/cameras.toml
+# ([[cameras]] với id/name/url/username/password_env — file KHÔNG chứa secret,
+# mật khẩu đặt trong env file này dưới tên biến được camera tham chiếu).
+# File chưa tồn tại hoặc rỗng ⇒ relay rơi về cấu hình legacy một camera
+# (BEAN_STREAMER_RTSP_URL) — cài đặt cũ không bao giờ vỡ.
+#
 # Vòng đời delegate sang systemctl --user để systemd làm supervisor duy nhất
 # (tự restart khi lỗi, log vào journald, sống sót khi đóng terminal) — cùng mẫu
 # với scripts/beanctl. Bean điều khiển dịch vụ này qua tool `streamer_status` /
@@ -72,8 +78,38 @@ env_template() {
 BEAN_STREAMER_RTSP_URL=rtsp://192.168.1.16:554/live
 BEAN_STREAMER_USERNAME=admin
 BEAN_STREAMER_CAMERA_PASSWORD=thay-mat-khau-camera-o-day
+# ĐA CAMERA: mỗi camera một biến mật khẩu riêng, cameras.toml tham chiếu qua tên
+# biến (vd password_env = "BEAN_STREAMER_CAM_CUA_TRUOC_PASSWORD"):
+# BEAN_STREAMER_CAM_CUA_TRUOC_PASSWORD=...
+# BEAN_STREAMER_CAM_SOM_NGOAI_PASSWORD=...
 ENVEOF
   chmod 0600 "$ENV_FILE"
+}
+
+cameras_template() {
+  # Chỉ chú thích, không có [[cameras]] thật — relay rơi về legacy cho tới khi
+  # người dùng điền camera đầu tiên. File KHÔNG chứa secret (0600 không cần).
+  cat >"$ENV_DIR/cameras.toml" <<'CAMEOF'
+# Bean Streamer — danh sách camera (KHÔNG chứa secret ở đây).
+# Bỏ chú thích và điền camera thật rồi chạy: streamerctl restart
+#
+# [[cameras]]
+# id = "cua-truoc"
+# name = "Camera cửa trước"
+# url = "rtsp://192.168.1.16:554/live"
+# username = "admin"
+# password_env = "BEAN_STREAMER_CAM_CUA_TRUOC_PASSWORD"
+#
+# [[cameras]]
+# id = "som-ngoai"
+# name = "Camera ngoài quán"
+# url = "rtsp://100.100.7.9:554/stream1"
+# username = "admin"
+# password_env = "BEAN_STREAMER_CAM_SOM_NGOAI_PASSWORD"
+#
+# Lưu ý: camera qua VPN (Tailscale 100.x) được chấp nhận; IP public thật bị chặn.
+CAMEOF
+  chmod 0644 "$ENV_DIR/cameras.toml"
 }
 
 cmd_install() {
@@ -88,6 +124,10 @@ cmd_install() {
   else
     chmod 0600 "$ENV_FILE"
     echo "==> Giữ nguyên $ENV_FILE đã có."
+  fi
+  if [ ! -f "$ENV_DIR/cameras.toml" ]; then
+    cameras_template
+    echo "==> Đã tạo $ENV_DIR/cameras.toml — bỏ chú thích để thêm camera (đa camera)."
   fi
   # Dọn bản binary cũ cài tay tại ~/.local/bin (trước khi tích hợp vào repo).
   if [ -x "$HOME/.local/bin/bean-streamer" ]; then
@@ -143,11 +183,13 @@ case "${1:-status}" in
     journalctl --user -u "$UNIT" "${@:--n 200}" --no-pager
     ;;
   run)
-    # Foreground cho debug: nạp env file rồi exec binary từ repo.
+    # Foreground cho debug: nạp env file rồi exec binary từ repo. --cameras-file
+    # luôn được truyền; file rỗng/không có thì relay tự rơi về legacy bên dưới.
     stop_manual
     if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
     [ -x "$BIN" ] || { echo "Chưa có $BIN — chạy: streamerctl install" >&2; exit 1; }
     exec "$BIN" \
+      --cameras-file "$ENV_DIR/cameras.toml" \
       --rtsp-url "${BEAN_STREAMER_RTSP_URL:?thiếu BEAN_STREAMER_RTSP_URL trong $ENV_FILE}" \
       --username "${BEAN_STREAMER_USERNAME:?thiếu BEAN_STREAMER_USERNAME}" \
       --password-env BEAN_STREAMER_CAMERA_PASSWORD

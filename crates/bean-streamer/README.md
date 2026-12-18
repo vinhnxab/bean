@@ -1,8 +1,35 @@
 # Bean Streamer
 
-Project Rust độc lập, một trường hợp hẹp duy nhất: relay **một camera RTSP (H.264 + audio khi camera có)** tới trình duyệt qua WebRTC. Đây không phải bản tái tạo GStreamer và không nhằm hỗ trợ mọi giao thức, codec hay pipeline media.
+Project Rust độc lập, một trường hợp hẹp duy nhất: relay **nhiều camera RTSP (H.264 + audio khi camera có)** tới trình duyệt qua WebRTC — mỗi camera một phiên độc lập (D33.10–D33.13). Đây không phải bản tái tạo GStreamer và không nhằm hỗ trợ mọi giao thức, codec hay pipeline media.
 
-Phạm vi MVP (cứng): 1 camera, 1 peer, RTP interleaved TCP, video H.264 + audio G.711/Opus pass-through hoặc AAC→PCMA transcode (D33.9). Không gồm PTZ, cấu hình camera, ghi hình, nhiều người xem, TURN, rtsps/TLS hay relay ra Internet.
+Phạm vi (cứng): N camera từ `cameras.toml` (mỗi camera **1 peer**, các camera khác nhau xem song song), RTP interleaved TCP, video H.264 + audio G.711/Opus pass-through hoặc AAC→PCMA transcode (D33.9), RTSP on-demand. Không gồm PTZ, ghi hình, nhiều người xem cùng một camera, NVR/nhận diện (Option C — cửa mở rộng, chưa làm), TURN, rtsps/TLS hay relay ra Internet.
+
+## Đa camera — `cameras.toml`
+
+Nguồn chân lý camera là `~/.config/bean-streamer/cameras.toml` (đối số `--cameras-file`), **không phải** bean.toml (D33.10):
+
+```toml
+[[cameras]]
+id = "cong"
+name = "Camera cổng"
+url = "rtsp://192.168.1.16:554/live"
+username = "operator"
+password_env = "CAMERA_PW_CONG"   # chỉ tên biến — giá trị nằm trong env file 0600
+
+[[cameras]]
+id = "san"
+name = "Camera sân"
+url = "rtsp://100.101.102.103:554/stream1"   # camera qua Tailscale (CGNAT 100.64/10 được phép)
+username = "viewer"
+password_env = "CAMERA_PW_SAN"
+```
+
+Quy tắc: `id` kebab-case duy nhất, `url` phải là `rtsp://` và host là IP
+private/loopback/CGNAT (IP public bị từ chối lúc khởi động). File thiếu/rỗng/sai
+cú pháp ⇒ relay rơi về legacy `--rtsp-url` một camera (warn trong log — D33.12).
+Offer không mang `camera` ⇒ camera đầu tiên; camera lạ ⇒ `404 camera_not_found`;
+không camera nào cấu hình ⇒ `501` như cũ. `GET /api/cameras` trả danh sách
+(id, name, active) cho bean proxy ra UI.
 
 ## Kiến trúc
 
@@ -11,8 +38,9 @@ Camera RTSP ──TCP──▶ rtsp_client ──RTP──▶ h264 (depacketize 
                                    └──RTP──▶ audio (AAC→PCMA / pass-through) ──┘
 ```
 
-- `src/main.rs`: HTTP server Axum cổng 8765 (mặc định `127.0.0.1`). `POST /api/offer` nhận SDP offer, trả SDP answer; khóa **một session duy nhất** (session thứ hai nhận `409 session_active`). Không có `--rtsp-url` ⇒ endpoint trả `501` fail-closed.
-- `src/rtsp.rs`: parse URL `rtsp://` (từ chối `rtsps://` và URL có username/password) + guardrail IP private/loopback.
+- `src/main.rs`: HTTP server Axum cổng 8765 (mặc định `127.0.0.1`). `POST /api/offer` nhận SDP offer, trả SDP answer; khóa **một session mỗi camera** (offer thứ hai cho cùng camera nhận `409`, camera khác vẫn xem được — D33.11). Không có camera nào cấu hình ⇒ endpoint trả `501` fail-closed; camera lạ ⇒ `404 camera_not_found`. `GET /api/cameras` trả danh sách camera.
+- `src/cameras.rs`: parse/validate `cameras.toml` (id kebab-case duy nhất, URL `rtsp://`, `password_env` chỉ là tên biến) + resolve camera, fallback về legacy khi file thiếu/rỗng (D33.12).
+- `src/rtsp.rs`: parse URL `rtsp://` (từ chối `rtsps://` và URL có username/password) + guardrail IP private/loopback/CGNAT 100.64/10 (Tailscale — D33.13).
 - `src/rtsp_client.rs`: RTSP 1.0 async — `OPTIONS → DESCRIBE (SDP) → SETUP video (interleaved=0-1) → SETUP audio (interleaved=2-3, best-effort — lỗi chỉ giảm về video-only) → PLAY`; đọc frame interleaved `$<ch:1><len:2>` cùng socket; **Digest MD5 (qop=auth) và Basic auth**; credential qua `CredentialSource` — chuẩn bị sẵn lúc startup (`--password-env`) hoặc prompt ẩn per-challenge; tách reader task riêng **không bao giờ bị cancel giữa chừng frame** (tránh desync stream).
 - `src/rtp_h264.rs`: parser RTP v2 (CSRC/extension/padding) + phân loại H.264 single-NAL/FU-A.
 - `src/audio.rs`: parser `m=audio` của SDP camera (ưu tiên **Opus > PCMA > PCMU** pass-through; **AAC/MPEG4-GENERIC** transcode) + ingest audio: AAC decode **thuần Rust** bằng symphonia (AU RFC 3640) → downmix mono → linear resample về 8 kHz → a-law G.711 (bảng đối chiếu Sun g711.c). Audio **best-effort**: mọi lỗi chỉ warn + drop packet, không bao giờ làm chết stream video.
@@ -29,10 +57,12 @@ cargo run
 
 Mở `http://127.0.0.1:8765/`. Chưa cấu hình camera: endpoint trả 501 có chủ ý.
 
-Với camera thật (chỉ private/loopback; host trỏ ra public sẽ bị từ chối lúc khởi động):
+Với camera thật (chỉ private/loopback/CGNAT; host trỏ ra public sẽ bị từ chối lúc khởi động):
 
 ```sh
 cargo run -- --rtsp-url rtsp://192.168.1.20/live --username operator --password-env CAMERA_PW
+# hoặc nhiều camera:
+cargo run -- --cameras-file ~/.config/bean-streamer/cameras.toml
 ```
 
 Mật khẩu camera đọc **một lần lúc startup** từ biến môi trường khai báo qua `--password-env` (biến rỗng/chưa đặt ⇒ cảnh báo và rơi về prompt per-challenge; thông tin đăng nhập không bao giờ nằm trong URL, log hay `Debug` output). Không có flag ⇒ hỏi mật khẩu **ẩn ký tự** một lần lúc startup (Enter để bỏ qua).
@@ -68,7 +98,7 @@ scripts/streamerctl stop
 scripts/streamerctl run         # foreground, debug — KHÔNG qua systemd
 ```
 
-Cấu hình (URL camera, username, **mật khẩu**) nằm trong `~/.config/bean-streamer/env` (quyền `0600`, tạo lúc `install`). Điền giá trị thật rồi `streamerctl restart`. Secret không nằm trong script hay unit file; journal không in giá trị.
+Cấu hình (URL camera, username, **mật khẩu**) nằm trong `~/.config/bean-streamer/env` (quyền `0600`, tạo lúc `install`); danh sách nhiều camera nằm trong `~/.config/bean-streamer/cameras.toml` (template chỉ chú thích được sinh sẵn lúc `install`). Điền giá trị thật rồi `streamerctl restart`. Secret không nằm trong script hay unit file; journal không in giá trị.
 
 Bật chạy cùng phiên đăng nhập (user service tắt khi logout nếu không linger):
 
@@ -137,7 +167,7 @@ ba đường: candidate IP thật, offer `.local` (nối qua prflx), và prflx-o
 
 ## Kiểm thử và xác minh
 
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` — **đã chạy, 40/40 test pass** (36 unit — gồm 12 test audio — + 3 loopback ICE + 1 đọc offer thật của Chrome).
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` — **đã chạy, 62/62 test pass** (52 unit — gồm 12 test audio, 8 test cameras.toml — + 6 test main (offer/cameras/fallback) + 3 loopback ICE + 1 đọc offer thật của Chrome).
 - Test phủ: parse URL/guardrail IP, RTP header (padding/extension/CSRC), phân loại NAL/FU-A, ráp FU-A + ranh giới frame + chèn SPS/PPS + seq gap, Digest auth khớp ví dụ RFC 2617, Basic base64, parse challenge quote/unquote, parse SDP (control `*`/relative/absolute, chọn PT H264), parse response head; audio — parse SDP audio + thứ tự ưu tiên codec + fmtp AAC, AU RFC 3640 (kể cả payload lỗi), anchor a-law + ranh giới segment, resampler (hằng số đúng qua chunk, đúng tỉ lệ 44.1k→8k).
 - **Loopback WebRTC** (`tests/ice_loopback.rs`): webrtc-rs peer nối được `handle_offer` qua 3 đường — candidate IP thật, mDNS `.local` (QueryAndGather), và **prflx-only** (offer bị strip hết candidate). Fixa `tests/fixtures/chrome_offer.sdp` là offer thật do headless Chrome sinh ra; `tests/chrome_offer.rs` khẳng định answer không reject m-line, không lộ `.local`, còn H264.
 - E2E với Chrome thật qua probe (mục Debug ở trên): connected + zombie recovery đã xác minh.

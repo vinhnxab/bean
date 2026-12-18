@@ -45,11 +45,22 @@ pub fn parse_endpoint(input: &str) -> Result<RtspEndpoint, &'static str> {
 
 /// Reject endpoints which resolve syntactically to public addresses. This is a guardrail,
 /// not DNS resolution or a complete SSRF defense; network ingest is not enabled in this MVP.
+///
+/// CGNAT `100.64.0.0/10` được chấp nhận: dải này không định tuyến trên Internet
+/// công cộng và là không gian địa chỉ của VPN wireguard-style (Tailscale dùng
+/// 100.x) — camera "cloud" đi qua VPN (quyết định camera-từ-xa 2026-12) nối về
+/// Bean bằng địa chỉ này. IP public thật vẫn bị chặn.
 pub fn is_private_or_loopback_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+        IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local() || is_cgnat(v4),
         IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
     }
+}
+
+/// Dải CGNAT `100.64.0.0/10` (RFC 6598) — 100.64.0.0 ..= 100.127.255.255.
+fn is_cgnat(v4: std::net::Ipv4Addr) -> bool {
+    let octets = v4.octets();
+    octets[0] == 100 && (octets[1] & 0b1100_0000) == 0b0100_0000
 }
 
 #[cfg(test)]
@@ -82,6 +93,26 @@ mod tests {
         assert!(is_private_or_loopback_ip(Ipv4Addr::new(10, 0, 0, 1).into()));
         assert!(is_private_or_loopback_ip(Ipv4Addr::LOCALHOST.into()));
         assert!(!is_private_or_loopback_ip(Ipv4Addr::new(8, 8, 8, 8).into()));
+        // CGNAT 100.64/10: Tailscale dùng 100.x.y.z — camera qua VPN phải được nối.
+        assert!(is_private_or_loopback_ip(
+            Ipv4Addr::new(100, 64, 0, 1).into()
+        ));
+        assert!(is_private_or_loopback_ip(
+            Ipv4Addr::new(100, 100, 7, 9).into()
+        ));
+        assert!(is_private_or_loopback_ip(
+            Ipv4Addr::new(100, 127, 255, 255).into()
+        ));
+        // Ngoài dải: 100.128.0.0 không phải CGNAT, 100.0.0.1/100.63.x cũng không.
+        assert!(!is_private_or_loopback_ip(
+            Ipv4Addr::new(100, 128, 0, 0).into()
+        ));
+        assert!(!is_private_or_loopback_ip(
+            Ipv4Addr::new(100, 63, 0, 1).into()
+        ));
+        assert!(!is_private_or_loopback_ip(
+            Ipv4Addr::new(100, 0, 0, 1).into()
+        ));
         assert!(is_private_or_loopback_ip(Ipv6Addr::LOCALHOST.into()));
         assert!(!is_private_or_loopback_ip(
             "2001:4860:4860::8888".parse().unwrap()

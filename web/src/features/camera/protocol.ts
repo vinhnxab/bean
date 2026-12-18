@@ -13,6 +13,7 @@ import type { MessageKey } from "@/i18n/vi";
 export type CameraErrorCode =
   | "busy"
   | "notConfigured"
+  | "cameraNotFound"
   | "relayDown"
   | "invalidOffer"
   | "connectionLost"
@@ -29,6 +30,10 @@ export function cameraErrorFromApi(error: unknown): CameraErrorCode {
       return "busy";
     case 501:
       return "notConfigured";
+    case 404:
+      // Đa camera (D33.10): id trong offer không khớp cameras.toml — UI mặc định
+      // hiển thị lại danh sách nên hiếm khi gặp, phòng khi danh sách đã lỗi thời.
+      return "cameraNotFound";
     case 502:
       return "relayDown";
     case 400:
@@ -88,6 +93,7 @@ export function waitIceGathering(peer: IceGatheringSource, timeoutMs: number): P
 export const CAMERA_ERROR_KEY: Record<CameraErrorCode, MessageKey> = {
   busy: "camera.errorBusy",
   notConfigured: "camera.errorNotConfigured",
+  cameraNotFound: "camera.errorCameraNotFound",
   relayDown: "camera.errorRelayDown",
   invalidOffer: "camera.errorInvalidOffer",
   connectionLost: "camera.errorConnectionLost",
