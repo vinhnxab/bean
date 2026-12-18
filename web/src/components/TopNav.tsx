@@ -1,5 +1,5 @@
-import { LogOutIcon, MenuIcon, PanelRightIcon } from "lucide-react";
-import { useNavigate } from "react-router";
+import { BookOpenIcon, LogOutIcon, MenuIcon, PanelRightIcon } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { BeanAvatar } from "@/components/brand/BeanAvatar";
 import { LanguageToggle } from "@/components/LanguageToggle";
@@ -40,7 +40,11 @@ export function TopNav({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const location = useLocation();
   const logout = useLogout();
+  // Docs chuyển từ sidebar trái lên top nav (2026-12-17): mục ít dùng, tách khỏi
+  // danh sách điều hướng chính để sidebar gọn; icon giữ màu đậm hơn khi đang ở /docs.
+  const docsActive = location.pathname.startsWith("/docs");
 
   async function signOut() {
     await logout.mutateAsync();
@@ -84,6 +88,16 @@ export function TopNav({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
+        <Link
+          to="/docs"
+          className={`flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-accent ${
+            docsActive ? "bg-accent text-foreground" : "text-muted-foreground"
+          }`}
+          aria-label={t("nav.docs")}
+          title={t("nav.docs")}
+        >
+          <BookOpenIcon className="size-4" aria-hidden="true" />
+        </Link>
         <LanguageToggle />
         {/* Icon trơn: top nav là hàng công cụ toàn icon, nhãn chữ sẽ phá nhịp —
             `aria-label` của `ThemeToggle` vẫn nói đủ "Chuyển sang giao diện sáng". */}

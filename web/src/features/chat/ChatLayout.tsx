@@ -1,6 +1,5 @@
 import {
   ActivityIcon,
-  BookOpenIcon,
   BrainIcon,
   CalendarClockIcon,
   CpuIcon,
@@ -75,7 +74,6 @@ const NAV_ITEMS: { to: string; labelKey: MessageKey; icon: LucideIcon; end?: boo
   { to: "/status", labelKey: "nav.status", icon: ActivityIcon },
   { to: "/hardware", labelKey: "nav.hardware", icon: CpuIcon },
   { to: "/files", labelKey: "nav.files", icon: FileCodeIcon },
-  { to: "/docs", labelKey: "nav.docs", icon: BookOpenIcon },
 ];
 
 /**
