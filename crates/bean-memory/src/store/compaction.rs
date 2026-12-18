@@ -96,7 +96,32 @@ pub(crate) async fn compact_via(
 
     let stored = store.list_messages(session, None, 0).await?;
     let messages: Vec<Message> = stored.iter().map(|row| row.message.clone()).collect();
-    if estimate_tokens(&messages) <= trigger {
+    // Đo token: ưu tiên API đếm chính xác của provider (M44, D41) thay cho ước lượng
+    // `chars/4` — lệch đáng kể với tiếng Việt. Fail-open: API đếm lỗi/không có
+    // (FakeProvider, provider cũ) thì lùi về heuristic — compaction không bao giờ
+    // được chết vì thiếu API đếm. Truyền tools rỗng là chủ đích (compact_via không
+    // có registry): số đếm có thể thấp hơn thực tế một lượng token của tool schemas.
+    let heuristic = estimate_tokens(&messages);
+    let total = match llm.count_tokens("", &messages, &[]).await {
+        Ok(tokens) => {
+            tracing::debug!(
+                session = %session,
+                exact = tokens,
+                heuristic,
+                "compaction: đo token context"
+            );
+            tokens
+        }
+        Err(err) => {
+            tracing::debug!(
+                session = %session,
+                error = %err,
+                "compaction: không đếm token chính xác được — dùng ước lượng chars/4"
+            );
+            heuristic
+        }
+    };
+    if total <= trigger {
         return Ok(());
     }
 

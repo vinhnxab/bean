@@ -127,6 +127,28 @@ pub trait LlmProvider: Send + Sync + fmt::Debug {
         Ok(response_to_stream(response))
     }
 
+    /// Đếm token input chính xác cho một context, nếu provider có API đếm (M44, D41).
+    ///
+    /// Dùng cho quyết định compaction (70% ngân sách) thay cho ước lượng `chars/4`
+    /// (agents.md mục 8.2) — với tiếng Việt, ước lượng `chars/4` thường lệch đáng kể.
+    /// Mặc định trả [`LlmError::Unsupported`]: caller phải fallback về ước lượng
+    /// (fail-open). API đếm của Anthropic miễn phí và không sinh completion.
+    ///
+    /// # Errors
+    /// [`LlmError::Unsupported`] khi provider không có API đếm; lỗi mạng/HTTP khác
+    /// giống [`LlmProvider::chat`].
+    async fn count_tokens(
+        &self,
+        system: &str,
+        messages: &[Message],
+        tools: &[ToolSpec],
+    ) -> Result<u64, LlmError> {
+        let _ = (system, messages, tools);
+        Err(LlmError::Unsupported(
+            "provider không có API đếm token".to_string(),
+        ))
+    }
+
     /// Tên provider, dùng cho log và `/api/status`.
     fn name(&self) -> &'static str;
 }

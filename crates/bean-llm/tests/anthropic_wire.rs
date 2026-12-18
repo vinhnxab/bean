@@ -385,3 +385,64 @@ async fn rate_limited_without_retry_header_returns_error() {
         "429 phải được retry đúng 3 lần rồi mới trả lỗi"
     );
 }
+
+#[tokio::test]
+async fn count_tokens_hits_count_endpoint_without_max_tokens() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages/count_tokens"))
+        .and(header("x-api-key", API_KEY))
+        .and(header("anthropic-version", "2023-06-01"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "input_tokens": 1_234 })))
+        .mount(&server)
+        .await;
+
+    let provider = provider_for(&server);
+    let tools = [ToolSpec::new(
+        "read_file",
+        "Đọc file",
+        json!({ "type": "object", "properties": { "path": { "type": "string" } } }),
+    )];
+    let messages = [Message::user("xin chào")];
+    let tokens = provider
+        .count_tokens("bạn là trợ lý", &messages, &tools)
+        .await
+        .unwrap();
+    assert_eq!(tokens, 1_234);
+
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(
+        requests.len(),
+        1,
+        "count_tokens không được retry khi thành công"
+    );
+    let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert!(
+        body.get("messages").is_some(),
+        "body phải có messages: {body}"
+    );
+    assert_eq!(body["system"], "bạn là trợ lý");
+    assert!(body.get("tools").is_some(), "body phải có tools: {body}");
+    assert!(
+        body.get("max_tokens").is_none(),
+        "API đếm không nhận max_tokens — phải bị xoá khỏi body: {body}"
+    );
+}
+
+#[tokio::test]
+async fn count_tokens_missing_field_is_decode_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages/count_tokens"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "unexpected": true })))
+        .mount(&server)
+        .await;
+
+    let provider = provider_for(&server);
+    let messages = [Message::user("xin chào")];
+    let err = provider
+        .count_tokens("s", &messages, &[])
+        .await
+        .unwrap_err();
+    assert!(matches!(err, LlmError::Decode(_)), "{err:?}");
+}

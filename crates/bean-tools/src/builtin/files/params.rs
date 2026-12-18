@@ -104,3 +104,39 @@ pub struct EditFileParams {
     /// Chuỗi thay thế.
     pub new: String,
 }
+
+/// Vá nhiều hunk/nhiều file trong một lần gọi (D41).
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+/// Vá NHIỀU file cùng lúc, mỗi file nhiều hunk thay thế.
+///
+/// Mỗi hunk `old` phải xuất hiện đúng một lần trong nội dung file tại thời điểm áp;
+/// các hunk áp theo thứ tự nên hunk sau nhìn thấy kết quả của hunk trước.
+/// Patch là NGUYÊN TỬ: chỉ khi mọi hunk khớp thì mới ghi; có bất kỳ hunk sai thì
+/// không file nào bị đổi. Tạo file mới hoặc ghi đè toàn bộ: dùng `write_file`.
+pub struct ApplyPatchParams {
+    /// Danh sách file cần vá (tối đa 10 file, không trùng đường dẫn).
+    pub files: Vec<PatchFileParams>,
+}
+
+/// Vá một file trong patch.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+/// Vá một file: áp các hunk theo thứ tự trên nội dung hiện có.
+pub struct PatchFileParams {
+    /// Đường dẫn tương đối với workspace, ví dụ `src/main.rs`. File phải đã tồn tại.
+    pub path: String,
+    /// Các hunk áp theo thứ tự, mỗi hunk thay lần xuất hiện duy nhất của `old` bằng `new`.
+    pub hunks: Vec<PatchHunkParams>,
+}
+
+/// Một hunk thay thế trong patch.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+/// Thay lần xuất hiện duy nhất của `old` bằng `new`.
+pub struct PatchHunkParams {
+    /// Chuỗi hiện tại cần thay — phải duy nhất trong file; kèm đủ dòng ngữ cảnh quanh nó để chắc chắn duy nhất.
+    pub old: String,
+    /// Chuỗi thay thế (chuỗi rỗng = xoá).
+    pub new: String,
+}

@@ -49,6 +49,9 @@ pub enum LlmError {
     /// Lượt gọi bị huỷ (người dùng bấm Dừng / Ctrl-C).
     #[error("lượt gọi đã bị huỷ")]
     Cancelled,
+    /// Provider không hỗ trợ tính năng này (vd API đếm token).
+    #[error("provider không hỗ trợ: {0}")]
+    Unsupported(String),
     /// Lỗi nội bộ khác.
     #[error("lỗi nội bộ: {0}")]
     Internal(String),

@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use bean_types::llm::{LlmDelta, LlmResponse, LlmToolCallDelta, StopReason, Usage};
 use bean_types::message::Role;
-use bean_types::{ToolCall, ToolSpec};
+use bean_types::{Message, ToolCall, ToolSpec};
 
 use crate::schema::sanitize_tool_schema;
 use crate::stream::{SseEvent, SseEventParser, decode_sse};
@@ -204,6 +204,70 @@ impl LlmProvider for AnthropicProvider {
             response,
             AnthropicStreamParser::default(),
         )))
+    }
+
+    async fn count_tokens(
+        &self,
+        system: &str,
+        messages: &[Message],
+        tools: &[ToolSpec],
+    ) -> Result<u64, LlmError> {
+        // Dựng body giống lượt chat (gồm cả tools — số đếm phải phản ánh đúng
+        // context gửi cho model), rồi bỏ `max_tokens`: API đếm không nhận trường
+        // này, gửi thừa có thể bị 400.
+        let req = ChatRequest {
+            system,
+            messages,
+            tools,
+            max_tokens: 1,
+        };
+        let mut body = build_request_body(&req, &self.model, false)?;
+        if let Some(obj) = body.as_object_mut() {
+            obj.remove("max_tokens");
+        }
+        // `self.endpoint` luôn kết thúc `/v1/messages` (xem `endpoint_url`).
+        let endpoint = format!("{}/count_tokens", self.endpoint);
+        let client = self.client.clone();
+        let api_key = self.api_key.clone();
+
+        retry::retry_with_backoff(retry::BASE_DELAY, retry::MAX_RETRIES, move || {
+            let body = body.clone();
+            let api_key = api_key.clone();
+            let endpoint = endpoint.clone();
+            let client = client.clone();
+            async move {
+                let response = client
+                    .post(&endpoint)
+                    .header("x-api-key", api_key.expose_secret())
+                    .header("anthropic-version", API_VERSION)
+                    .json(&body)
+                    .send()
+                    .await
+                    .map_err(http::to_transport_error)?;
+
+                let status = response.status();
+                let retry_after = http::parse_retry_after(response.headers());
+                let text = response
+                    .text()
+                    .await
+                    .map_err(|err| LlmError::Transport(err.to_string()))?;
+
+                if status.as_u16() == 429 {
+                    return Err(LlmError::RateLimited { retry_after });
+                }
+                if !status.is_success() {
+                    return Err(LlmError::HttpStatus {
+                        status: status.as_u16(),
+                        body: http::truncate_body(&text),
+                    });
+                }
+                let wire: WireCountTokens = serde_json::from_str(&text).map_err(|err| {
+                    LlmError::Decode(format!("phản hồi count_tokens sai định dạng: {err}"))
+                })?;
+                Ok(wire.input_tokens)
+            }
+        })
+        .await
     }
 
     fn name(&self) -> &'static str {
@@ -536,6 +600,12 @@ fn tool_to_wire(tool: &ToolSpec) -> Value {
         "description": tool.description,
         "input_schema": parameters,
     })
+}
+
+/// Phản hồi của `POST /v1/messages/count_tokens` (M44, D41).
+#[derive(Deserialize)]
+struct WireCountTokens {
+    input_tokens: u64,
 }
 
 #[derive(Deserialize)]

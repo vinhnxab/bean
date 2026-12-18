@@ -3,6 +3,7 @@
 //! * **M3** — nhóm `files`: [`read_file`], [`list_dir`], [`glob`], [`grep`] (Safe),
 //!   [`write_file`], [`edit_file`] (Confirm). Đều nhận `offset`/`limit` để đọc tiếp
 //!   khi kết quả dài.
+//! * **D41** — `apply_patch` (Confirm): vá nhiều hunk/nhiều file nguyên tử trong MỘT lần gọi.
 //! * **M4** — nhóm `shell`: `run_shell` (Confirm, sandbox).
 //! * **M7** — nhóm `web`: `web_fetch`, `web_search`.
 //! * **M5/M6** — nhóm `memory`/`skills`: `memory_save`/`memory_search`, `load_skill`/`create_skill`.
@@ -26,6 +27,7 @@ pub fn file_tools() -> Vec<Arc<dyn Tool>> {
         files::tool::grep(),
         files::tool::write_file(),
         files::tool::edit_file(),
+        files::tool::apply_patch(),
     ]
 }
 

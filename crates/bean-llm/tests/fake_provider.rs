@@ -167,6 +167,20 @@ fn is_object_safe_for_arc_dyn() {
     assert_eq!(provider.name(), "fake");
 }
 
+#[tokio::test]
+async fn count_tokens_is_unsupported_and_not_retryable() {
+    // M44/D41: FakeProvider không có API đếm — caller phải fallback về ước lượng
+    // `chars/4` (fail-open), và lỗi này không bao giờ được retry.
+    let provider = FakeProvider::echo();
+    let messages = [Message::user("x")];
+    let err = provider
+        .count_tokens("s", &messages, &[])
+        .await
+        .unwrap_err();
+    assert!(matches!(err, LlmError::Unsupported(_)), "{err:?}");
+    assert!(!err.is_retryable());
+}
+
 #[test]
 fn retry_classification_follows_spec() {
     assert!(LlmError::Transport("mất mạng".to_string()).is_retryable());

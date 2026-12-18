@@ -1267,3 +1267,20 @@ trong thiết kế API, không phải chỉ quy ước); `make check` xanh.
 **Ranh giới đã báo người dùng (duyệt 2026-12-17):** CRM giai đoạn 1 không gửi gì ra ngoài
 (D40.4), không xoá (D40.3), không bulk-read (D40.2); công nợ thuộc kế toán (M41) và hợp đồng
 thuộc pháp lý (M42) — CRM chỉ tham chiếu trong ghi chú.
+
+## 41. `apply_patch` đa hunk nguyên tử + `count_tokens` chuẩn (D41.x — 2026-12-18, milestone M44)
+
+Hai nâng cấp chất lượng cho vòng lặp lập trình, cùng nhằm thu hẹp khoảng cách giữa Bean và các
+coding agent kiểu Codex/Cline khi sửa code thật:
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D41.1 | Tool `apply_patch` **nguyên tử**: vá nhiều hunk/nhiều file trong MỘT lần gọi; mỗi hunk `old` phải xuất hiện đúng một lần **tại thời điểm áp** (hunk sau thấy kết quả hunk trước); đọc hết → tính hết → chỉ ghi khi mọi hunk khớp; ghi lỗi giữa chừng báo `written` để rollback qua `rollback_workspace`. Trần: 10 file, 50 hunk, 200.000 ký tự. Risk `Confirm` + tag `dev-write` (RBAC như `write_file`/`edit_file`); output **không** bọc untrusted (nội dung do agent tự tạo, không phải nguồn ngoài); thẻ xác nhận D27 mô phỏng hunk + diff bounded 30 dòng/file, cắt 6.000 ký tự | `edit_file` một chuỗi duy nhất khiến model lặp lại thất bại "chuỗi không duy nhất" (pitfall 22.3) — đây là khoảng cách lớn nhất với các coding agent kiểu Codex; nguyên tử hoá nhiều thay đổi trong một confirm giảm cả số lần duyệt lẫn nguy cơ trạng thái nửa vời | Trần 10 file/50 hunk là đủ cho một lần sửa có chủ đích; patch lớn hơn nên tách nhiều lần gọi để người dùng duyệt từng phần |
+| D41.2 | `count_tokens` trên trait `LlmProvider`: mặc định trả `LlmError::Unsupported` (fail-open); Anthropic cài qua `POST /v1/messages/count_tokens` (body tái dùng `build_request_body` bỏ `max_tokens`, gồm cả tools); `compact_via` ưu tiên số đếm chính xác, lỗi thì lùi heuristic `chars/4`; truyền tools rỗng là **chủ đích** (`compact_via` không có registry — số đếm có thể thấp hơn thực tế một lượng token tool schemas); API miễn phí, không sinh completion; `Unsupported` không retry | Heuristic `chars/4` lệch đủ gây compaction sớm/muộn; số đếm chính xác của provider cho biết chính xác khi nào cần tóm tắt | Compaction không thấy tool schemas nên có thể giữ nhiều hơn ngân sách thật một lượng nhỏ — chấp nhận, fail-open về heuristic đảm bảo không bao giờ vỡ vòng lặp |
+
+**Kiểm chứng:** `bean-tools` 11 test unit cho patch (đa hunk thấy kết quả hunk trước, `old`
+không duy nhất bị từ chối, trần file/hunk/ký tự, ghi lỗi giữa chừng báo `written`);
+`bean-security` integration `file_tools` +4 test (path jail, RBAC tag, thẻ xác nhận D27);
+`bean-llm` +2 test wire (`count_tokens` gọi đúng endpoint/body, `Unsupported` không retry) +1
+test `FakeProvider`; `bean-memory` compaction dùng số đếm chính xác khi có, lùi heuristic khi
+`Unsupported`; `make check-rust` xanh toàn workspace.

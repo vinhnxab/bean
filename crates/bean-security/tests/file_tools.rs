@@ -125,3 +125,160 @@ async fn file_tool_risks_match_spec() {
     assert_eq!(reg.get("write_file").unwrap().risk(&empty), Risk::Confirm);
     assert_eq!(reg.get("edit_file").unwrap().risk(&empty), Risk::Confirm);
 }
+
+// --- D41: `apply_patch` — vá nhiều hunk/nhiều file, nguyên tử ---
+
+#[tokio::test]
+async fn apply_patch_multi_file_multi_hunk_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    let reg = files_registry(&dir);
+    call(
+        &reg,
+        "write_file",
+        serde_json::json!({"path": "a.txt", "content": "AA\nBB\n"}),
+    )
+    .await
+    .unwrap();
+    call(
+        &reg,
+        "write_file",
+        serde_json::json!({"path": "sub/b.txt", "content": "con mèo\n"}),
+    )
+    .await
+    .unwrap();
+
+    let out = call(
+        &reg,
+        "apply_patch",
+        serde_json::json!({"files": [
+            {"path": "a.txt", "hunks": [
+                {"old": "AA", "new": "XX"},
+                {"old": "XX\nBB", "new": "YY\nZZ"}
+            ]},
+            {"path": "sub/b.txt", "hunks": [
+                {"old": "con mèo", "new": "con chó"}
+            ]}
+        ]}),
+    )
+    .await
+    .unwrap();
+    assert!(out.contains("đã áp 3 hunk vào 2 file"), "{out}");
+
+    let a = call(
+        &reg,
+        "read_file",
+        serde_json::json!({"path": "a.txt", "limit": 100}),
+    )
+    .await
+    .unwrap();
+    assert!(
+        a.contains("YY") && a.contains("ZZ") && !a.contains("AA"),
+        "{a}"
+    );
+    let b = call(
+        &reg,
+        "read_file",
+        serde_json::json!({"path": "sub/b.txt", "limit": 100}),
+    )
+    .await
+    .unwrap();
+    assert!(b.contains("con chó") && !b.contains("con mèo"), "{b}");
+}
+
+#[tokio::test]
+async fn apply_patch_is_atomic_on_mismatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let reg = files_registry(&dir);
+    call(
+        &reg,
+        "write_file",
+        serde_json::json!({"path": "a.txt", "content": "gốc a\n"}),
+    )
+    .await
+    .unwrap();
+    call(
+        &reg,
+        "write_file",
+        serde_json::json!({"path": "b.txt", "content": "gốc b\n"}),
+    )
+    .await
+    .unwrap();
+
+    // Hunk của file 2 sai (`old` không có) → patch lỗi, không file nào bị đổi.
+    let err = call(
+        &reg,
+        "apply_patch",
+        serde_json::json!({"files": [
+            {"path": "a.txt", "hunks": [{"old": "gốc a", "new": "đã sửa a"}]},
+            {"path": "b.txt", "hunks": [{"old": "chuỗi này không tồn tại", "new": "x"}]}
+        ]}),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(err, bean_tools::ToolError::InvalidArgs(_)),
+        "{err:?}"
+    );
+
+    let a = call(
+        &reg,
+        "read_file",
+        serde_json::json!({"path": "a.txt", "limit": 100}),
+    )
+    .await
+    .unwrap();
+    assert!(a.contains("gốc a") && !a.contains("đã sửa a"), "{a}");
+    let b = call(
+        &reg,
+        "read_file",
+        serde_json::json!({"path": "b.txt", "limit": 100}),
+    )
+    .await
+    .unwrap();
+    assert!(b.contains("gốc b"), "{b}");
+}
+
+#[tokio::test]
+async fn apply_patch_risk_is_confirm() {
+    let dir = tempfile::tempdir().unwrap();
+    let reg = files_registry(&dir);
+    let tool = reg.get("apply_patch").unwrap();
+    assert_eq!(tool.risk(&serde_json::json!({})), Risk::Confirm);
+}
+
+#[tokio::test]
+async fn apply_patch_rejects_duplicate_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let reg = files_registry(&dir);
+    call(
+        &reg,
+        "write_file",
+        serde_json::json!({"path": "a.txt", "content": "gốc\n"}),
+    )
+    .await
+    .unwrap();
+
+    let err = call(
+        &reg,
+        "apply_patch",
+        serde_json::json!({"files": [
+            {"path": "a.txt", "hunks": [{"old": "gốc", "new": "đổi 1"}]},
+            {"path": "a.txt", "hunks": [{"old": "gốc", "new": "đổi 2"}]}
+        ]}),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(err, bean_tools::ToolError::InvalidArgs(_)),
+        "{err:?}"
+    );
+
+    let a = call(
+        &reg,
+        "read_file",
+        serde_json::json!({"path": "a.txt", "limit": 100}),
+    )
+    .await
+    .unwrap();
+    assert!(a.contains("gốc") && !a.contains("đổi"), "{a}");
+}

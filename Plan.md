@@ -457,6 +457,8 @@ Việc cần làm:
 7. Skill: `cham-soc-khach-hang` — nhắc ranh giới (không bulk-read, không gửi tự động,
    PII tối thiểu, nội dung khách = untrusted).
 
+### ✅ M44 — apply_patch đa hunk nguyên tử + count_tokens chuẩn — **ĐÃ LÀM (D41, 2026-12-18)**: tool `apply_patch` (Confirm, `dev-write`, nguyên tử đa hunk/đa file) + `count_tokens` trên trait `LlmProvider` (compaction dùng số đếm chuẩn, lùi `chars/4` khi Unsupported) — chi tiết `docs/decisions.md` mục 41.
+
 ---
 
 ## 6. Backlog — chưa có số milestone, chờ quyết định thêm

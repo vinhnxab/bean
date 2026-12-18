@@ -7,7 +7,8 @@
 //! trả văn bản mà kẻ tấn công kiểm soát được (file trong workspace), nên cả bốn tool
 //! khai báo `.untrusted()` — [`TypedTool::call`] tự bọc `<untrusted_content>` và bật
 //! cờ `untrusted_seen` cho cả lượt, khiến mọi tool `Confirm` trở lên phải hỏi lại.
-//! `write_file`/`edit_file` chỉ trả về thông báo do chính agent tạo ra nên không bọc.
+//! `write_file`/`edit_file`/`apply_patch` chỉ trả về thông báo do chính agent tạo ra
+//! nên không bọc.
 use std::sync::Arc;
 
 use bean_types::Risk;
@@ -226,6 +227,106 @@ fn edit_file_details(workspace: &dyn WorkspaceFs, args: &Value) -> Option<String
     let diff =
         crate::diff::unified_diff_bounded(&current, &after, path, crate::diff::DEFAULT_MAX_LINES);
     Some(format!("path={path} — thay đúng 1 chỗ\n{diff}"))
+}
+
+/// Tool vá nhiều hunk/nhiều file trong một lần gọi (Confirm, D41).
+///
+/// **RBAC (M21.6):** yêu cầu tag `dev-write` — xem [`write_file`].
+///
+/// **D41 (nguyên tử):** patch chỉ được ghi khi **mọi** hunk của **mọi** file khớp đúng
+/// một lần; có bất kỳ hunk lệch thì không file nào bị đổi. Thẻ xác nhận (D27) mô phỏng
+/// từng hunk tại thời điểm hỏi và hiển thị diff, nên người dùng duyệt không mù.
+pub fn apply_patch() -> Arc<dyn Tool> {
+    Arc::new(
+        TypedTool::new(
+            "apply_patch",
+            Risk::Confirm,
+            |ctx: &ToolCtx, p: ApplyPatchParams| {
+                let ws = ctx.workspace.clone();
+                async move {
+                    let files: Vec<crate::patch::FilePatch> = p
+                        .files
+                        .into_iter()
+                        .map(|f| crate::patch::FilePatch {
+                            path: f.path,
+                            hunks: f
+                                .hunks
+                                .into_iter()
+                                .map(|h| crate::patch::PatchHunk {
+                                    old: h.old,
+                                    new: h.new,
+                                })
+                                .collect(),
+                        })
+                        .collect();
+                    let report = crate::patch::apply_file_patches(ws.as_ref(), &files)?;
+                    Ok(report.render())
+                }
+            },
+        )
+        .requires_tags(["dev-write"])
+        .confirm_details_fn(apply_patch_details),
+    )
+}
+
+/// Trần ký tự của thẻ xác nhận cho `apply_patch` — patch nhiều file dễ phình,
+/// cắt để thẻ không chiếm hết màn hình.
+const APPLY_PATCH_DETAILS_MAX_CHARS: usize = 6_000;
+
+/// (D27/D41) Chi tiết thẻ xác nhận của `apply_patch`: mô phỏng từng hunk **tại thời
+/// điểm hỏi** theo đúng thứ tự tool sẽ áp — hunk lệch thì báo trước file đó sẽ lỗi
+/// (không hiện diff vì sẽ không ghi), mọi hunk khớp thì hiện diff trước → sau.
+/// Lỗi đọc file hiện note thay vì `None` để ý định vá vẫn hiện cho người dùng.
+fn apply_patch_details(workspace: &dyn WorkspaceFs, args: &Value) -> Option<String> {
+    let files = args.get("files")?.as_array()?;
+    let mut lines: Vec<String> = Vec::new();
+    for f in files {
+        let path = f.get("path")?.as_str()?;
+        let hunks = f.get("hunks")?.as_array()?;
+        let mut parsed: Vec<crate::patch::PatchHunk> = Vec::with_capacity(hunks.len());
+        for h in hunks {
+            let old = h.get("old")?.as_str()?;
+            let new = h.get("new")?.as_str()?;
+            parsed.push(crate::patch::PatchHunk {
+                old: old.to_string(),
+                new: new.to_string(),
+            });
+        }
+        let current = match workspace.read_text(path) {
+            Ok(text) => text,
+            Err(_) => {
+                lines.push(format!("{path} — không đọc được file"));
+                continue;
+            }
+        };
+        match crate::patch::apply_hunks_to_content(path, &current, &parsed) {
+            Ok(after) => {
+                let diff = crate::diff::unified_diff_bounded(&current, &after, path, 30);
+                lines.push(format!("{path} — {} hunk\n{diff}", parsed.len()));
+            }
+            Err(crate::patch::PatchError::HunkMismatch {
+                hunk_index,
+                occurrences,
+                ..
+            }) => {
+                lines.push(format!(
+                    "{path} — hunk #{hunk_index}: chuỗi `old` xuất hiện {occurrences} lần (lần gọi này sẽ báo lỗi)"
+                ));
+            }
+            Err(other) => {
+                lines.push(format!("{path} — lần gọi này sẽ báo lỗi: {other}"));
+            }
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let joined = lines.join("\n\n");
+    if let Some((kept, cut)) = crate::text::truncate_chars(&joined, APPLY_PATCH_DETAILS_MAX_CHARS) {
+        Some(format!("{kept}\n[đã cắt {cut} ký tự]"))
+    } else {
+        Some(joined)
+    }
 }
 
 // Test đọc/ghi/offset/grep của nhóm file nằm ở `bean-security/tests/file_tools.rs`
