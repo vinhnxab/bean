@@ -1284,3 +1284,19 @@ không duy nhất bị từ chối, trần file/hunk/ký tự, ghi lỗi giữa 
 `bean-llm` +2 test wire (`count_tokens` gọi đúng endpoint/body, `Unsupported` không retry) +1
 test `FakeProvider`; `bean-memory` compaction dùng số đếm chính xác khi có, lùi heuristic khi
 `Unsupported`; `make check-rust` xanh toàn workspace.
+
+## 42. Tool git chỉ đọc + skill `review-code` (D42.x — 2026-12-18, milestone M45)
+
+Nhóm nâng cấp vận hành thứ hai cho vòng lặp lập trình: agent xem trạng thái/diff của repo
+không phải đi qua `run_shell` (Confirm/Dangerous tùy sandbox) cho từng lệnh git hằng ngày.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D42.1 | Nhóm tool `git` chỉ đọc: `git_status` (`status --porcelain=v1 -b`) và `git_diff` (`diff`, tuỳ chọn `--cached`, tuỳ chọn `path` sau dấu `--`). Luôn `Risk::Safe`, tag `dev-read` (RBAC như `read_file`/`grep` — role `qa` không có `dev-read` nên không thấy), nhóm `git` đăng ký trong `KNOWN_TOOL_GROUPS` + `[tools].enabled`, output bọc `<untrusted_content>` và bật `untrusted_seen`. An toàn: argv cố định không shell, cwd ghim workspace root, `path` chặn tiền tố `-` + qua path jail `ws.resolve`, output cắt 20.000 ký tự tại ranh giới UTF-8. MỌI thao tác git **ghi** (commit/push/checkout…) vẫn qua `run_shell` giữ nguyên chính sách duyệt | Xem status/diff là thao tác đọc hằng ngày của developer — bắt duyệt từng lệnh vừa chậm vừa mòn xác nhận người dùng, trong khi lệnh chỉ đọc với argv cố định không có bề mặt tấn công đáng kể | Agent không có đường git ghi mới — vẫn phải duyệt qua shell; đổi lại nhánh/xem lịch sử commit chưa có tool, thêm sau nếu cần (OCP: thêm tool vào nhóm `git`) |
+| D42.2 | Skill `review-code` content-only: quy trình thu thập thay đổi qua 2 tool mới (status → diff unstaged → diff staged, diff bị cắt thì gọi lại theo `path`, không đoán phần bị cắt), checklist 4 nhóm (đúng đắn, bảo mật, kiểm thử, phong cách), báo cáo gom theo mức nghiêm trọng `Chặn`/`Nên sửa`/`Gợi ý`, chỉ nhận xét không tự sửa khi chưa được yêu cầu | Review là việc dùng tool git chỉ đọc tự nhiên nhất; đưa quy trình vào skill giúp model có sẵn chuẩn đầu ra thay vì tự bộc ra mỗi lần | Skill chỉ là hướng dẫn không ép việc — agent vẫn có thể review không qua skill; chấp nhận vì `load_skill` nằm ngay trong system prompt index |
+
+**Kiểm chứng:** `bean-security` integration `git_tools` 7 test (status porcelain + nhánh, diff
+unstaged/staged, path jail chặn `../`, chặn `path` dạng flag, workspace không phải git repo báo
+lỗi rõ, risk Safe cho cả hai); test dựng repo bằng `Command` argv cố định với `-c user.email`
+(không shell, không phụ thuộc git config toàn cục), thiếu git binary thì bỏ qua sớm không panic;
+`make check-rust` xanh toàn workspace (fmt + clippy + test + types không lệch).

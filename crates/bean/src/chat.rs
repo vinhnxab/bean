@@ -478,6 +478,15 @@ pub(crate) async fn build_registry(
         &mut seed_disabled,
         "file",
     )?;
+    // (M45, D42) Git chỉ đọc — luôn Safe, thay run_shell cho status/diff hằng ngày.
+    register_group(
+        &mut registry,
+        bean_tools::builtin::git_tools(),
+        "git",
+        enabled_groups,
+        &mut seed_disabled,
+        "git",
+    )?;
 
     let sandbox = Arc::new(Sandbox::new(
         config.security.sandbox.clone(),

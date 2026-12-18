@@ -4,17 +4,29 @@
 //!   [`write_file`], [`edit_file`] (Confirm). Đều nhận `offset`/`limit` để đọc tiếp
 //!   khi kết quả dài.
 //! * **D41** — `apply_patch` (Confirm): vá nhiều hunk/nhiều file nguyên tử trong MỘT lần gọi.
+//! * **D42 (M45)** — nhóm `git` chỉ đọc: [`git_status`], [`git_diff`] (Safe, tag
+//!   `dev-read`, output untrusted). Mọi thao tác git ghi vẫn qua `run_shell`.
 //! * **M4** — nhóm `shell`: `run_shell` (Confirm, sandbox).
 //! * **M7** — nhóm `web`: `web_fetch`, `web_search`.
 //! * **M5/M6** — nhóm `memory`/`skills`: `memory_save`/`memory_search`, `load_skill`/`create_skill`.
 
 pub mod files;
+pub mod git;
 pub mod memory_query;
 pub mod plan;
 pub mod rollback;
 
 /// Tên nhóm tool file trong `[tools] enabled` (xem `bean_types::config::KNOWN_TOOL_GROUPS`).
 pub const GROUP_FILES: &str = "files";
+
+/// Tên nhóm tool git chỉ đọc trong `[tools] enabled` (M45, D42).
+pub const GROUP_GIT: &str = "git";
+
+/// Tất cả tool của nhóm `git` (M45, D42) — chỉ đọc, luôn Safe.
+#[must_use]
+pub fn git_tools() -> Vec<Arc<dyn Tool>> {
+    vec![git::git_status(), git::git_diff()]
+}
 
 /// Tất cả tool của nhóm `files` (mục 7.3). Workspace được lấy từ `ToolCtx` lúc gọi,
 /// nên các tool này không cần tham số khởi tạo.

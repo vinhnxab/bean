@@ -311,6 +311,7 @@ pub trait Tool: Send + Sync {
 | `read_file`, `list_dir`, `glob`, `grep` | Safe | Chỉ trong workspace, có `offset`/`limit` |
 | `write_file`, `edit_file` (thay chuỗi duy nhất) | Confirm | Chỉ trong workspace |
 | `apply_patch` (đa hunk/đa file, nguyên tử) | Confirm | Chỉ trong workspace; D41 |
+| `git_status`, `git_diff` | Safe | Git chỉ đọc, nhóm `git`, tag `dev-read`, output untrusted; git ghi vẫn qua `run_shell`; D42 |
 | `run_shell` | docker: Safe (Confirm nếu `network = true`) · host: Safe nếu khớp `host_allow_programs`, còn lại Dangerous | Chạy trong sandbox (mục 15); whitelist host mode theo quyết định Q8 |
 | `web_fetch` | Safe | HTML sang text, chống SSRF, kết quả bọc untrusted |
 | `web_search` | Safe | Provider cắm được (Tavily/Brave/SearXNG), kết quả bọc untrusted |

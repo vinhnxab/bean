@@ -167,9 +167,14 @@ pub const HARDWARE_TAG: &str = "hardware-read";
 /// (tool `work_*`).
 pub const WORK_TOOL_GROUP: &str = "work";
 
+/// Tên nhóm tool git chỉ đọc trong `[tools] enabled` (M45, D42) — `git_status`,
+/// `git_diff` luôn Safe; thao tác git ghi vẫn qua nhóm `shell`.
+pub const GIT_TOOL_GROUP: &str = "git";
+
 /// Nhóm tool hợp lệ cho `[tools] enabled` (agents.md mục 7.3).
 pub const KNOWN_TOOL_GROUPS: &[&str] = &[
     "files",
+    GIT_TOOL_GROUP,
     "shell",
     "web",
     "memory",

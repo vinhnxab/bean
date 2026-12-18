@@ -74,7 +74,9 @@ base_url = "https://openrouter.ai/api/v1"
 # Nhóm `browser` chỉ có tác dụng khi `[browser].enabled = true` (mặc định tắt).
 # Nhóm `work` = tools Bean World (`work_project_*`, `work_task_*`): bảng công việc
 # dùng chung giữa người thật và agent; `work_project_create` là Confirm.
-enabled = ["files", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work", "finance", "legal", "crm"]
+enabled = ["files", "git", "shell", "web", "memory", "skills", "schedule", "billing", "browser", "work", "finance", "legal", "crm"]
+# Nhóm `git` (M45, D42) = `git_status` + `git_diff`, chỉ đọc, luôn Safe (tag dev-read);
+# mọi thao tác git ghi (commit/push/checkout) vẫn qua `run_shell` với chính sách duyệt.
 # Nhóm `finance` (M41) = `finance_report` (Safe, tag finance-read),
 # `finance_entry_draft` + `finance_invoice_draft` (Confirm, tag finance-write).
 # TẤT CẢ chỉ tạo BẢN NHÁP — đăng sổ (draft → posted) là hành động của người dùng
