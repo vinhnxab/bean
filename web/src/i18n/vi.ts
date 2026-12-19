@@ -92,7 +92,6 @@ export const vi = {
   "login.submit": "Đăng nhập",
   "login.signingIn": "Đang đăng nhập…",
   "login.invalid": "Thông tin đăng nhập không đúng.",
-  "login.about": "Bean là gì?",
   "login.rateLimited": "Bạn đã thử quá nhiều lần. Hãy chờ một lúc rồi thử lại.",
   "nav.main": "Điều hướng chính",
   "nav.collapse": "Thu gọn thanh điều hướng",

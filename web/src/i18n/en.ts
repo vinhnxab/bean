@@ -91,7 +91,6 @@ export const en: Record<MessageKey, string> = {
   "login.submit": "Sign in",
   "login.signingIn": "Signing in…",
   "login.invalid": "The sign-in information is not correct.",
-  "login.about": "What is Bean?",
   "login.rateLimited": "Too many attempts. Wait a moment and try again.",
   "nav.main": "Main navigation",
   "nav.collapse": "Collapse sidebar",
