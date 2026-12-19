@@ -1382,3 +1382,12 @@ Sửa `bean-types` (enum + `relation()`), `bean-web` (DTO + map + sinh lại typ
 `read_only_infra_and_billing_roles_are_observers`; `finance-readonly` đổi `manages` →
 `observes` trong test `hub_agents`. Role vừa ghi vừa đọc hạ tầng (dev-write + infra-read) vẫn
 là `Manages` — observer là role chỉ đọc.
+
+**Bổ sung D43.6b (2026-12-19):** hình học đường nối `observes` trong `Topology.tsx` — nối
+thẳng từ Bean bằng `beanToAgent()` thì đường cụt ở y=222 (hình học của hàng exec) trong khi
+ô observes nằm y=346; nối thẳng đứng x=380 hoặc x=trung-tâm-ô lại xuyên băng hàng exec và
+bị ô đè lên mất nét (SVG vẽ đường trước, ô vẽ sau). Chốt: đi **hành lang trái x=14** —
+`beanToOversightTrunk = M380 164V192H14V332` (vòng mép trái, ngoài ô exec luôn bắt đầu
+x≥24) rồi comb ngang `M14 332H{cx}V346` rẽ xuống từng ô observes; qa (`reviews`) luôn xếp
+CUỐI hàng kiểm soát (sort trước `placeRow`) để đường drop 320→346 của nét đôi duyệt việc
+không bao giờ bị comb y=332 cắt. Sửa lỗi người dùng báo "các đường nối xanh chưa đúng".

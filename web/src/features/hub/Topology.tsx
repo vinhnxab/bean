@@ -30,7 +30,8 @@ import { roleDescKey, roleName } from "@/lib/roles";
 const VIEW_W = 760;
 const MARGIN = 24;
 
-/** Hàng: 5 slot thực thi (y=222), qa duyệt (y=346), trực trật (bảo mật, pháp lý — y=472) — như spec gốc. */
+/** Hàng: 5 slot thực thi (y=222), hàng kiểm soát gộp reviews+observes (y=346),
+ *  trực trật (bảo mật, pháp lý — y=472) — như spec gốc, mở rộng D43.6. */
 const ROW_Y = { exec: 222, review: 346, sec: 472 } as const;
 const EXEC_W = 130;
 const SEC_W = 160;
@@ -72,6 +73,13 @@ const centerX = (row: AgentRow) => row.x + row.w / 2;
 const ROOT_PATH = "M380 58V92";
 const beanToAgent = (cx: number) => `M380 164V192H${cx}V222`;
 const execToReview = (execCx: number, reviewCx: number) => `M${execCx} 294V320H${reviewCx}V346`;
+/** Hành lang trái (D43.6): dispatch từ Bean xuống hàng kiểm soát `observes` —
+ *  vòng qua mép trái (x=14, ngoài ô exec bắt đầu từ x≥24) thay vì xuyên dọc
+ *  qua hàng exec (bị ô đè lên, mất nét). Comb ngang y=332 nằm trong khe
+ *  294–346 giữa hai hàng; role `reviews` (qa) luôn xếp PHẢI cùng hàng để comb
+ *  từ hành lang không cắt đường drop 320→346 của qa. */
+const beanToOversightTrunk = "M380 164V192H14V332";
+const beanToOversight = (cx: number) => `M14 332H${cx}V346`;
 /** Hành lang đỏ dọc bên phải: x=752 chừa 16 cho mép phải hàng agent (x≤736)
  *  — bằng khoảng giãn giữa các agent thay vì sát hẳn mép ô ngoài cùng. */
 const secToUser = (cx: number) => `M${cx} 472V456H752V36H450`;
@@ -138,22 +146,26 @@ export function Topology() {
   // Hàng giữa = kiểm chứng & quan sát độc lập: `reviews` (four-eyes — nét đôi
   // từ exec) và `observes` (D43.6 — kiểm soát như ops/monitor/tài chính, nhận
   // việc từ Bean bằng đường thường).
-  const reviews = agents.filter(
-    (a) => a.relation === "reviews" || a.relation === "observes",
-  );
+  const reviews = agents.filter((a) => a.relation === "reviews" || a.relation === "observes");
   const alerts = agents.filter((a) => a.relation === "alerts_directly");
 
   // Trạng thái Bean suy từ số agent thật đang làm — không phải dữ liệu cấy.
   const workingCount = agents.filter((a) => a.status === "working").length;
   const beanWorking = workingCount > 0;
 
+  // qa (`reviews`) luôn xếp CUỐI hàng kiểm soát: đường drop 320→346 của nét
+  // đôi duyệt việc phải nối vào ô ngoài cùng bên phải, comb ngang y=332 từ
+  // hành lang trái (cho `observes`) chạy trước nó nên không bao giờ cắt nhau.
+  const oversight = [...reviews].sort(
+    (a, b) => (a.relation === "reviews" ? 1 : 0) - (b.relation === "reviews" ? 1 : 0),
+  );
+
   const execNodes = placeRow(manages, EXEC_W, ROW_Y.exec, "exec");
-  const reviewNodes = placeRow(reviews, EXEC_W, ROW_Y.review, "review");
+  const reviewNodes = placeRow(oversight, EXEC_W, ROW_Y.review, "review");
   const secNodes = placeRow(alerts, SEC_W, ROW_Y.sec, "sec");
   // Nét đôi duyệt việc chỉ nối tới role `reviews` thật sự — `observes` không
   // review sản phẩm của ai, chỉ nhận đường dispatch từ Bean.
-  const hasReviewLine =
-    execNodes.length > 0 && reviewNodes.some((r) => r.agent.relation === "reviews");
+  const hasReviewLine = execNodes.length > 0 && reviewNodes.some((r) => r.agent.relation === "reviews");
 
   return (
     <section
@@ -204,12 +216,18 @@ export function Topology() {
                     className="topo-conn topo-teal"
                   />
                 ))}
+                {/* `observes` (D43.6): một thân dọc từ Bean vòng hành lang trái
+                    (x=14, ngoài ô exec) rồi comb ngang y=332 rẽ xuống từng ô —
+                    thay vì nối thẳng từ Bean xuyên băng hàng exec (bị ô đè). */}
+                {reviewNodes.some((r) => r.agent.relation === "observes") ? (
+                  <path d={beanToOversightTrunk} className="topo-conn topo-teal" />
+                ) : null}
                 {reviewNodes
                   .filter((row) => row.agent.relation === "observes")
                   .map((row) => (
                     <path
                       key={`bean-${row.agent.role}`}
-                      d={beanToAgent(centerX(row))}
+                      d={beanToOversight(centerX(row))}
                       className="topo-conn topo-teal"
                     />
                   ))}
@@ -220,8 +238,14 @@ export function Topology() {
                         .map((review) => (
                           <g key={`review-${exec.agent.role}-${review.agent.role}`}>
                             {/* Đường đôi: viền dày vẽ trước, lõi màu nền đè lên sau. */}
-                            <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-outer" />
-                            <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-inner" />
+                            <path
+                              d={execToReview(centerX(exec), centerX(review))}
+                              className="topo-qa-outer"
+                            />
+                            <path
+                              d={execToReview(centerX(exec), centerX(review))}
+                              className="topo-qa-inner"
+                            />
                           </g>
                         )),
                     )
