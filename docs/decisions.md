@@ -1342,3 +1342,10 @@ review. Không đụng quyền thật — chỉ nhãn hiển thị và luật su
 khẳng định designer → `Manages`, qa → `Reviews`); `bean-web` `hub_agents` 8/8; UI hub 24/24
 (Topology vẽ từ dữ liệu thật, không hardcode); `tsc` sạch. Node "Bạn" không còn xuất hiện ở
 sơ đồ; các chuỗi khác không đụng.
+
+**Bổ sung D43.3 (2026-12-19):** mô tả role `administrator` trên Hub (`hub.roleDesc.administrator`)
+trước đây chép nhầm nhiệm vụ vận hành production ("hosting, VPS, cloud server, domain, DNS,
+SSL/TLS, chi phí cloud, restart dịch vụ") — đó là việc của role `designer` theo cấu hình
+(comment trong `bean.toml`). Sửa lại: administrator = "Chủ máy, quyền cao nhất — toàn quyền
+hệ thống; mọi agent con hoạt động dưới sự uỷ quyền của bạn"; phần production chuyển hết sang
+mô tả designer (vi/en). Tên role không đổi — `ADMIN_ROLE` là hằng RBAC.

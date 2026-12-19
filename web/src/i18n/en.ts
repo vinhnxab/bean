@@ -33,8 +33,9 @@ export const en: Record<MessageKey, string> = {
   // Role description, shown in popover when clicking the `?` hint on each node.
   "hub.roleDesc.admin": "Highest authority, controls the entire system.",
   "hub.roleDesc.administrator":
-    "Administers production environment: hosting, VPS, cloud server, domain, DNS, SSL/TLS, cloud billing, restart services.",
-  "hub.roleDesc.designer": "Designs UI/UX, user experience, web interface and components.",
+    "Machine owner, highest authority — full system control; every sub-agent acts under your delegation.",
+  "hub.roleDesc.designer":
+    "Designs UI/UX, user experience; administers the production environment: hosting, VPS, cloud servers, domain, DNS, SSL/TLS, cloud billing, service restarts.",
   "hub.roleDesc.monitor": "Monitors system operation, read-only.",
   "hub.roleDesc.developer": "Develops and deploys code.",
   "hub.roleDesc.marketing": "Content and communications.",
