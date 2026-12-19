@@ -315,7 +315,8 @@ async fn relations_come_from_configured_tags() {
     assert_eq!(relation_of(&body, SECURITY), "alerts_directly");
     // Còn lại do Manager điều phối.
     assert_eq!(relation_of(&body, "developer"), "manages");
-    assert_eq!(relation_of(&body, "finance-readonly"), "manages");
+    // (D43.6) finance chỉ đọc billing ⇒ hàm kiểm soát độc lập, hàng quan sát.
+    assert_eq!(relation_of(&body, "finance-readonly"), "observes");
 }
 
 #[tokio::test]

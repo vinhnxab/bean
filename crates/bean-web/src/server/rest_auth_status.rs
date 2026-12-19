@@ -252,6 +252,7 @@ pub(super) async fn list_agents(
             relation: match report.relation {
                 bean_types::AgentRelation::Manages => AgentRelationDto::Manages,
                 bean_types::AgentRelation::Reviews => AgentRelationDto::Reviews,
+                bean_types::AgentRelation::Observes => AgentRelationDto::Observes,
                 bean_types::AgentRelation::AlertsDirectly => AgentRelationDto::AlertsDirectly,
             },
         })

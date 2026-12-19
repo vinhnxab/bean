@@ -1368,3 +1368,17 @@ hàng thực thi là trùng lặp gây nhiễu (chốt theo yêu cầu người 
 này vẫn spawn được (skill subagent-roles — tách ngữ cảnh cho luồng quản trị dài) nhưng mất
 hiển thị trạng thái working/awaiting trên sơ đồ; confirm của admin-subagent vẫn forward đầy đủ
 qua ConfirmQueue. Test `hub_agents::admin_sees_every_agent_with_its_own_status` cập nhật.
+
+**Bổ sung D43.6 (2026-12-19):** xếp sơ đồ HUB theo mô hình công ty — thêm quan hệ
+`AgentRelation::Observes` (DTO `observes`): role **chỉ đọc** mà có `infra-read` hoặc
+`billing-read` là hàm kiểm soát độc lập (ops vận hành production, monitor giám sát, tài chính
+soi chi phí) — cùng hàng hiển thị với `Reviews` nhưng nhận việc từ Manager bằng đường
+dispatch thường, KHÔNG vẽ nét đôi duyệt việc (nét đôi chỉ dành cho role có `test-run`).
+Mục đích: hàng giữa của sơ đồ = "kiểm chứng & quan sát độc lập", hàng trên = người sản xuất
+(developer/designer/marketing/bookkeeper), hàng nét đứt = trực trật (security/legal) — đúng
+cấu trúc công ty: sản xuất — kiểm soát — tuân thủ. Vẫn suy từ tag, không hardcode tên role.
+Sửa `bean-types` (enum + `relation()`), `bean-web` (DTO + map + sinh lại type ts-rs),
+`Topology.tsx` (hàng giữa gộp reviews+observes, tách đường nối theo relation). Test mới
+`read_only_infra_and_billing_roles_are_observers`; `finance-readonly` đổi `manages` →
+`observes` trong test `hub_agents`. Role vừa ghi vừa đọc hạ tầng (dev-write + infra-read) vẫn
+là `Manages` — observer là role chỉ đọc.

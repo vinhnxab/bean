@@ -151,7 +151,12 @@ impl RoleConfig {
     ///    `infra-read`) là người làm việc, không phải người duyệt — xếp cùng
     ///    hàng review với qa khiến sơ đồ sai nghĩa. Đọc code không đủ để review
     ///    độc lập; phải chạy được kiểm chứng mới đủ tư cách four-eyes.
-    /// 3. Còn lại → [`AgentRelation::Manages`].
+    /// 3. Chỉ đọc + có `infra-read` hoặc `billing-read` →
+    ///    [`AgentRelation::Observes`] (D43.6): hàm kiểm soát độc lập — vận hành
+    ///    production (`ops`), giám sát hệ thống (`monitor`), soi chi phí
+    ///    (tài chính). Nhận việc từ Manager bằng đường thường, cùng hàng hiển
+    ///    thị với `Reviews` nhưng không vẽ nét đôi duyệt việc.
+    /// 4. Còn lại → [`AgentRelation::Manages`].
     ///
     /// [`AgentRelation`]: crate::router::AgentRelation
     #[must_use]
@@ -164,6 +169,10 @@ impl RoleConfig {
         let verifies = tags.contains(TEST_RUN_TAG);
         if !can_write && verifies {
             return AgentRelation::Reviews;
+        }
+        let watches = tags.contains(INFRA_READ_TAG) || tags.contains(BILLING_TAG);
+        if !can_write && watches {
+            return AgentRelation::Observes;
         }
         AgentRelation::Manages
     }

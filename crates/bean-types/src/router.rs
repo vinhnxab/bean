@@ -321,6 +321,12 @@ pub enum AgentRelation {
     /// Quan hệ four-eyes: agent này review công việc của agent kia và **không
     /// tự duyệt** (`qa` không có tag `dev-write` — ràng buộc `Plan.md` M21.6).
     Reviews,
+    /// Hàm kiểm soát độc lập (D43.6): quan sát/kiểm chứng chứ không sản xuất —
+    /// `ops` vận hành production, `monitor` giám sát hệ thống, tài chính soi
+    /// chi phí. Nhận việc từ Manager bằng đường thường (khác nét đôi review
+    /// của [`AgentRelation::Reviews`]); tag suy ra: chỉ đọc + có `infra-read`
+    /// hoặc `billing-read`.
+    Observes,
     /// Cảnh báo mức cao đi **thẳng** tới người quản trị, không qua Manager
     /// (D14.11). Đây là kênh đặc biệt, vì vậy UI vẽ nét đứt tách khỏi phần còn lại.
     AlertsDirectly,

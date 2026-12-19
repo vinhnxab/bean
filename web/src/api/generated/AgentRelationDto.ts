@@ -3,4 +3,4 @@
 /**
  * Quan hệ kiến trúc với Manager, ánh xạ từ `bean_types::AgentRelation`.
  */
-export type AgentRelationDto = "manages" | "reviews" | "alerts_directly";
+export type AgentRelationDto = "manages" | "reviews" | "observes" | "alerts_directly";

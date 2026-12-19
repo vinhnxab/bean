@@ -1755,14 +1755,13 @@ fn crm_read_standalone_role_is_accepted() {
 }
 
 #[test]
-#[test]
 fn review_row_requires_test_run_not_just_read() {
     // 2026-12-19: role chỉ đọc không chạy test (designer: `dev-read` +
-    // `memory-read` + `infra-read`) là người làm việc — phải nằm hàng thực thi
-    // (Manages), không phải hàng review. Four-eyes cần khả năng KIỂM CHỨNG
-    // (`test-run`), đọc code một mình không đủ tư cách duyệt.
+    // `memory-read` — D43.4 đã tách infra-read cho ops) là người làm việc —
+    // phải nằm hàng thực thi (Manages), không phải hàng review. Four-eyes cần
+    // khả năng KIỂM CHỨNG (`test-run`), đọc code một mình không đủ tư cách duyệt.
     let body = "[[roles]]\nname = \"designer\"\n\
-        tool_tags = [\"dev-read\", \"memory-read\", \"infra-read\"]\n\
+        tool_tags = [\"dev-read\", \"memory-read\"]\n\
         \n[[roles]]\nname = \"qa\"\n\
         tool_tags = [\"dev-read\", \"test-run\"]\n";
     let (_dir, path) = write_config(body);
@@ -1777,6 +1776,33 @@ fn review_row_requires_test_run_not_just_read() {
     };
     assert_eq!(relation("designer"), AgentRelation::Manages);
     assert_eq!(relation("qa"), AgentRelation::Reviews);
+}
+
+#[test]
+fn read_only_infra_and_billing_roles_are_observers() {
+    // D43.6: hàm kiểm soát độc lập — ops (vận hành production), monitor (giám
+    // sát), tài chính (soi chi phí) — quan sát chứ không sản xuất: hàng giữa
+    // của sơ đồ, đường dispatch thường (không nét đôi review của qa).
+    let body = "[[roles]]\nname = \"ops\"\ntool_tags = [\"infra-read\"]\n\
+        \n[[roles]]\nname = \"monitor\"\n\
+        tool_tags = [\"infra-read\", \"memory-read\", \"hardware-read\"]\n\
+        \n[[roles]]\nname = \"finance\"\ntool_tags = [\"billing-read\"]\n\
+        \n[[roles]]\nname = \"dev\"\ntool_tags = [\"dev-write\", \"infra-read\"]\n";
+    let (_dir, path) = write_config(body);
+    let config = Config::load(&path).expect("roles phải hợp lệ");
+    let relation = |name: &str| {
+        config
+            .roles
+            .iter()
+            .find(|role| role.name == name)
+            .expect("role phải được nạp")
+            .relation()
+    };
+    assert_eq!(relation("ops"), AgentRelation::Observes);
+    assert_eq!(relation("monitor"), AgentRelation::Observes);
+    assert_eq!(relation("finance"), AgentRelation::Observes);
+    // Role vừa ghi vừa đọc hạ tầng là người làm, không phải observer.
+    assert_eq!(relation("dev"), AgentRelation::Manages);
 }
 
 #[test]

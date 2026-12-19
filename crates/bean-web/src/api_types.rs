@@ -949,6 +949,8 @@ pub enum AgentRelationDto {
     Manages,
     /// Review kiểu four-eyes, không tự duyệt.
     Reviews,
+    /// Hàm kiểm soát độc lập: quan sát/kiểm chứng, nhận việc bằng đường thường (D43.6).
+    Observes,
     /// Cảnh báo thẳng tới người quản trị, không qua Manager.
     AlertsDirectly,
 }

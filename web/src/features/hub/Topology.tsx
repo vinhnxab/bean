@@ -135,7 +135,12 @@ export function Topology() {
 
   const agents = agentsQuery.data?.agents ?? [];
   const manages = agents.filter((a) => a.relation === "manages");
-  const reviews = agents.filter((a) => a.relation === "reviews");
+  // Hàng giữa = kiểm chứng & quan sát độc lập: `reviews` (four-eyes — nét đôi
+  // từ exec) và `observes` (D43.6 — kiểm soát như ops/monitor/tài chính, nhận
+  // việc từ Bean bằng đường thường).
+  const reviews = agents.filter(
+    (a) => a.relation === "reviews" || a.relation === "observes",
+  );
   const alerts = agents.filter((a) => a.relation === "alerts_directly");
 
   // Trạng thái Bean suy từ số agent thật đang làm — không phải dữ liệu cấy.
@@ -145,7 +150,10 @@ export function Topology() {
   const execNodes = placeRow(manages, EXEC_W, ROW_Y.exec, "exec");
   const reviewNodes = placeRow(reviews, EXEC_W, ROW_Y.review, "review");
   const secNodes = placeRow(alerts, SEC_W, ROW_Y.sec, "sec");
-  const hasReviewLine = execNodes.length > 0 && reviewNodes.length > 0;
+  // Nét đôi duyệt việc chỉ nối tới role `reviews` thật sự — `observes` không
+  // review sản phẩm của ai, chỉ nhận đường dispatch từ Bean.
+  const hasReviewLine =
+    execNodes.length > 0 && reviewNodes.some((r) => r.agent.relation === "reviews");
 
   return (
     <section
@@ -196,15 +204,26 @@ export function Topology() {
                     className="topo-conn topo-teal"
                   />
                 ))}
+                {reviewNodes
+                  .filter((row) => row.agent.relation === "observes")
+                  .map((row) => (
+                    <path
+                      key={`bean-${row.agent.role}`}
+                      d={beanToAgent(centerX(row))}
+                      className="topo-conn topo-teal"
+                    />
+                  ))}
                 {hasReviewLine
                   ? execNodes.flatMap((exec) =>
-                      reviewNodes.map((review) => (
-                        <g key={`review-${exec.agent.role}-${review.agent.role}`}>
-                          {/* Đường đôi: viền dày vẽ trước, lõi màu nền đè lên sau. */}
-                          <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-outer" />
-                          <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-inner" />
-                        </g>
-                      )),
+                      reviewNodes
+                        .filter((review) => review.agent.relation === "reviews")
+                        .map((review) => (
+                          <g key={`review-${exec.agent.role}-${review.agent.role}`}>
+                            {/* Đường đôi: viền dày vẽ trước, lõi màu nền đè lên sau. */}
+                            <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-outer" />
+                            <path d={execToReview(centerX(exec), centerX(review))} className="topo-qa-inner" />
+                          </g>
+                        )),
                     )
                   : null}
                 {secNodes.map((row) => (
