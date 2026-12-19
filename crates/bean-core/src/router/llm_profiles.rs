@@ -132,6 +132,12 @@ impl Router {
         let mut candidate = config.llm.clone();
         candidate.apply_profile(&profile);
         candidate.model = model.clone();
+        // `reasoning_effort` là trường toàn cục của `[llm]` (chỉ áp cho model chính của
+        // Manager, xem D37.7). Profile ghim theo role KHÔNG khai báo trường này, nên
+        // KHÔNG được kế thừa: model ollama/qwen2.5-coder không hỗ trợ thinking sẽ
+        // nhận HTTP 400 "does not support thinking" và agent con role đó chết ngay
+        // bước đầu, không ghi tool result, vòng lặp kết thúc bằng summary rỗng.
+        candidate.reasoning_effort = None;
         if let Ok(cache) = read_lock(&self.inner.role_llms)
             && let Some(provider) = cache.get(&key)
         {
