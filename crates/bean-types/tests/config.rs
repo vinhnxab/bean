@@ -1755,6 +1755,31 @@ fn crm_read_standalone_role_is_accepted() {
 }
 
 #[test]
+#[test]
+fn review_row_requires_test_run_not_just_read() {
+    // 2026-12-19: role chỉ đọc không chạy test (designer: `dev-read` +
+    // `memory-read` + `infra-read`) là người làm việc — phải nằm hàng thực thi
+    // (Manages), không phải hàng review. Four-eyes cần khả năng KIỂM CHỨNG
+    // (`test-run`), đọc code một mình không đủ tư cách duyệt.
+    let body = "[[roles]]\nname = \"designer\"\n\
+        tool_tags = [\"dev-read\", \"memory-read\", \"infra-read\"]\n\
+        \n[[roles]]\nname = \"qa\"\n\
+        tool_tags = [\"dev-read\", \"test-run\"]\n";
+    let (_dir, path) = write_config(body);
+    let config = Config::load(&path).expect("role designer + qa phải hợp lệ");
+    let relation = |name: &str| {
+        config
+            .roles
+            .iter()
+            .find(|role| role.name == name)
+            .expect("role phải được nạp")
+            .relation()
+    };
+    assert_eq!(relation("designer"), AgentRelation::Manages);
+    assert_eq!(relation("qa"), AgentRelation::Reviews);
+}
+
+#[test]
 fn direct_to_user_tag_puts_role_in_the_direct_tier() {
     // D39.6: tag kiến trúc `direct-to-user` — role pháp lý trực trật, làm việc
     // qua người quản trị như bảo mật. Suy relation từ tag, không từ tên role.

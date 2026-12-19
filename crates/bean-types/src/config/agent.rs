@@ -140,11 +140,17 @@ impl RoleConfig {
     ///    role trực trật làm việc **qua người quản trị** (pháp lý, bảo mật) — cùng
     ///    hàng nét đứt trên sơ đồ. Kiểm trước vì vai trò trực trật thường *cũng* đọc
     ///    hạ tầng.
-    /// 2. Có tag đọc/kiểm thử nhưng **không** có tag ghi → [`AgentRelation::Reviews`].
+    /// 2. Có `test-run` nhưng **không** có tag ghi → [`AgentRelation::Reviews`].
     ///    Đây chính là định nghĩa four-eyes ở tầng dữ liệu: agent review được
-    ///    đọc và chạy test nhưng không có quyền sửa, nên nó không thể tự duyệt
-    ///    thứ nó đang review. `qa` rơi vào nhánh này vì `validate_rbac` đã chặn
-    ///    việc nó giữ `dev-write`.
+    ///    đọc **và chạy được kiểm chứng** (test) nhưng không có quyền sửa, nên
+    ///    nó không thể tự duyệt thứ nó đang review. `qa` rơi vào nhánh này vì
+    ///    `validate_rbac` đã chặn việc nó giữ `dev-write`.
+    ///
+    ///    Đổi từ "dev-read/test-run" sang chỉ `test-run` (2026-12-19): role chỉ
+    ///    đọc không chạy test (designer: `dev-read` + `memory-read` +
+    ///    `infra-read`) là người làm việc, không phải người duyệt — xếp cùng
+    ///    hàng review với qa khiến sơ đồ sai nghĩa. Đọc code không đủ để review
+    ///    độc lập; phải chạy được kiểm chứng mới đủ tư cách four-eyes.
     /// 3. Còn lại → [`AgentRelation::Manages`].
     ///
     /// [`AgentRelation`]: crate::router::AgentRelation
@@ -155,8 +161,8 @@ impl RoleConfig {
             return AgentRelation::AlertsDirectly;
         }
         let can_write = tags.contains(DEV_WRITE_TAG);
-        let inspects = tags.contains(DEV_READ_TAG) || tags.contains(TEST_RUN_TAG);
-        if !can_write && inspects {
+        let verifies = tags.contains(TEST_RUN_TAG);
+        if !can_write && verifies {
             return AgentRelation::Reviews;
         }
         AgentRelation::Manages

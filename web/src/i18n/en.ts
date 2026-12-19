@@ -7,7 +7,7 @@ export const en: Record<MessageKey, string> = {
   "nav.hub": "Dashboard",
   "hub.title": "Dashboard",
   "hub.manager.name": "Bean",
-  "hub.user.name": "You",
+  "hub.user.name": "Administrator",
   "hub.topology.title": "Agent system",
   "hub.legend.dispatch": "Dispatch",
   "hub.legend.review": "Two-way review",
@@ -45,7 +45,7 @@ export const en: Record<MessageKey, string> = {
   "hub.roleDesc.security-scan": "Scans for vulnerabilities and threats.",
   "hub.topo.subtitle": "Live agent status",
   "hub.topo.svgAria":
-    "Agent org chart: you assign work to Bean, who dispatches executor agents; qa reviews independently; the direct tier (security, legal) works straight with you.",
+    "Agent org chart: the administrator assigns work to Bean, who dispatches executor agents; qa reviews independently; the direct tier (security, legal) works straight with the administrator.",
   "hub.confirm.title": "Needs your approval ({count})",
   "hub.activity.title": "Recent activity",
   "hub.activity.empty": "No activity recorded yet.",

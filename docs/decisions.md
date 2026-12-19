@@ -1326,3 +1326,19 @@ unstaged/staged, path jail chặn `../`, chặn `path` dạng flag, workspace kh
 lỗi rõ, risk Safe cho cả hai); test dựng repo bằng `Command` argv cố định với `-c user.email`
 (không shell, không phụ thuộc git config toàn cục), thiếu git binary thì bỏ qua sớm không panic;
 `make check-rust` xanh toàn workspace (fmt + clippy + test + types không lệch).
+
+## 43. Dashboard — node Administrator + designer về hàng thực thi (D43.x — 2026-12-19)
+
+Yêu cầu người dùng 2026-12-19: node "Bạn" trên sơ đồ tổ chức của Dashboard nên mang tên
+role (`Administrator`), và `designer` phải đứng ngang hàng các agent thực thi thay vì hàng
+review. Không đụng quyền thật — chỉ nhãn hiển thị và luật suy relation.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|-----------|--------|---------------------|
+| D43.1 | Node đỉnh sơ đồ Topology đổi nhãn từ "Bạn"/"You" (`hub.user.name`) thành "Administrator" — trùng hằng `ADMIN_ROLE` (`bean-types/src/rbac.rs`). Cấu trúc sơ đồ KHÔNG đổi: vẫn là node cấu trúc cố định (không phải dữ liệu `/api/agents`), Bean đứng dưới, agent con xếp theo relation. `hub.topo.svgAria` (vi/en) cập nhật theo | Node nên gọi đúng danh tính RBAC của chủ máy thay vì đại từ nhân xưng — nhất quán với cách các ô agent hiển thị tên role; người đọc sơ đồ đối chiếu được với `[[roles]]` trong cấu hình | Nhãn "Bạn" thân mật hơn ở chỗ khác (`hub.alerts.target`, `hub.confirm.title`, `hub.status.awaiting_you`) giữ nguyên — chỉ đổi node sơ đồ, những chỗ đó nói về hành động duyệt/cảnh báo chứ không phải danh tính node |
+| D43.2 | `RoleConfig::relation()` (bean-types) siết định nghĩa hàng review: `Reviews` khi role có `test-run` **và không có** tag ghi (trước đây: có `dev-read` HOẶC `test-run`). Role chỉ đọc không chạy test (designer: `dev-read` + `memory-read` + `infra-read`) rơi về `Manages` — hàng thực thi. Vẫn suy từ tag, KHÔNG hardcode tên role (giữ nguyên tắc doc comment `relation()`) | Four-eyes ở tầng dữ liệu cần khả năng KIỂM CHỨNG, không chỉ đọc: qa đọc + chạy test + bị cấm ghi ⇒ đủ tư cách duyệt độc lập; designer đọc code để hiểu hiện trạng rồi làm việc thiết kế — là người làm, không phải người duyệt; xếp cạnh qa khiến sơ đồ sai nghĩa vai trò | Role tương lai có `dev-read` nhưng không `test-run` sẽ nằm hàng thực thi dù không ghi được — chấp nhận: hàng thể hiện luồng giao việc của Manager, không phải mức quyền ghi; role chỉ đọc ngoài luồng review vẫn hiển thị đúng quan hệ "Manager điều phối" |
+
+**Kiểm chứng:** `bean-types` tests config 83/83 (thêm `review_row_requires_test_run_not_just_read`
+khẳng định designer → `Manages`, qa → `Reviews`); `bean-web` `hub_agents` 8/8; UI hub 24/24
+(Topology vẽ từ dữ liệu thật, không hardcode); `tsc` sạch. Node "Bạn" không còn xuất hiện ở
+sơ đồ; các chuỗi khác không đụng.

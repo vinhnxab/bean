@@ -16,14 +16,15 @@ import { roleDescKey, roleName } from "@/lib/roles";
  * 10 giây một lần. Không có dữ liệu cấy: API trả gì, sơ đồ vẽ đó — danh sách
  * rỗng thì hiện trạng thái trống, không tự bịa hoạt động.
  *
- * Node "Bạn" và "Bean" là cấu trúc cố định của kiến trúc (không phải dữ liệu);
- * trạng thái của Bean suy từ số agent đang làm — vẫn là số liệu thật, chỉ khác
- * chỗ tổng hợp.
+ * Node "Administrator" và "Bean" là cấu trúc cố định của kiến trúc (không phải
+ * dữ liệu) — Administrator là role chủ máy (hằng `ADMIN_ROLE`), đỉnh chuỗi uỷ
+ * quyền; trạng thái của Bean suy từ số agent đang làm — vẫn là số liệu thật,
+ * chỉ khác chỗ tổng hợp.
  *
  * Tầng trực tiếp (`alerts_directly`: bảo mật, pháp lý — tag `direct-to-user`,
- * D39.6) vẽ ở hàng dưới cùng, viền nét đứt (`topo-sec`), làm việc thẳng tới Bạn
- * qua hành lang đỏ dọc bên phải — KHÔNG qua Bean. Không vẽ nhãn phân cách tầng:
- * tầng thể hiện qua viền nét đứt + đường cảnh báo.
+ * D39.6) vẽ ở hàng dưới cùng, viền nét đứt (`topo-sec`), làm việc thẳng tới
+ * Administrator qua hành lang đỏ dọc bên phải — KHÔNG qua Bean. Không vẽ nhãn
+ * phân cách tầng: tầng thể hiện qua viền nét đứt + đường cảnh báo.
  */
 
 const VIEW_W = 760;
@@ -214,7 +215,7 @@ export function Topology() {
                   />
                 ))}
 
-                {/* Node cấu trúc: Bạn và Bean — luôn có mặt trong kiến trúc. */}
+                {/* Node cấu trúc: Administrator và Bean — luôn có mặt trong kiến trúc. */}
                 <g data-testid="topo-node-user" className="topo-node s-idle">
                   <rect x="310" y="14" width="140" height="44" rx="10" className="topo-box" />
                   <text x="380" y="40" textAnchor="middle" className="topo-name">

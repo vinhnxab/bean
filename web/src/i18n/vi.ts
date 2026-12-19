@@ -8,7 +8,7 @@ export const vi = {
   "nav.hub": "Dashboard",
   "hub.title": "Dashboard",
   "hub.manager.name": "Bean",
-  "hub.user.name": "Bàn",
+  "hub.user.name": "Administrator",
   "hub.topology.title": "Hệ thống agent",
   "hub.legend.dispatch": "Điều phối",
   "hub.legend.review": "Duyệt hai chiều",
@@ -46,7 +46,7 @@ export const vi = {
   "hub.roleDesc.security-scan": "Quét lỗ hổng, mối đe dọa.",
   "hub.topo.subtitle": "Trạng thái agent theo thời gian thực",
   "hub.topo.svgAria":
-    "Sơ đồ tổ chức agent: Bạn giao việc cho Bean điều phối các agent thực thi, qa duyệt độc lập, các agent trực trật (bảo mật, pháp lý) làm việc thẳng với Bạn.",
+    "Sơ đồ tổ chức agent: Administrator giao việc cho Bean điều phối các agent thực thi, qa duyệt độc lập, các agent trực trật (bảo mật, pháp lý) làm việc thẳng với Administrator.",
   "hub.confirm.title": "Cần bạn duyệt ({count})",
   "hub.activity.title": "Hoạt động gần đây",
   "hub.activity.empty": "Chưa có hoạt động nào được ghi nhận.",
