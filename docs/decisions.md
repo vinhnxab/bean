@@ -1413,3 +1413,29 @@ Chrome thật:
 - jsdom cần polyfill `ResizeObserver` (test setup) — thư viện đo node bằng nó.
 Fixture `web/scripts/screenshot.ts` đổi `monitor`/`finance-readonly` sang `observes` cho
 khớp `bean.example.toml`. Không khuyến nghị thêm dagre/elkjs — chỉ cần nếu số node tăng lớn.
+
+**Bổ sung D43.8 (2026-12-19):** bảng Topology giãn theo bề ngang panel thật — hết cảnh "bảng
+760px cố định giữa panel nghìn px" (phàn nàn của người dùng sau D43.7). Đo bằng
+`ResizeObserver` trên div bọc bảng, clamp `320–1280` (`MIN_BOARD_W`/`MAX_BOARD_W`);
+`rowXs` cho gap = `min(30% usable, remaining/(count-1))` nên hàng ít node trải gần đầy bảng,
+hàng đông node co giãn cách về 0 — nội dung LUÔN được dựng vừa bảng theo cấu trúc. Hệ quả:
+transform mặc định `(0,0,1)` của React Flow đã đúng sẵn, **bỏ hẳn fitView** — hai lý do xác
+minh bằng Chrome thật (1440/1920/2560):
+- `fitViewport` của `@xyflow/system` chỉ tính bounds của NODE, bỏ qua edge → corridor trái
+  `x=14` và hành lang đỏ `x=boardW-8` nhô ra ngoài bounds node, bị cắt mép khi pane đúng bằng
+  nội dung; muốn vừa cả edge phải nới padding → zoom < 1 → chữ nhỏ hơn 1:1, trái quy tắc cũ.
+- `fitView()` chạy đua với node measurement: lần chạy đầu cho zoom 0.706845 không tái sản
+  xuất được bằng cách tính nào (pane 1190×580, bounds 1075×530 lẽ ra cho zoom 1). Bỏ là hết
+  lớp không xác định này.
+Chi tiết triển khai kèm theo:
+- Ref dạng callback (`useState<HTMLDivElement | null>` + effect phụ thuộc element): ref object
+  cũ kết hợp effect `[]` là lỗi thật — div bảng chỉ mount khi query `/api/agents` xong, effect
+  chạy lúc `boardRef.current = null` rồi KHÔNG BAO GIỜ chạy lại, observer không gắn, `boardW`
+  kẹt ở giá trị khởi tạo vĩnh viễn (bắt được nhờ đo DOM trên Chrome thật).
+- Div bảng đặt `width: boardW; maxWidth: 100%; marginInline: auto` + `aspectRatio:
+  boardW/580; maxHeight: 580`: chiều cao ổn định BOARD_H khớp hình học `ROW_Y`, ultrawide
+  (nếu có — layout app đã cap cột chính ~1232px nên thực tế không gặp) board thu về 1280 và
+  căn giữa, khoảng trống hai bên là chủ ý thiết kế vì gap đã cap 30%.
+- Panel 1440: board 724 (dưới sàn 760 cũ — sàn mới 320 chỉ chống pane degenerate, không còn
+  ép 760 gây cắt mép phải 26px); panel 1920: board 1190. Zoom 1, translate (0,0), không lỗi
+  console, 24/24 test hub xanh.

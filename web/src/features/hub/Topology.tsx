@@ -10,7 +10,7 @@ import {
   Position,
   ReactFlow,
 } from "@xyflow/react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "@xyflow/react/dist/style.css";
 import type { AgentReportDto, AgentStatusDto } from "@/api/bindings";
 import { api } from "@/api/client";
@@ -56,7 +56,16 @@ import { roleDescKey, roleName } from "@/lib/roles";
  * không hijack cuộn trang (quy tắc UI một màn hình).
  */
 
-const VIEW_W = 760;
+/** Bề ngang bảng đo thật từ panel bằng ResizeObserver (D43.8) — hết cảnh
+ *  "bảng 760px cố định giữa panel nghìn px". Sàn 320 chỉ chống pane degenerate:
+ *  hàng ô tự co giãn cách về 0 khi chật nên nội dung luôn vừa bảng, KHÔNG cần
+ *  fitView (fit của React Flow chỉ tính bounds node, bỏ qua edge — corridor/alert
+ *  bị cắt mép, và zoom chạy đua với node measurement cho kết quả không ổn định;
+ *  đã xác minh thật trên Chrome 1440/1920). Trần 1280: ultrawide không giãn vô
+ *  hạn — board căn giữa, khoảng trống là chủ ý thiết kế (gap đã cap 30%). */
+const MIN_BOARD_W = 320;
+const MAX_BOARD_W = 1280;
+const BOARD_H = 580;
 const MARGIN = 24;
 
 /** Hàng: 5 slot thực thi (y=222), hàng kiểm soát gộp reviews+observes (y=346),
@@ -72,7 +81,9 @@ const COMB_GAP = 14; // comb ngang cách đỉnh hàng kiểm soát (346-14 = 33
 const DROP = 26; // nửa khe exec→review (294+26 = 320 = 346-26)
 const RISE = 16; // đường cảnh báo rời đỉnh ô trực trật (472-16 = 456)
 const CORRIDOR_LEFT = 14; // hành lang trái, ngoài ô exec (luôn bắt đầu x≥24)
-const CORRIDOR_RIGHT = 752; // hành lang đỏ bên phải, chừa 16 cho mép ô (x≤736)
+/** Hành lang đỏ bên phải: chừa 8 cho mép ô — phụ thuộc bề ngang bảng, truyền
+ *  qua `data` của từng edge alert (xem `AlertEdge`). */
+const corridorRight = (boardW: number) => boardW - 8;
 
 type RowKind = "exec" | "review" | "observes" | "sec";
 
@@ -90,17 +101,23 @@ const STATUS_CLASS: Record<AgentStatusDto, string> = {
   awaiting_you: "s-await",
 };
 
-/** Xếp `count` ô cùng cỡ thành một hàng căn giữa trong viewBox, giãn cách ≤ 64. */
-const rowXs = (count: number, w: number): number[] => {
+/** Xếp `count` ô cùng cỡ thành một hàng căn giữa trong bảng rộng `viewW`.
+ *  Giãn cách: lấy hết khoảng trống còn lại nhưng không quá 30% bề ngang —
+ *  hàng ít node vẫn trải gần đầy bảng thay vì cụm lại giữa (chỗ trống hai bên
+ *  chính là điều người dùng phàn nàn), hàng đông node thì co giãn cách để không
+ *  tràn. Âm (node nhiều hơn chỗ) kẹp về 0 để ô không chồng nhau. */
+const rowXs = (count: number, w: number, viewW: number): number[] => {
   if (count === 0) return [];
-  const gap = count > 1 ? Math.min(64, (VIEW_W - 2 * MARGIN - w * count) / (count - 1)) : 0;
+  const usable = viewW - 2 * MARGIN;
+  const remaining = usable - w * count;
+  const gap = count > 1 ? Math.max(0, Math.min(usable * 0.3, remaining / (count - 1))) : 0;
   const total = w * count + gap * (count - 1);
-  const start = (VIEW_W - total) / 2;
+  const start = (viewW - total) / 2;
   return Array.from({ length: count }, (_, i) => start + i * (w + gap));
 };
 
-const placeRow = (list: AgentReportDto[], w: number, y: number, kind: RowKind): AgentRow[] => {
-  const xs = rowXs(list.length, w);
+const placeRow = (list: AgentReportDto[], w: number, y: number, kind: RowKind, viewW: number): AgentRow[] => {
+  const xs = rowXs(list.length, w, viewW);
   return list.map((agent, i) => ({ agent, kind, x: xs[i] ?? 0, y, w }));
 };
 
@@ -109,6 +126,7 @@ const centerX = (row: AgentRow) => row.x + row.w / 2;
 /** Data type cho custom node — phải thỏa `Record<string, unknown>` của React Flow. */
 type AgentAttrs = { role: string; status: AgentStatusDto; kind: RowKind };
 type BeanAttrs = { working: boolean };
+type AlertAttrs = { right: number };
 type TopoNode = Node<AgentAttrs, "agent"> | Node<BeanAttrs, "bean"> | Node<Record<string, never>, "admin">;
 
 /** Nút neo ẩn: chỉ là mốc toạ độ cho custom edge, không tương tác được. */
@@ -222,9 +240,10 @@ function ReviewEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
   );
 }
 
-/** trực trật → Administrator: hành lang đỏ dọc bên phải (D39.6). */
-function AlertEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
-  const d = `M${sourceX} ${sourceY}V${sourceY - RISE}H${CORRIDOR_RIGHT}V${targetY}H${targetX}`;
+/** trực trật → Administrator: hành lang đỏ dọc bên phải (D39.6) — mép phải
+ *  phụ thuộc bề ngang bảng, truyền qua `data.right` của từng edge. */
+function AlertEdge({ id, sourceX, sourceY, targetX, targetY, data }: EdgeProps<Edge<AlertAttrs, "alert">>) {
+  const d = `M${sourceX} ${sourceY}V${sourceY - RISE}H${data?.right ?? corridorRight(MIN_BOARD_W)}V${targetY}H${targetX}`;
   return <path id={id} d={d} className="topo-alert-line" fill="none" />;
 }
 
@@ -275,9 +294,29 @@ export function Topology() {
     (a, b) => (a.relation === "reviews" ? 1 : 0) - (b.relation === "reviews" ? 1 : 0),
   );
 
-  const execNodes = useMemo(() => placeRow(manages, EXEC_W, ROW_Y.exec, "exec"), [manages]);
-  const reviewNodes = useMemo(() => placeRow(oversight, EXEC_W, ROW_Y.review, "review"), [oversight]);
-  const secNodes = useMemo(() => placeRow(alerts, SEC_W, ROW_Y.sec, "sec"), [alerts]);
+  // Bề ngang bảng đo từ panel (D43.8) — node/edge giãn theo để không còn
+  // khoảng trống vài trăm px hai bên khi màn rộng. Ref dạng callback: div bảng
+  // chỉ mount khi query xong (nhánh non-empty), nên effect phải phụ thuộc
+  // element — giữ boardRef trong object ref cũ thì observer gắn lúc render đầu
+  // (el = null) và KHÔNG BAO GIỜ chạy lại, boardW kẹt ở MIN_BOARD_W vĩnh viễn.
+  const [boardEl, setBoardEl] = useState<HTMLDivElement | null>(null);
+  const [boardW, setBoardW] = useState(MIN_BOARD_W);
+  useEffect(() => {
+    if (!boardEl) return;
+    const ro = new ResizeObserver((entries) => {
+      const width = Math.round(entries[0]?.contentRect.width ?? MIN_BOARD_W);
+      setBoardW(Math.min(Math.max(width, MIN_BOARD_W), MAX_BOARD_W));
+    });
+    ro.observe(boardEl);
+    return () => ro.disconnect();
+  }, [boardEl]);
+
+  const execNodes = useMemo(() => placeRow(manages, EXEC_W, ROW_Y.exec, "exec", boardW), [manages, boardW]);
+  const reviewNodes = useMemo(
+    () => placeRow(oversight, EXEC_W, ROW_Y.review, "review", boardW),
+    [oversight, boardW],
+  );
+  const secNodes = useMemo(() => placeRow(alerts, SEC_W, ROW_Y.sec, "sec", boardW), [alerts, boardW]);
   // Nét đôi duyệt việc chỉ nối tới role `reviews` thật sự — `observes` không
   // review sản phẩm của ai, chỉ nhận đường dispatch từ Bean.
   const hasReviewLine = execNodes.length > 0 && reviewNodes.some((r) => r.agent.relation === "reviews");
@@ -292,11 +331,12 @@ export function Topology() {
       draggable: false,
       selectable: false,
     });
+    // Hai node cấu trúc neo giữa bảng theo boardW (trước đây cứng 310/290).
     return [
       {
         id: "user",
         type: "admin",
-        position: { x: 310, y: 14 },
+        position: { x: boardW / 2 - 70, y: 14 },
         data: {},
         style: { width: 140, height: 44 },
         draggable: false,
@@ -305,7 +345,7 @@ export function Topology() {
       {
         id: "bean",
         type: "bean",
-        position: { x: 290, y: 92 },
+        position: { x: boardW / 2 - 90, y: 92 },
         data: { working: beanWorking },
         style: { width: 180, height: NODE_H },
         draggable: false,
@@ -315,7 +355,7 @@ export function Topology() {
       ...reviewNodes.map((row) => agent(row, "review")),
       ...secNodes.map((row) => agent(row, "sec")),
     ];
-  }, [execNodes, reviewNodes, secNodes, beanWorking]);
+  }, [execNodes, reviewNodes, secNodes, beanWorking, boardW]);
 
   const edges = useMemo<Edge[]>(() => {
     const list: Edge[] = [{ id: "root", source: "user", target: "bean", type: "vline" }];
@@ -351,10 +391,16 @@ export function Topology() {
       }
     }
     for (const row of secNodes) {
-      list.push({ id: `sec-${row.agent.role}`, source: row.agent.role, target: "user", type: "alert" });
+      list.push({
+        id: `sec-${row.agent.role}`,
+        source: row.agent.role,
+        target: "user",
+        type: "alert",
+        data: { right: corridorRight(boardW) },
+      });
     }
     return list;
-  }, [execNodes, reviewNodes, secNodes, hasReviewLine]);
+  }, [execNodes, reviewNodes, secNodes, hasReviewLine, boardW]);
 
   return (
     <section
@@ -387,15 +433,27 @@ export function Topology() {
           <p className="mt-1 text-xs text-ink-muted">{t("hub.empty.description")}</p>
         </div>
       ) : (
-        <div className="mt-4">
-          <div className="mx-auto aspect-[760/580] w-full max-w-[760px]">
+        <div ref={setBoardEl} className="mt-4">
+          {/* Board đúng bề ngang đo được (clamp 320–1280); khi panel rộng hơn
+              trần 1280, board thu lại và căn giữa (marginInline auto) — khoảng
+              trống hai bên là chủ ý thiết kế, không phải lỗi. Chiều cao ổn định
+              BOARD_H để hình học D43.6b luôn khớp, vẫn trong quy tắc một màn
+              hình. Transform mặc định (0,0,1) đã đúng: nội dung luôn được dựng
+              vừa bảng nên không cần fitView. */}
+          <div
+            style={{
+              width: boardW,
+              maxWidth: "100%",
+              marginInline: "auto",
+              aspectRatio: `${boardW} / ${BOARD_H}`,
+              maxHeight: BOARD_H,
+            }}
+          >
             <ReactFlow
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
-              fitView
-              fitViewOptions={{ padding: 0.04, maxZoom: 1 }}
               minZoom={0.4}
               maxZoom={1.5}
               nodesDraggable={false}
@@ -408,54 +466,55 @@ export function Topology() {
               proOptions={{ hideAttribution: true }}
             />
           </div>
-          {/* Hàng chú giải dưới sơ đồ: loại đường nối (trái) — trạng thái theo
-              màu (phải). Trạng thái không viết trong ô node; màu viền ô mang
-              nghĩa, chip ở đây là mẫu màu để đối chiếu. */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-ink-muted">
-            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              {execNodes.length > 0 ? (
-                <li className="flex items-center gap-1.5">
-                  <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
-                    <line x1="1" y1="4" x2="27" y2="4" className="topo-conn topo-teal" />
-                  </svg>
-                  {t("hub.legend.dispatch")}
-                </li>
-              ) : null}
-              {hasReviewLine ? (
-                <li className="flex items-center gap-1.5">
-                  <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
-                    <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-outer" />
-                    <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-inner" />
-                  </svg>
-                  {t("hub.legend.review")}
-                </li>
-              ) : null}
-              {secNodes.length > 0 ? (
-                <li className="flex items-center gap-1.5">
-                  <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
-                    <line x1="1" y1="4" x2="27" y2="4" className="topo-alert-line" />
-                  </svg>
-                  {t("hub.legend.alert")}
-                </li>
-              ) : null}
-            </ul>
-            <ul className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="topo-chip" />
-                {t("hub.status.idle")}
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="topo-chip topo-chip-working" />
-                {t("hub.status.working")}
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="topo-chip topo-chip-await" />
-                {t("hub.status.awaiting_you")}
-              </li>
-            </ul>
-          </div>
         </div>
       )}
+      {/* Hàng chú giải dưới sơ đồ: loại đường nối (trái) — trạng thái theo
+          màu (phải). Trạng thái không viết trong ô node; màu viền ô mang
+          nghĩa, chip ở đây là mẫu màu để đối chiếu. Legend nằm ngoài ternary
+          (hiện mọi nhánh) nhưng tự ẩn từng mục theo dữ liệu bên dưới. */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-ink-muted">
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {execNodes.length > 0 ? (
+            <li className="flex items-center gap-1.5">
+              <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                <line x1="1" y1="4" x2="27" y2="4" className="topo-conn topo-teal" />
+              </svg>
+              {t("hub.legend.dispatch")}
+            </li>
+          ) : null}
+          {hasReviewLine ? (
+            <li className="flex items-center gap-1.5">
+              <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-outer" />
+                <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-inner" />
+              </svg>
+              {t("hub.legend.review")}
+            </li>
+          ) : null}
+          {secNodes.length > 0 ? (
+            <li className="flex items-center gap-1.5">
+              <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                <line x1="1" y1="4" x2="27" y2="4" className="topo-alert-line" />
+              </svg>
+              {t("hub.legend.alert")}
+            </li>
+          ) : null}
+        </ul>
+        <ul className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="topo-chip" />
+            {t("hub.status.idle")}
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="topo-chip topo-chip-working" />
+            {t("hub.status.working")}
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="topo-chip topo-chip-await" />
+            {t("hub.status.awaiting_you")}
+          </li>
+        </ul>
+      </div>
     </section>
   );
 }
