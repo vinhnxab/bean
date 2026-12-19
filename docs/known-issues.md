@@ -108,6 +108,17 @@ Mức độ: **cao** = có thể sai lệch về hành vi/an toàn · **trung b�
 * Lint của repo: `unwrap`/`expect`/`panic` bị **deny** ngoài test, Rust 2024 nên `collapsible_if`
   muốn dùng let-chain (`if a && let Some(x) = …`) — `cargo clippy --workspace --all-targets -- -D warnings`
   phải sạch trước khi báo xong.
+* **Verify UI trên Chrome thật** (pattern đã bắt được lỗi test không thấy — D43.7/D43.8):
+  phục vụ `web/dist` bằng `python3 -m http.server <port> --directory dist`, dùng
+  `puppeteer-core` (Chrome `/usr/bin/google-chrome`, `--no-sandbox`) chặn `/api/*` trả payload
+  đúng hợp đồng `ts-rs` (xem `mockFor` trong `web/scripts/screenshot.ts` — trả `{}` cho route
+  danh sách làm trang trắng vì `undefined.length` crash giữa render), thay `WebSocket` bằng
+  FakeSocket bơm `Sync` (class PHẢI định nghĩa TRONG `evaluateOnNewDocument` — puppeteer
+  serialize từng callback riêng, closure ngoài không theo được), `setViewport` **trước** khi
+  đoán bố cục (default 800×600 khiến main chỉ 176px giữa hai sidebar). Đo DOM/geometry thay
+  vì nhìn screenshot — model không xem được ảnh. Lỗi thật đã bắt được nhờ cách này: effect
+  `[ ]` gắn ResizeObserver chạy trước khi div mount (query chưa xong) ⇒ observer không bao giờ
+  gắn; và `fitView` của React Flow chạy đua với node measurement (chi tiết D43.8).
 
 ---
 

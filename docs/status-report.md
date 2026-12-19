@@ -22,6 +22,15 @@
 
 > Báo cáo phân biệt rõ **đã có mã nguồn + test tự động** với **đã kiểm chứng trên hệ thống thật**. Nhiều chức năng đã triển khai và xanh test, nhưng chưa có credential để chạy với LLM thật, Telegram thật hoặc thời gian vận hành dài.
 
+> **Cập nhật bổ sung 2026-12-19** (chỉ tài liệu): sau M21–M28, Dashboard (hub) được làm lại
+> theo mô hình công ty — loạt **D43.1–D43.8** trong `docs/decisions.md`: node đỉnh sơ đồ Topology
+> là **Administrator** (D43.1), tách role **ops** (D43.4), ẩn administrator khỏi lưới thực thi
+> (D43.5), xếp agent theo quan hệ suy từ tag RBAC — `manages`/`reviews`/`observes`/
+> `alerts_directly` (D43.6, D43.6b), sơ đồ chuyển sang **React Flow** `@xyflow/react` 13.1.0
+> (D43.7), và bảng Topology giãn theo bề ngang panel thật bằng `ResizeObserver` — **bỏ fitView**
+> vì nó chỉ tính bounds node (cắt corridor/alert) và chạy đua với node measurement (D43.8, xác
+> minh bằng Chrome thật ở 1440/1920/2560).
+
 ## 1. Tóm tắt điều hành
 
 - **M1–M16:** phần lớn chức năng theo đặc tả v1 đã được viết, tích hợp và kiểm thử tự động.
