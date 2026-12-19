@@ -22,6 +22,7 @@ export const en: Record<MessageKey, string> = {
   "hub.roleName.admin": "Admin",
   "hub.roleName.administrator": "Administrator",
   "hub.roleName.designer": "Designer",
+  "hub.roleName.ops": "Ops",
   "hub.roleName.monitor": "Monitor",
   "hub.roleName.developer": "Developer",
   "hub.roleName.marketing": "Marketing",
@@ -34,8 +35,9 @@ export const en: Record<MessageKey, string> = {
   "hub.roleDesc.admin": "Highest authority, controls the entire system.",
   "hub.roleDesc.administrator":
     "Machine owner, highest authority — full system control; every sub-agent acts under your delegation.",
-  "hub.roleDesc.designer":
-    "Designs UI/UX, user experience; administers the production environment: hosting, VPS, cloud servers, domain, DNS, SSL/TLS, cloud billing, service restarts.",
+  "hub.roleDesc.designer": "Designs UI/UX, user experience, web interface and components.",
+  "hub.roleDesc.ops":
+    "Administers the production environment: hosting, VPS, cloud servers, domain, DNS, SSL/TLS, cloud billing, service restarts.",
   "hub.roleDesc.monitor": "Monitors system operation, read-only.",
   "hub.roleDesc.developer": "Develops and deploys code.",
   "hub.roleDesc.marketing": "Content and communications.",

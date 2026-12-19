@@ -1349,3 +1349,14 @@ SSL/TLS, chi phí cloud, restart dịch vụ") — đó là việc của role `d
 (comment trong `bean.toml`). Sửa lại: administrator = "Chủ máy, quyền cao nhất — toàn quyền
 hệ thống; mọi agent con hoạt động dưới sự uỷ quyền của bạn"; phần production chuyển hết sang
 mô tả designer (vi/en). Tên role không đổi — `ADMIN_ROLE` là hằng RBAC.
+
+**Bổ sung D43.4 (2026-12-19):** tách role `ops` (Vận hành/Ops) khỏi designer — yêu cầu người
+dùng: "ở một công ty thật thì quản lý các tài khoản deploy production là người khác". Role
+`ops` có `tool_tags = ["infra-read"]` (chỉ đọc hạ tầng); nhiệm vụ domain: hosting, VPS, cloud
+server, domain, DNS, SSL/TLS, chi phí cloud, restart dịch vụ. Designer trả về thuần UI/UX
+(bỏ `infra-read` khỏi `tool_tags`). `hub.roleDesc.ops` nhận phần mô tả production trước đây
+gán nhầm cho administrator (D43.3). Tên role id: `ops` — ngắn, kebab-case, chuẩn ngành
+(DevOps/SRE); hiển thị "Vận hành"/"Ops" qua `hub.roleName.ops`. Tag deploy/service-control sẽ
+thêm khi có tool tương ứng (OCP). Sửa `bean.toml` + `bean.example.toml` + i18n + `roles.ts`;
+không đụng code Rust (relation suy từ tag: ops chỉ đọc không test-run ⇒ hàng thực thi — đúng
+mong muốn "ngang hàng agent dev").

@@ -23,6 +23,7 @@ export const vi = {
   "hub.roleName.admin": "Quản trị",
   "hub.roleName.administrator": "Quản trị viên",
   "hub.roleName.designer": "Thiết kế",
+  "hub.roleName.ops": "Vận hành",
   "hub.roleName.monitor": "Giám sát",
   "hub.roleName.developer": "Lập trình",
   "hub.roleName.marketing": "Marketing",
@@ -35,8 +36,9 @@ export const vi = {
   "hub.roleDesc.admin": "Quyền cao nhất, điều khiển toàn bộ hệ thống.",
   "hub.roleDesc.administrator":
     "Chủ máy, quyền cao nhất — toàn quyền hệ thống; mọi agent con hoạt động dưới sự uỷ quyền của bạn.",
-  "hub.roleDesc.designer":
-    "Thiết kế giao diện, trải nghiệm người dùng; quản trị môi trường production: hosting, VPS, cloud server, domain, DNS, SSL/TLS, chi phí cloud, restart dịch vụ.",
+  "hub.roleDesc.designer": "Thiết kế giao diện, trải nghiệm người dùng, giao diện web và component.",
+  "hub.roleDesc.ops":
+    "Quản trị môi trường production: hosting, VPS, cloud server, domain, DNS, SSL/TLS, chi phí cloud, restart dịch vụ.",
   "hub.roleDesc.monitor": "Theo dõi vận hành hệ thống, chỉ đọc.",
   "hub.roleDesc.developer": "Phát triển, triển khai mã nguồn.",
   "hub.roleDesc.marketing": "Nội dung, truyền thông.",

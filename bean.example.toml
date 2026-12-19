@@ -379,6 +379,14 @@ tool_tags = []
 # bạn bổ sung chi tiết quyền (thêm `dev-read`/`dev-write` nếu cần đọc/ghi source,
 # hoặc để trống nếu chỉ xem xét giao diện).
 
+# (D43.4) Ops/DevOps: quản trị môi trường production (hosting, VPS, cloud server,
+# domain, DNS, SSL/TLS, chi phí cloud, restart dịch vụ) — ở công ty thật đây là
+# người quản lý tài khoản deploy production, không phải designer hay chủ máy.
+# Bắt đầu với infra-read (chỉ đọc); thêm tag deploy/service-control khi có tool.
+[[roles]]
+name = "ops"
+tool_tags = ["infra-read"]
+
 [[roles]]
 name = "it-security"
 tool_tags = ["infra-read", "infra-scan"]
