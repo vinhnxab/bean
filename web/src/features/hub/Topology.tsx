@@ -1,30 +1,59 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+  type Edge,
+  type EdgeProps,
+  type EdgeTypes,
+  Handle,
+  type Node,
+  type NodeProps,
+  type NodeTypes,
+  Position,
+  ReactFlow,
+} from "@xyflow/react";
+import { useMemo } from "react";
+import "@xyflow/react/dist/style.css";
 import type { AgentReportDto, AgentStatusDto } from "@/api/bindings";
 import { api } from "@/api/client";
 import { HelpHint } from "@/components/HelpHint";
 import { queryKeys } from "@/features/auth/queries";
-import { type Translate, useI18n } from "@/i18n";
+import { useI18n } from "@/i18n";
 import { roleDescKey, roleName } from "@/lib/roles";
 
 /**
- * Topology — sơ đồ tổ chức agent của Dashboard (hub), dữ liệu **thật**.
+ * Topology — sơ đồ tổ chức agent của Dashboard (hub), dữ liệu **thật**,
+ * vẽ bằng React Flow (`@xyflow/react`) thay vì SVG tự viết (D43.7).
  *
  * Nguồn dữ liệu duy nhất: `/api/agents` — backend suy quan hệ kiến trúc
- * (`manages`/`reviews`/`alerts_directly`) từ tag RBAC của từng `[[roles]]`, nên
- * thêm/bớt/đổi tên agent là thay đổi cấu hình, không phải sửa code UI. Trạng
- * thái ô (rảnh/đang làm/chờ bạn duyệt) là trạng thái sống của tiến trình, poll
- * 10 giây một lần. Không có dữ liệu cấy: API trả gì, sơ đồ vẽ đó — danh sách
- * rỗng thì hiện trạng thái trống, không tự bịa hoạt động.
+ * (`manages`/`reviews`/`observes`/`alerts_directly`) từ tag RBAC của từng
+ * `[[roles]]`, nên thêm/bớt/đổi tên agent là thay đổi cấu hình, không phải sửa
+ * code UI. Trạng thái ô (rảnh/đang làm/chờ bạn duyệt) là trạng thái sống của
+ * tiến trình, poll 10 giây một lần. Không có dữ liệu cấy: API trả gì, sơ đồ vẽ
+ * đó — danh sách rỗng thì hiện trạng thái trống, không tự bịa hoạt động.
  *
  * Node "Administrator" và "Bean" là cấu trúc cố định của kiến trúc (không phải
  * dữ liệu) — Administrator là role chủ máy (hằng `ADMIN_ROLE`), đỉnh chuỗi uỷ
  * quyền; trạng thái của Bean suy từ số agent đang làm — vẫn là số liệu thật,
  * chỉ khác chỗ tổng hợp.
  *
- * Tầng trực tiếp (`alerts_directly`: bảo mật, pháp lý — tag `direct-to-user`,
- * D39.6) vẽ ở hàng dưới cùng, viền nét đứt (`topo-sec`), làm việc thẳng tới
- * Administrator qua hành lang đỏ dọc bên phải — KHÔNG qua Bean. Không vẽ nhãn
- * phân cách tầng: tầng thể hiện qua viền nét đứt + đường cảnh báo.
+ * Vị trí node vẫn đặt thủ công theo hàng (`ROW_Y`) vì đây là sơ đồ tổ chức có
+ * ngữ nghĩa tầng — React Flow không tự layout; giá trị nó mang lại là pan/zoom
+ * trên bảng, không chặn cuộn trang, và lớp edge tự động nằm DƯỚI node (không
+ * còn lỗi "nét bị ô đè che" phải giữ thứ tự vẽ tay như bản SVG).
+ *
+ * Đường nối là custom edge giữ nguyên hình học D43.6b: dispatch gấp khúc từ
+ * Bean, corridor trái x=14 cho `observes`, nét đôi duyệt việc exec→qa, hành
+ * lang đỏ bên phải cho `alerts_directly`. Toạ độ neo lấy từ Handle gắn trên
+ * từng node, nên offset trong mỗi edge tính từ source/target thật thay vì hằng
+ * tuyệt đối.
+ *
+ * Tầng trực tiếp (`alerts_directly`: bảo mật, pháp lý) vẽ ở hàng dưới cùng,
+ * viền nét đứt (`topo-sec`), làm việc thẳng tới Administrator — KHÔNG qua Bean.
+ *
+ * Tương tác: kéo bảng để di chuyển, pinch để thu phóng; kéo node tắt
+ * (`nodesDraggable = false`) vì vị trí suy từ dữ liệu mỗi lần poll 10 giây —
+ * cho kéo thì vị trí người dùng vừa đặt bị xoá ngay, gây giật. Cuộn chuột
+ * KHÔNG thu phóng (`zoomOnScroll = false`, `preventScrolling = false`) để
+ * không hijack cuộn trang (quy tắc UI một màn hình).
  */
 
 const VIEW_W = 760;
@@ -37,7 +66,15 @@ const EXEC_W = 130;
 const SEC_W = 160;
 const NODE_H = 72;
 
-type RowKind = "exec" | "review" | "sec";
+/** Hằng hình học đường nối (D43.6b) — tính từ neo Handle, không phải toạ độ tuyệt đối. */
+const STUB = 28; // Bean: đáy ô → hàng ngang dispatch (164+28 = 192)
+const COMB_GAP = 14; // comb ngang cách đỉnh hàng kiểm soát (346-14 = 332)
+const DROP = 26; // nửa khe exec→review (294+26 = 320 = 346-26)
+const RISE = 16; // đường cảnh báo rời đỉnh ô trực trật (472-16 = 456)
+const CORRIDOR_LEFT = 14; // hành lang trái, ngoài ô exec (luôn bắt đầu x≥24)
+const CORRIDOR_RIGHT = 752; // hành lang đỏ bên phải, chừa 16 cho mép ô (x≤736)
+
+type RowKind = "exec" | "review" | "observes" | "sec";
 
 type AgentRow = {
   agent: AgentReportDto;
@@ -69,66 +106,144 @@ const placeRow = (list: AgentReportDto[], w: number, y: number, kind: RowKind): 
 
 const centerX = (row: AgentRow) => row.x + row.w / 2;
 
-/** Đường nối gấp khúc vuông góc — hình học kiến trúc, không phụ thuộc dữ liệu. */
-const ROOT_PATH = "M380 58V92";
-const beanToAgent = (cx: number) => `M380 164V192H${cx}V222`;
-const execToReview = (execCx: number, reviewCx: number) => `M${execCx} 294V320H${reviewCx}V346`;
-/** Hành lang trái (D43.6): dispatch từ Bean xuống hàng kiểm soát `observes` —
- *  vòng qua mép trái (x=14, ngoài ô exec bắt đầu từ x≥24) thay vì xuyên dọc
- *  qua hàng exec (bị ô đè lên, mất nét). Comb ngang y=332 nằm trong khe
- *  294–346 giữa hai hàng; role `reviews` (qa) luôn xếp PHẢI cùng hàng để comb
- *  từ hành lang không cắt đường drop 320→346 của qa. */
-const beanToOversightTrunk = "M380 164V192H14V332";
-const beanToOversight = (cx: number) => `M14 332H${cx}V346`;
-/** Hành lang đỏ dọc bên phải: x=752 chừa 16 cho mép phải hàng agent (x≤736)
- *  — bằng khoảng giãn giữa các agent thay vì sát hẳn mép ô ngoài cùng. */
-const secToUser = (cx: number) => `M${cx} 472V456H752V36H450`;
+/** Data type cho custom node — phải thỏa `Record<string, unknown>` của React Flow. */
+type AgentAttrs = { role: string; status: AgentStatusDto; kind: RowKind };
+type BeanAttrs = { working: boolean };
+type TopoNode = Node<AgentAttrs, "agent"> | Node<BeanAttrs, "bean"> | Node<Record<string, never>, "admin">;
 
-/**
- * Chống tràn ô: chữ dài hơn khung thì nén khoảng cách chữ (chỉ `spacing`, giữ
- * nguyên hình glyph — nén cả glyph làm chữ biến dạng, nhìn như font khác).
- */
-const fitProps = (text: string, maxW: number, size: number, weight = 400) => {
-  const est = text.length * size * (weight >= 600 ? 0.58 : 0.53);
-  return est > maxW ? { textLength: maxW, lengthAdjust: "spacing" as const } : {};
-};
+/** Nút neo ẩn: chỉ là mốc toạ độ cho custom edge, không tương tác được. */
+function Anchors({ source, target }: { source?: Position; target?: Position }) {
+  return (
+    <>
+      {source ? (
+        <Handle type="source" position={source} className="topo-handle" isConnectable={false} />
+      ) : null}
+      {target ? (
+        <Handle type="target" position={target} className="topo-handle" isConnectable={false} />
+      ) : null}
+    </>
+  );
+}
 
-/** Ô agent: chỉ tên hiển thị gọn (roleName) — trạng thái mang bằng màu viền
- *  ô (chấm đã bỏ: viền + chú giải màu ở cuối sơ đồ là đủ). Nút `?` kèm mô tả
- *  vai trò mở popover kế bên (pattern HelpHint, không chặn trang). */
-function AgentNode({ row, t }: { row: AgentRow; t: Translate }) {
-  const { agent, kind, x, y, w } = row;
-  const label = roleName(t, agent.role);
-  const descKey = roleDescKey(agent.role);
+/** Ô agent (thực thi / kiểm soát / trực trật): testid + class trạng thái là
+ *  hợp đồng test — phải nằm trên cùng phần tử. */
+function AgentNodeRF({ data }: NodeProps<Node<AgentAttrs, "agent">>) {
+  const { t } = useI18n();
+  const label = roleName(t, data.role);
+  const descKey = roleDescKey(data.role);
 
   return (
-    <g
-      data-testid={`topo-node-${agent.role}`}
-      data-sec={kind === "sec" ? "true" : undefined}
-      className={`topo-node ${STATUS_CLASS[agent.status]}${kind === "sec" ? " topo-sec" : ""}`}
+    <div
+      data-testid={`topo-node-${data.role}`}
+      data-sec={data.kind === "sec" ? "true" : undefined}
+      className={`topo-node ${STATUS_CLASS[data.status]}${
+        data.kind === "sec" ? " topo-sec" : ""
+      } relative flex h-full w-full items-center justify-center rounded-[10px]`}
     >
-      <rect x={x} y={y} width={w} height={NODE_H} rx={10} className="topo-box" />
-      <text
-        x={x + w / 2}
-        y={y + 34}
-        textAnchor="middle"
-        className="topo-name"
-        {...fitProps(label, w - 12, 10, 600)}
-      >
-        {label}
-      </text>
-      {/* Nút dấu hỏi mô tả vai trò agent — popover hiện kế bên nút; role lạ
-          (thêm qua [[roles]]) không có mô tả nên không hiện nút. */}
+      <span className="topo-name max-w-full truncate px-1.5">{label}</span>
+      {/* Nút dấu hỏi mô tả vai trò — popover portal ra body nên đặt đúng vị
+          trí dù node đang bị transform scale của React Flow. */}
       {descKey && (
-        <foreignObject x={x + w - 24} y={y + 6} width={18} height={18}>
-          <div>
-            <HelpHint title={label} text={t(descKey)} testId={`help-hint-${agent.role}`} className="size-4" />
-          </div>
-        </foreignObject>
+        <div className="absolute right-1 top-1.5">
+          <HelpHint title={label} text={t(descKey)} testId={`help-hint-${data.role}`} className="size-4" />
+        </div>
       )}
+      <Anchors
+        source={data.kind === "sec" ? Position.Top : data.kind === "exec" ? Position.Bottom : undefined}
+        target={data.kind === "sec" ? undefined : Position.Top}
+      />
+    </div>
+  );
+}
+
+function BeanNodeRF({ data }: NodeProps<Node<BeanAttrs, "bean">>) {
+  const { t } = useI18n();
+  return (
+    <div
+      data-testid="topo-node-bean"
+      className={`topo-node ${data.working ? "s-working" : "s-idle"} relative flex h-full w-full items-center justify-center rounded-[10px]`}
+    >
+      <span className="topo-name topo-name-lg max-w-full px-2 text-center leading-tight">
+        {t("hub.manager.name")}
+      </span>
+      <Anchors source={Position.Bottom} target={Position.Top} />
+    </div>
+  );
+}
+
+function AdminNodeRF() {
+  const { t } = useI18n();
+  return (
+    <div
+      data-testid="topo-node-user"
+      className="topo-node s-idle relative flex h-full w-full items-center justify-center rounded-[10px]"
+    >
+      <span className="topo-name">{t("hub.user.name")}</span>
+      <Anchors source={Position.Bottom} target={Position.Right} />
+    </div>
+  );
+}
+
+/* Custom edge — hình học D43.6b, toạ độ từ Handle của hai đầu. Nét vẽ trong
+ * lớp edge của React Flow nên LUÔN nằm dưới node (không cần vẽ trước/đè sau). */
+
+/** Administrator → Bean (đường trục dọc). */
+function VLineEdge({ id, sourceX, sourceY, targetY }: EdgeProps) {
+  return <path id={id} d={`M${sourceX} ${sourceY}V${targetY}`} className="topo-conn topo-teal" fill="none" />;
+}
+
+/** Bean → hàng thực thi: xuống STUB, rẽ ngang tới tâm ô, xuống đỉnh ô. */
+function DispatchEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+  const d = `M${sourceX} ${sourceY}V${sourceY + STUB}H${targetX}V${targetY}`;
+  return <path id={id} d={d} className="topo-conn topo-teal" fill="none" />;
+}
+
+/** Bean → observes ngoài cùng bên phải: nguyên thân hành lang trái (D43.6b). */
+function CorridorEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+  const d = `M${sourceX} ${sourceY}V${sourceY + STUB}H${CORRIDOR_LEFT}V${targetY - COMB_GAP}H${targetX}V${targetY}`;
+  return <path id={id} d={d} className="topo-conn topo-teal" fill="none" />;
+}
+
+/** Bean → observes giữa hàng: chỉ nhánh rẽ xuống từ comb (tránh vẽ đè đoạn
+ *  ngang dùng chung — `.topo-conn` có opacity, chồng nét sẽ đậm hơn kế bên). */
+function CorridorDropEdge({ id, targetX, targetY }: EdgeProps) {
+  const d = `M${targetX} ${targetY - COMB_GAP}V${targetY}`;
+  return <path id={id} d={d} className="topo-conn topo-teal" fill="none" />;
+}
+
+/** exec → qa: nét đôi duyệt việc (viền dày + lõi màu nền đè lên). */
+function ReviewEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+  const d = `M${sourceX} ${sourceY}V${sourceY + DROP}H${targetX}V${targetY}`;
+  return (
+    <g>
+      <path id={id} d={d} className="topo-qa-outer" fill="none" />
+      <path d={d} className="topo-qa-inner" fill="none" />
     </g>
   );
 }
+
+/** trực trật → Administrator: hành lang đỏ dọc bên phải (D39.6). */
+function AlertEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+  const d = `M${sourceX} ${sourceY}V${sourceY - RISE}H${CORRIDOR_RIGHT}V${targetY}H${targetX}`;
+  return <path id={id} d={d} className="topo-alert-line" fill="none" />;
+}
+
+/* nodeTypes/edgeTypes phải là hằng module-level: tạo mới mỗi render khiến
+ * React Flow remount toàn bộ node/edge (warning chính thức của thư viện). */
+const nodeTypes = {
+  agent: AgentNodeRF,
+  bean: BeanNodeRF,
+  admin: AdminNodeRF,
+} satisfies NodeTypes;
+
+const edgeTypes = {
+  vline: VLineEdge,
+  dispatch: DispatchEdge,
+  corridor: CorridorEdge,
+  corridorDrop: CorridorDropEdge,
+  review: ReviewEdge,
+  alert: AlertEdge,
+} satisfies EdgeTypes;
 
 export function Topology() {
   const { t } = useI18n();
@@ -160,18 +275,92 @@ export function Topology() {
     (a, b) => (a.relation === "reviews" ? 1 : 0) - (b.relation === "reviews" ? 1 : 0),
   );
 
-  const execNodes = placeRow(manages, EXEC_W, ROW_Y.exec, "exec");
-  const reviewNodes = placeRow(oversight, EXEC_W, ROW_Y.review, "review");
-  const secNodes = placeRow(alerts, SEC_W, ROW_Y.sec, "sec");
+  const execNodes = useMemo(() => placeRow(manages, EXEC_W, ROW_Y.exec, "exec"), [manages]);
+  const reviewNodes = useMemo(() => placeRow(oversight, EXEC_W, ROW_Y.review, "review"), [oversight]);
+  const secNodes = useMemo(() => placeRow(alerts, SEC_W, ROW_Y.sec, "sec"), [alerts]);
   // Nét đôi duyệt việc chỉ nối tới role `reviews` thật sự — `observes` không
   // review sản phẩm của ai, chỉ nhận đường dispatch từ Bean.
   const hasReviewLine = execNodes.length > 0 && reviewNodes.some((r) => r.agent.relation === "reviews");
+
+  const nodes = useMemo<TopoNode[]>(() => {
+    const agent = (row: AgentRow, kind: RowKind): TopoNode => ({
+      id: row.agent.role,
+      type: "agent",
+      position: { x: row.x, y: row.y },
+      data: { role: row.agent.role, status: row.agent.status, kind },
+      style: { width: row.w, height: NODE_H },
+      draggable: false,
+      selectable: false,
+    });
+    return [
+      {
+        id: "user",
+        type: "admin",
+        position: { x: 310, y: 14 },
+        data: {},
+        style: { width: 140, height: 44 },
+        draggable: false,
+        selectable: false,
+      },
+      {
+        id: "bean",
+        type: "bean",
+        position: { x: 290, y: 92 },
+        data: { working: beanWorking },
+        style: { width: 180, height: NODE_H },
+        draggable: false,
+        selectable: false,
+      },
+      ...execNodes.map((row) => agent(row, "exec")),
+      ...reviewNodes.map((row) => agent(row, "review")),
+      ...secNodes.map((row) => agent(row, "sec")),
+    ];
+  }, [execNodes, reviewNodes, secNodes, beanWorking]);
+
+  const edges = useMemo<Edge[]>(() => {
+    const list: Edge[] = [{ id: "root", source: "user", target: "bean", type: "vline" }];
+    for (const row of execNodes) {
+      list.push({ id: `bean-${row.agent.role}`, source: "bean", target: row.agent.role, type: "dispatch" });
+    }
+    // Corridor trái: cạnh ngoài cùng BÊN PHẢI vẽ nguyên thân (gồm đoạn ngang
+    // comb), các observes giữa hàng chỉ vẽ nhánh rẽ xuống — .topo-conn có
+    // opacity nên vẽ chồng đoạn dùng chung sẽ đậm hơn kế bên.
+    const observers = reviewNodes.filter((row) => row.agent.relation === "observes");
+    const lastObserver = observers.reduce<AgentRow | null>(
+      (acc, row) => (!acc || centerX(row) > centerX(acc) ? row : acc),
+      null,
+    );
+    for (const row of observers) {
+      list.push({
+        id: `bean-${row.agent.role}`,
+        source: "bean",
+        target: row.agent.role,
+        type: row === lastObserver ? "corridor" : "corridorDrop",
+      });
+    }
+    if (hasReviewLine) {
+      for (const exec of execNodes) {
+        for (const review of reviewNodes.filter((r) => r.agent.relation === "reviews")) {
+          list.push({
+            id: `review-${exec.agent.role}-${review.agent.role}`,
+            source: exec.agent.role,
+            target: review.agent.role,
+            type: "review",
+          });
+        }
+      }
+    }
+    for (const row of secNodes) {
+      list.push({ id: `sec-${row.agent.role}`, source: row.agent.role, target: "user", type: "alert" });
+    }
+    return list;
+  }, [execNodes, reviewNodes, secNodes, hasReviewLine]);
 
   return (
     <section
       data-testid="hub-topology"
       aria-label={t("hub.topology.title")}
-      className="holo-panel rounded-md p-4 sm:p-5"
+      className="topology holo-panel rounded-md p-4 sm:p-5"
     >
       <div className="flex items-center gap-2">
         <h2 className="text-sm font-semibold">{t("hub.topology.title")}</h2>
@@ -199,146 +388,71 @@ export function Topology() {
         </div>
       ) : (
         <div className="mt-4">
-          <div className="min-w-0">
-            <div className="overflow-x-auto">
-              <svg
-                viewBox="0 0 760 580"
-                role="img"
-                aria-label={t("hub.topo.svgAria")}
-                className="topo-board min-w-[680px]"
-              >
-                {/* Đường nối vẽ trước để ô agent đè lên đầu nét. */}
-                <path d={ROOT_PATH} className="topo-conn topo-teal" />
-                {execNodes.map((row) => (
-                  <path
-                    key={`bean-${row.agent.role}`}
-                    d={beanToAgent(centerX(row))}
-                    className="topo-conn topo-teal"
-                  />
-                ))}
-                {/* `observes` (D43.6): một thân dọc từ Bean vòng hành lang trái
-                    (x=14, ngoài ô exec) rồi comb ngang y=332 rẽ xuống từng ô —
-                    thay vì nối thẳng từ Bean xuyên băng hàng exec (bị ô đè). */}
-                {reviewNodes.some((r) => r.agent.relation === "observes") ? (
-                  <path d={beanToOversightTrunk} className="topo-conn topo-teal" />
-                ) : null}
-                {reviewNodes
-                  .filter((row) => row.agent.relation === "observes")
-                  .map((row) => (
-                    <path
-                      key={`bean-${row.agent.role}`}
-                      d={beanToOversight(centerX(row))}
-                      className="topo-conn topo-teal"
-                    />
-                  ))}
-                {hasReviewLine
-                  ? execNodes.flatMap((exec) =>
-                      reviewNodes
-                        .filter((review) => review.agent.relation === "reviews")
-                        .map((review) => (
-                          <g key={`review-${exec.agent.role}-${review.agent.role}`}>
-                            {/* Đường đôi: viền dày vẽ trước, lõi màu nền đè lên sau. */}
-                            <path
-                              d={execToReview(centerX(exec), centerX(review))}
-                              className="topo-qa-outer"
-                            />
-                            <path
-                              d={execToReview(centerX(exec), centerX(review))}
-                              className="topo-qa-inner"
-                            />
-                          </g>
-                        )),
-                    )
-                  : null}
-                {secNodes.map((row) => (
-                  <path
-                    key={`sec-${row.agent.role}`}
-                    d={secToUser(centerX(row))}
-                    className="topo-alert-line"
-                  />
-                ))}
-
-                {/* Node cấu trúc: Administrator và Bean — luôn có mặt trong kiến trúc. */}
-                <g data-testid="topo-node-user" className="topo-node s-idle">
-                  <rect x="310" y="14" width="140" height="44" rx="10" className="topo-box" />
-                  <text x="380" y="40" textAnchor="middle" className="topo-name">
-                    {t("hub.user.name")}
-                  </text>
-                </g>
-                <g
-                  data-testid="topo-node-bean"
-                  className={`topo-node ${beanWorking ? "s-working" : "s-idle"}`}
-                >
-                  <rect x="290" y="92" width="180" height="72" rx={10} className="topo-box" />
-                  <text
-                    x="380"
-                    y="132"
-                    textAnchor="middle"
-                    className="topo-name"
-                    {...fitProps(t("hub.manager.name"), 168, 12, 600)}
-                  >
-                    {t("hub.manager.name")}
-                  </text>
-                </g>
-
-                {/* Node agent: thẳng từ /api/agents, xếp hàng theo relation. */}
-                {execNodes.map((row) => (
-                  <AgentNode key={row.agent.role} row={row} t={t} />
-                ))}
-                {reviewNodes.map((row) => (
-                  <AgentNode key={row.agent.role} row={row} t={t} />
-                ))}
-                {secNodes.map((row) => (
-                  <AgentNode key={row.agent.role} row={row} t={t} />
-                ))}
-              </svg>
-            </div>
-            {/* Hàng chú giải dưới sơ đồ: loại đường nối (trái) — trạng thái theo
-                màu (phải). Trạng thái không viết trong ô node; màu viền ô mang
-                nghĩa, chip ở đây là mẫu màu để đối chiếu. */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-ink-muted">
-              <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                {execNodes.length > 0 ? (
-                  <li className="flex items-center gap-1.5">
-                    <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
-                      <line x1="1" y1="4" x2="27" y2="4" className="topo-conn topo-teal" />
-                    </svg>
-                    {t("hub.legend.dispatch")}
-                  </li>
-                ) : null}
-                {hasReviewLine ? (
-                  <li className="flex items-center gap-1.5">
-                    <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
-                      <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-outer" />
-                      <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-inner" />
-                    </svg>
-                    {t("hub.legend.review")}
-                  </li>
-                ) : null}
-                {secNodes.length > 0 ? (
-                  <li className="flex items-center gap-1.5">
-                    <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
-                      <line x1="1" y1="4" x2="27" y2="4" className="topo-alert-line" />
-                    </svg>
-                    {t("hub.legend.alert")}
-                  </li>
-                ) : null}
-              </ul>
-              <ul className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+          <div className="mx-auto aspect-[760/580] w-full max-w-[760px]">
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              fitView
+              fitViewOptions={{ padding: 0.04, maxZoom: 1 }}
+              minZoom={0.4}
+              maxZoom={1.5}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              elementsSelectable={false}
+              zoomOnScroll={false}
+              panOnScroll={false}
+              preventScrolling={false}
+              zoomOnPinch
+              proOptions={{ hideAttribution: true }}
+            />
+          </div>
+          {/* Hàng chú giải dưới sơ đồ: loại đường nối (trái) — trạng thái theo
+              màu (phải). Trạng thái không viết trong ô node; màu viền ô mang
+              nghĩa, chip ở đây là mẫu màu để đối chiếu. */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-ink-muted">
+            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {execNodes.length > 0 ? (
                 <li className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="topo-chip" />
-                  {t("hub.status.idle")}
+                  <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                    <line x1="1" y1="4" x2="27" y2="4" className="topo-conn topo-teal" />
+                  </svg>
+                  {t("hub.legend.dispatch")}
                 </li>
+              ) : null}
+              {hasReviewLine ? (
                 <li className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="topo-chip topo-chip-working" />
-                  {t("hub.status.working")}
+                  <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                    <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-outer" />
+                    <line x1="1" y1="4" x2="27" y2="4" className="topo-qa-inner" />
+                  </svg>
+                  {t("hub.legend.review")}
                 </li>
+              ) : null}
+              {secNodes.length > 0 ? (
                 <li className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="topo-chip topo-chip-await" />
-                  {t("hub.status.awaiting_you")}
+                  <svg aria-hidden="true" viewBox="0 0 28 8" className="h-2 w-7">
+                    <line x1="1" y1="4" x2="27" y2="4" className="topo-alert-line" />
+                  </svg>
+                  {t("hub.legend.alert")}
                 </li>
-              </ul>
-            </div>
+              ) : null}
+            </ul>
+            <ul className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+              <li className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="topo-chip" />
+                {t("hub.status.idle")}
+              </li>
+              <li className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="topo-chip topo-chip-working" />
+                {t("hub.status.working")}
+              </li>
+              <li className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="topo-chip topo-chip-await" />
+                {t("hub.status.awaiting_you")}
+              </li>
+            </ul>
           </div>
         </div>
       )}

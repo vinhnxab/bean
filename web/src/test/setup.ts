@@ -88,6 +88,23 @@ beforeAll(() => {
 });
 
 /**
+ * jsdom không có `ResizeObserver`, mà React Flow (`@xyflow/react`, sơ đồ
+ * Topology của hub) dùng nó để đo khung chứa và từng node trước khi tính toạ
+ * độ neo cho edge. Không polyfill thì mount ném ReferenceError ngay lập tức.
+ * Polyfill rỗng: toạ độ vô nghĩa trong jsdom — điều test cần là component
+ * mount được và testid/class trạng thái hiện diện trong DOM.
+ */
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class ResizeObserverStub {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  }
+});
+
+/**
  * Radix (dropdown, dialog) khi đóng một lớp phủ sẽ đặt
  * `document.body { pointer-events: none }` rồi **chỉ gỡ khi lớp phủ mở lại**.
  * Nếu test kết thúc đúng lúc menu đang đóng, thuộc tính này còn sót lại trên

@@ -760,45 +760,57 @@
 
 /* ==========================================================================
    TOPOLOGY — sơ đồ tổ chức agent của Dashboard (hub), dữ liệu thật từ
-   `/api/agents`. Render thuần từ props react-query: class trạng thái
-   (`s-idle`/`s-working`/`s-await`) tính từ AgentStatusDto, không JS ghi đè.
-   Màu đi qua token theme nên tự theo sáng/tối; animation chỉ là hiệu ứng
-   trạng thái, mọi chuyển động nằm trong @media reduced-motion bên dưới.
+   `/api/agents`, vẽ bằng React Flow (@xyflow/react) từ D43.7. Node là div
+   tuỳ biến (không còn SVG rect): class trạng thái (`s-idle`/`s-working`/
+   `s-await`) tính từ AgentStatusDto, không JS ghi đè. Màu đi qua token theme
+   nên tự theo sáng/tối; animation chỉ là hiệu ứng trạng thái, mọi chuyển động
+   nằm trong @media reduced-motion bên dưới.
    ========================================================================== */
-.topo-board {
-  display: block;
-  width: 100%;
-  /* viewBox rộng 760 — chặn tỉ lệ phóng quá 1:1, nếu không chữ 12px bị
-     upscale theo chiều rộng panel và to hơn chữ hệ thống. */
-  max-width: 760px;
-  height: auto;
-  margin-inline: auto; /* căn giữa khi panel rộng hơn sơ đồ */
+/* Mặt nạ React Flow: nền trong suốt để kính holo lộ qua (mặc định tối của
+   thư viện là #141414 — che mất panel); handle chỉ là mốc toạ độ cho edge nên
+   ẩn hẳn; attribution ẩn (proOptions) phòng khi CSS của thư viện đổi. */
+.topology .react-flow {
+  background: transparent;
 }
-.topo-board text {
-  /* Font khai báo tường minh theo token hệ thống — không phụ thuộc chuỗi
-     inherit qua SVG (điểm khác fonts gì cũng thấy ngay). */
-  font-family: var(--font-sans);
+.topology .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+  border: none;
+  /* 0×0: tâm handle lọt ~1px VÀO trong ô, nên edge bắt đầu/kết thúc bên dưới
+     node (lớp edge nằm dưới) — không hở khe giữa viền ô và đầu nét. Handle
+     6/8px mặc định của thư viện đặt tâm ra NGOÀI mép, gây khe 2–3px thấy rõ. */
+  width: 0;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
 }
-.topo-node .topo-box {
+.topology .react-flow__attribution {
+  display: none;
+}
+.topo-node {
   /* Cùng chất liệu với panel holo: nền bán trong suốt + viền holo-dim.
      `--surface-raised` đặc #1c1c1e tạo ô đen đứng trên nền kính — sai chất liệu. */
-  fill: var(--holo-panel);
-  stroke: var(--holo-dim);
-  stroke-width: 1.5;
+  background: var(--holo-panel);
+  border: 1.5px solid var(--holo-dim);
 }
 .topo-node .topo-name {
   /* Chữ agent nhỏ gọn: 10px để đỡ nhiễu trên sơ đồ dày đặc. */
   font-size: 10px;
   font-weight: 600;
-  fill: var(--ink);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+.topo-name-lg {
+  /* Chỉ Bean (ô lớn nhất) được chữ 12px — còn lại đồng nhất 10px. */
+  font-size: 12px;
 }
 
-.topo-node.s-working .topo-box {
-  stroke: var(--live);
+.topo-node.s-working {
+  border-color: var(--live);
 }
 /* Chờ bạn duyệt: cam --need — cùng ngôn ngữ màu "cần hành động" như nơi khác. */
-.topo-node.s-await .topo-box {
-  stroke: var(--need);
+.topo-node.s-await {
+  border-color: var(--need);
 }
 /* Chip chú giải trạng thái (cuối sơ đồ, bên phải): viền màu giống viền ô
    node ở trạng thái tương ứng — idle là --holo-dim mặc định của ô. */
@@ -816,8 +828,8 @@
   background: var(--need);
 }
 /* Ô bảo mật: viền nét đứt — tầng độc lập, không qua Bean. */
-.topo-node.topo-sec .topo-box {
-  stroke-dasharray: 5 4;
+.topo-node.topo-sec {
+  border-style: dashed;
 }
 
 .topo-conn {
@@ -853,21 +865,22 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .topo-node.s-working .topo-box {
+  .topo-node.s-working {
     animation: topo-workblink 1.6s ease-in-out infinite;
   }
-  .topo-node.s-await .topo-box {
+  .topo-node.s-await {
     animation: topo-awaitblink 1.2s ease-in-out infinite;
   }
 }
+/* Node là div — nhấp nháy viền thay vì stroke-opacity của SVG. */
 @keyframes topo-workblink {
   50% {
-    stroke-opacity: 0.5;
+    border-color: color-mix(in srgb, var(--live) 50%, transparent);
   }
 }
 @keyframes topo-awaitblink {
   50% {
-    stroke-opacity: 0.35;
+    border-color: color-mix(in srgb, var(--need) 50%, transparent);
   }
 }
 

@@ -23,7 +23,7 @@ mkdirSync(outDir, { recursive: true });
 /** Agent mô phỏng — phản ánh `[[roles]]` trong `bean.example.toml`. */
 const AGENTS = [
   { role: "developer", status: "working", summary: "đang thực hiện lượt", risks: [], relation: "manages" },
-  { role: "monitor", status: "idle", summary: "không có việc nào đang chạy", risks: [], relation: "manages" },
+  { role: "monitor", status: "idle", summary: "không có việc nào đang chạy", risks: [], relation: "observes" },
   {
     role: "marketing",
     status: "awaiting_you",
@@ -37,7 +37,7 @@ const AGENTS = [
     status: "idle",
     summary: "không có việc nào đang chạy",
     risks: [],
-    relation: "manages",
+    relation: "observes",
   },
   { role: "security-scan", status: "idle", summary: "không có việc nào đang chạy", risks: [], relation: "alerts_directly" },
 ];

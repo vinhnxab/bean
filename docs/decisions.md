@@ -1391,3 +1391,25 @@ bị ô đè lên mất nét (SVG vẽ đường trước, ô vẽ sau). Chốt:
 x≥24) rồi comb ngang `M14 332H{cx}V346` rẽ xuống từng ô observes; qa (`reviews`) luôn xếp
 CUỐI hàng kiểm soát (sort trước `placeRow`) để đường drop 320→346 của nét đôi duyệt việc
 không bao giờ bị comb y=332 cắt. Sửa lỗi người dùng báo "các đường nối xanh chưa đúng".
+
+**Bổ sung D43.7 (2026-12-19):** chuyển sơ đồ Topology từ SVG tự viết sang **React Flow**
+(`@xyflow/react` 13.1.0) theo yêu cầu người dùng. Vị trí node vẫn đặt thủ công theo hàng
+(`ROW_Y`) — sơ đồ tổ chức có ngữ nghĩa tầng, React Flow không tự layout; giá trị mang lại:
+pan/pinch-zoom trên bảng, không hijack cuộn trang (`zoomOnScroll=false`,
+`preventScrolling=false`), và lớp edge tự động nằm DƯỚI node (hết lỗi "nét bị ô đè" phải
+vẽ trước/đè sau). Đường nối là 6 custom edge giữ nguyên hình học D43.6b, toạ độ neo lấy từ
+Handle gắn trên node. Kéo node TẮT (`nodesDraggable=false`): vị trí suy từ dữ liệu mỗi poll
+10s, cho kéo thì chỗ người dùng vừa đặt bị xoá ngay. Chi tiết kỹ thuật đã kiểm chứng bằng
+Chrome thật:
+- fitView chặn `maxZoom: 1` — giữ quy tắc cũ của `.topo-board` (không phóng chữ >1:1).
+- Handle phải 0×0 qua CSS: thư viện đặt tâm handle ra NGOÀI mép ô (6px → lệch 2px), gây khe
+  giữa viền và đầu nét; 0×0 lọt tâm ~1px VÀO trong ô, đoạn lấn bị node đè — vô hình.
+- Corridor observes: cạnh phải cùng vẽ nguyên thân, observes giữa hàng chỉ vẽ nhánh rẽ —
+  `.topo-conn` có opacity 0.55, vẽ chồng đoạn dùng chung sẽ đậm hơn kế bên.
+- `nodeTypes`/`edgeTypes` là hằng module-level (tạo mới mỗi render làm remount toàn bộ).
+- Node là div thay SVG rect: CSS `topo-node` đổi `fill`/`stroke` → `background`/`border`,
+  animation nhấp nháy viền bằng `color-mix` (thay `stroke-opacity`); popover HelpHint đã
+  portal ra body nên đặt đúng vị trí dưới transform scale của React Flow.
+- jsdom cần polyfill `ResizeObserver` (test setup) — thư viện đo node bằng nó.
+Fixture `web/scripts/screenshot.ts` đổi `monitor`/`finance-readonly` sang `observes` cho
+khớp `bean.example.toml`. Không khuyến nghị thêm dagre/elkjs — chỉ cần nếu số node tăng lớn.
