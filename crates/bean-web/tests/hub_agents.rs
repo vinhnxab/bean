@@ -285,15 +285,11 @@ async fn admin_sees_every_agent_with_its_own_status() {
         .map(|agent| agent["role"].as_str().unwrap())
         .collect();
     roles.sort_unstable();
+    // (D43.5) `administrator` là chủ máy — node cấu trúc đỉnh sơ đồ, không nằm
+    // lưới agent thực thi dù vẫn là role spawnable.
     assert_eq!(
         roles,
-        [
-            ADMIN_ROLE,
-            "developer",
-            "finance-readonly",
-            "qa",
-            "security-scan"
-        ]
+        ["developer", "finance-readonly", "qa", "security-scan"]
     );
     // Mọi agent rảnh khi chưa có run nào — trạng thái phải suy ra từ tín hiệu thật,
     // không phải giá trị mặc định bịa ra.

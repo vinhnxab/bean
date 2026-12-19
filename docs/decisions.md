@@ -1360,3 +1360,11 @@ gán nhầm cho administrator (D43.3). Tên role id: `ops` — ngắn, kebab-cas
 thêm khi có tool tương ứng (OCP). Sửa `bean.toml` + `bean.example.toml` + i18n + `roles.ts`;
 không đụng code Rust (relation suy từ tag: ops chỉ đọc không test-run ⇒ hàng thực thi — đúng
 mong muốn "ngang hàng agent dev").
+
+**Bổ sung D43.5 (2026-12-19):** ẩn role `administrator` khỏi lưới agent thực thi trên HUB —
+`Router::agent_reports()` (bean-core) lọc bỏ `ADMIN_ROLE` trước khi map thành `AgentReport`.
+Lý do: chủ máy là node cấu trúc đỉnh sơ đồ, không phải agent được Manager dispatch; vẽ thêm ở
+hàng thực thi là trùng lặp gây nhiễu (chốt theo yêu cầu người dùng sau D43.4). Đánh đổi: role
+này vẫn spawn được (skill subagent-roles — tách ngữ cảnh cho luồng quản trị dài) nhưng mất
+hiển thị trạng thái working/awaiting trên sơ đồ; confirm của admin-subagent vẫn forward đầy đủ
+qua ConfirmQueue. Test `hub_agents::admin_sees_every_agent_with_its_own_status` cập nhật.

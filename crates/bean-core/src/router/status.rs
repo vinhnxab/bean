@@ -3,6 +3,7 @@
 
 use super::*;
 
+use bean_types::ADMIN_ROLE;
 use secrecy::SecretString;
 
 /// Signature factory dựng provider từ config candidate + API key resolve từ env.
@@ -243,6 +244,12 @@ impl Router {
         config
             .roles
             .iter()
+            // (D43.5) `administrator` là chủ máy — node cấu trúc đỉnh sơ đồ HUB,
+            // không phải agent được Manager dispatch; vẽ thêm ở hàng thực thi là
+            // trùng lặp gây nhiễu. Role này vẫn spawn được (skill subagent-roles:
+            // tách ngữ cảnh cho luồng quản trị dài) — chỉ mất hiển thị trạng thái
+            // trên sơ đồ, confirm của nó vẫn forward đầy đủ qua ConfirmQueue.
+            .filter(|role| role.name != ADMIN_ROLE)
             .map(|role| {
                 let name = role.name.clone();
                 let waiting = snapshot
