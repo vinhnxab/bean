@@ -31,7 +31,7 @@ export const vi = {
   "hub.roleName.finance-readonly": "Tài chính",
   "hub.roleName.legal": "Pháp lý",
   "hub.roleName.it-security": "IT",
-  "hub.roleName.security-scan": "Bảo mật",
+  "hub.roleName.security-scan": "Security",
   // Mô tả vai trò agent, hiện trong popover khi bấm dấu hỏi `?` trên mỗi ô.
   "hub.roleDesc.admin": "Quyền cao nhất, điều khiển toàn bộ hệ thống.",
   "hub.roleDesc.administrator":
