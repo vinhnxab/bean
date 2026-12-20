@@ -32,6 +32,13 @@ const AGENTS: AgentListResponse = {
       risks: ["chạy lệnhshell"],
       relation: "manages",
     },
+    {
+      role: "ops",
+      status: "idle",
+      summary: "không có việc nào đang chạy",
+      risks: [],
+      relation: "observes",
+    },
     { role: "qa", status: "idle", summary: "không có việc nào đang chạy", risks: [], relation: "reviews" },
     {
       role: "security-scan",
@@ -85,6 +92,8 @@ describe("HUB", () => {
     // (`topo-sec`) — cảnh báo đi thẳng tới Bạn, không qua Bean. Nhãn phân cách
     // tầng đã bị bỏ: tầng thể hiện qua data-sec + đường cảnh báo.
     expect(screen.getByTestId("topo-node-security-scan")).toHaveAttribute("data-sec", "true");
+    // `observes` (ops) là node thường ở hàng chuyên môn — không viền nét đứt.
+    expect(screen.getByTestId("topo-node-ops")).not.toHaveAttribute("data-sec");
 
     // Agent KHÔNG có trong response phải vắng mặt — sơ đồ không tự bịa.
     expect(screen.queryByTestId("topo-node-finance-readonly")).not.toBeInTheDocument();
@@ -149,7 +158,7 @@ describe("HUB", () => {
     // Node SVG là **nội dung**: không node nào gắn `tabIndex`. Nút dấu hỏi thì
     // focusable được — disclosure chuẩn a11y (Radix), không phải control ghi.
     const nodes = document.querySelectorAll("[data-testid^='topo-node-']");
-    expect(nodes.length).toBe(6); // user + bean + developer + monitor + qa + security-scan
+    expect(nodes.length).toBe(7); // user + bean + developer + monitor + ops + qa + security-scan
     for (const node of nodes) {
       expect(node.getAttribute("tabindex")).toBeNull();
     }

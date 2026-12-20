@@ -25,12 +25,12 @@ export const en: Record<MessageKey, string> = {
   "hub.roleName.ops": "Ops",
   "hub.roleName.monitor": "Monitor",
   "hub.roleName.developer": "Developer",
-  "hub.roleName.marketing": "Marketing",
+  "hub.roleName.marketing": "Media",
   "hub.roleName.qa": "QA",
   "hub.roleName.finance-readonly": "Finance",
   "hub.roleName.legal": "Legal",
-  "hub.roleName.it-security": "IT Security",
-  "hub.roleName.security-scan": "Security Scan",
+  "hub.roleName.it-security": "IT",
+  "hub.roleName.security-scan": "Sec Scan",
   // Role description, shown in popover when clicking the `?` hint on each node.
   "hub.roleDesc.admin": "Highest authority, controls the entire system.",
   "hub.roleDesc.administrator":

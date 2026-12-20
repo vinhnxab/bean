@@ -26,12 +26,12 @@ export const vi = {
   "hub.roleName.ops": "Vận hành",
   "hub.roleName.monitor": "Giám sát",
   "hub.roleName.developer": "Lập trình",
-  "hub.roleName.marketing": "Marketing",
+  "hub.roleName.marketing": "Truyền thông",
   "hub.roleName.qa": "Kiểm thử",
   "hub.roleName.finance-readonly": "Tài chính",
   "hub.roleName.legal": "Pháp lý",
-  "hub.roleName.it-security": "An ninh",
-  "hub.roleName.security-scan": "Quét bảo mật",
+  "hub.roleName.it-security": "IT",
+  "hub.roleName.security-scan": "Bảo mật",
   // Mô tả vai trò agent, hiện trong popover khi bấm dấu hỏi `?` trên mỗi ô.
   "hub.roleDesc.admin": "Quyền cao nhất, điều khiển toàn bộ hệ thống.",
   "hub.roleDesc.administrator":

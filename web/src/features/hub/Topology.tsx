@@ -41,10 +41,9 @@ import { roleDescKey, roleName } from "@/lib/roles";
  * còn lỗi "nét bị ô đè che" phải giữ thứ tự vẽ tay như bản SVG).
  *
  * Đường nối là custom edge giữ nguyên hình học D43.6b: dispatch gấp khúc từ
- * Bean, corridor trái x=14 cho `observes`, nét đôi duyệt việc exec→qa, hành
- * lang đỏ bên phải cho `alerts_directly`. Toạ độ neo lấy từ Handle gắn trên
- * từng node, nên offset trong mỗi edge tính từ source/target thật thay vì hằng
- * tuyệt đối.
+ * Bean xuống hàng chuyên môn, nét đôi duyệt việc exec→qa, hành lang đỏ bên
+ * phải cho `alerts_directly`. Toạ độ neo lấy từ Handle gắn trên từng node, nên
+ * offset trong mỗi edge tính từ source/target thật thay vì hằng tuyệt đối.
  *
  * Tầng trực tiếp (`alerts_directly`: bảo mật, pháp lý) vẽ ở hàng dưới cùng,
  * viền nét đứt (`topo-sec`), làm việc thẳng tới Administrator — KHÔNG qua Bean.
@@ -59,33 +58,31 @@ import { roleDescKey, roleName } from "@/lib/roles";
 /** Bề ngang bảng đo thật từ panel bằng ResizeObserver (D43.8) — hết cảnh
  *  "bảng 760px cố định giữa panel nghìn px". Sàn 320 chỉ chống pane degenerate:
  *  hàng ô tự co giãn cách về 0 khi chật nên nội dung luôn vừa bảng, KHÔNG cần
- *  fitView (fit của React Flow chỉ tính bounds node, bỏ qua edge — corridor/alert
- *  bị cắt mép, và zoom chạy đua với node measurement cho kết quả không ổn định;
+ *  fitView (fit của React Flow chỉ tính bounds node, bỏ qua edge — hành lang
+ *  alert bị cắt mép, và zoom chạy đua với node measurement cho kết quả không ổn định;
  *  đã xác minh thật trên Chrome 1440/1920). Trần 1280: ultrawide không giãn vô
  *  hạn — board căn giữa, khoảng trống là chủ ý thiết kế (gap đã cap 30%). */
 const MIN_BOARD_W = 320;
 const MAX_BOARD_W = 1280;
-const BOARD_H = 580;
+const BOARD_H = 540;
 const MARGIN = 24;
 
-/** Hàng: 5 slot thực thi (y=222), hàng kiểm soát gộp reviews+observes (y=346),
- *  trực trật (bảo mật, pháp lý — y=472) — như spec gốc, mở rộng D43.6. */
-const ROW_Y = { exec: 222, review: 346, sec: 472 } as const;
-const EXEC_W = 130;
-const SEC_W = 160;
-const NODE_H = 72;
+/** Hàng: chuyên môn gộp manages+observes (y=222), QA duyệt một mình (y=336),
+ *  trực trật (bảo mật, pháp lý — y=452) — D43.6/D43.9. */
+const ROW_Y = { exec: 222, review: 336, sec: 452 } as const;
+const EXEC_W = 110;
+const SEC_W = 140;
+const NODE_H = 60;
 
 /** Hằng hình học đường nối (D43.6b) — tính từ neo Handle, không phải toạ độ tuyệt đối. */
-const STUB = 28; // Bean: đáy ô → hàng ngang dispatch (164+28 = 192)
-const COMB_GAP = 14; // comb ngang cách đỉnh hàng kiểm soát (346-14 = 332)
-const DROP = 26; // nửa khe exec→review (294+26 = 320 = 346-26)
-const RISE = 16; // đường cảnh báo rời đỉnh ô trực trật (472-16 = 456)
-const CORRIDOR_LEFT = 14; // hành lang trái, ngoài ô exec (luôn bắt đầu x≥24)
+const STUB = 28; // Bean: đáy ô (92+60=152) → hàng ngang dispatch (152+28 = 180)
+const DROP = 27; // nửa khe exec→review (282+27 = 309 = 336-27)
+const RISE = 16; // đường cảnh báo rời đỉnh ô trực trật (452-16 = 436)
 /** Hành lang đỏ bên phải: chừa 8 cho mép ô — phụ thuộc bề ngang bảng, truyền
  *  qua `data` của từng edge alert (xem `AlertEdge`). */
 const corridorRight = (boardW: number) => boardW - 8;
 
-type RowKind = "exec" | "review" | "observes" | "sec";
+type RowKind = "exec" | "review" | "sec";
 
 type AgentRow = {
   agent: AgentReportDto;
@@ -120,8 +117,6 @@ const placeRow = (list: AgentReportDto[], w: number, y: number, kind: RowKind, v
   const xs = rowXs(list.length, w, viewW);
   return list.map((agent, i) => ({ agent, kind, x: xs[i] ?? 0, y, w }));
 };
-
-const centerX = (row: AgentRow) => row.x + row.w / 2;
 
 /** Data type cho custom node — phải thỏa `Record<string, unknown>` của React Flow. */
 type AgentAttrs = { role: string; status: AgentStatusDto; kind: RowKind };
@@ -216,19 +211,6 @@ function DispatchEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
   return <path id={id} d={d} className="topo-conn topo-teal" fill="none" />;
 }
 
-/** Bean → observes ngoài cùng bên phải: nguyên thân hành lang trái (D43.6b). */
-function CorridorEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
-  const d = `M${sourceX} ${sourceY}V${sourceY + STUB}H${CORRIDOR_LEFT}V${targetY - COMB_GAP}H${targetX}V${targetY}`;
-  return <path id={id} d={d} className="topo-conn topo-teal" fill="none" />;
-}
-
-/** Bean → observes giữa hàng: chỉ nhánh rẽ xuống từ comb (tránh vẽ đè đoạn
- *  ngang dùng chung — `.topo-conn` có opacity, chồng nét sẽ đậm hơn kế bên). */
-function CorridorDropEdge({ id, targetX, targetY }: EdgeProps) {
-  const d = `M${targetX} ${targetY - COMB_GAP}V${targetY}`;
-  return <path id={id} d={d} className="topo-conn topo-teal" fill="none" />;
-}
-
 /** exec → qa: nét đôi duyệt việc (viền dày + lõi màu nền đè lên). */
 function ReviewEdge({ id, sourceX, sourceY, targetX, targetY }: EdgeProps) {
   const d = `M${sourceX} ${sourceY}V${sourceY + DROP}H${targetX}V${targetY}`;
@@ -258,8 +240,6 @@ const nodeTypes = {
 const edgeTypes = {
   vline: VLineEdge,
   dispatch: DispatchEdge,
-  corridor: CorridorEdge,
-  corridorDrop: CorridorDropEdge,
   review: ReviewEdge,
   alert: AlertEdge,
 } satisfies EdgeTypes;
@@ -276,22 +256,22 @@ export function Topology() {
   });
 
   const agents = agentsQuery.data?.agents ?? [];
-  const manages = agents.filter((a) => a.relation === "manages");
-  // Hàng giữa = kiểm chứng & quan sát độc lập: `reviews` (four-eyes — nét đôi
-  // từ exec) và `observes` (D43.6 — kiểm soát như ops/monitor/tài chính, nhận
-  // việc từ Bean bằng đường thường).
-  const reviews = agents.filter((a) => a.relation === "reviews" || a.relation === "observes");
+  // Hàng chuyên môn gộp hai quan hệ (D43.9): `manages` (được giao việc) và
+  // `observes` (chỉ đọc — monitor/tài chính/ops/thiết kế). Cả hai đều nhận
+  // đường dispatch thường từ Bean; quan hệ chỉ khác ngữ nghĩa ở backend.
+  const exec = agents.filter((a) => a.relation === "manages" || a.relation === "observes");
+  // QA duyệt một mình ở hàng riêng: nét đôi duyệt việc từ exec nối xuống.
+  const reviews = agents.filter((a) => a.relation === "reviews");
   const alerts = agents.filter((a) => a.relation === "alerts_directly");
 
   // Trạng thái Bean suy từ số agent thật đang làm — không phải dữ liệu cấy.
   const workingCount = agents.filter((a) => a.status === "working").length;
   const beanWorking = workingCount > 0;
 
-  // qa (`reviews`) luôn xếp CUỐI hàng kiểm soát: đường drop 320→346 của nét
-  // đôi duyệt việc phải nối vào ô ngoài cùng bên phải, comb ngang y=332 từ
-  // hành lang trái (cho `observes`) chạy trước nó nên không bao giờ cắt nhau.
-  const oversight = [...reviews].sort(
-    (a, b) => (a.relation === "reviews" ? 1 : 0) - (b.relation === "reviews" ? 1 : 0),
+  // Trong hàng chuyên môn, agent được giao việc đứng trước, chỉ-đọc đứng sau
+  // (thứ tự ổn định, không đổi theo trạng thái poll).
+  const execSorted = [...exec].sort(
+    (a, b) => (a.relation === "observes" ? 1 : 0) - (b.relation === "observes" ? 1 : 0),
   );
 
   // Bề ngang bảng đo từ panel (D43.8) — node/edge giãn theo để không còn
@@ -311,15 +291,16 @@ export function Topology() {
     return () => ro.disconnect();
   }, [boardEl]);
 
-  const execNodes = useMemo(() => placeRow(manages, EXEC_W, ROW_Y.exec, "exec", boardW), [manages, boardW]);
+  const execNodes = useMemo(
+    () => placeRow(execSorted, EXEC_W, ROW_Y.exec, "exec", boardW),
+    [execSorted, boardW],
+  );
   const reviewNodes = useMemo(
-    () => placeRow(oversight, EXEC_W, ROW_Y.review, "review", boardW),
-    [oversight, boardW],
+    () => placeRow(reviews, EXEC_W, ROW_Y.review, "review", boardW),
+    [reviews, boardW],
   );
   const secNodes = useMemo(() => placeRow(alerts, SEC_W, ROW_Y.sec, "sec", boardW), [alerts, boardW]);
-  // Nét đôi duyệt việc chỉ nối tới role `reviews` thật sự — `observes` không
-  // review sản phẩm của ai, chỉ nhận đường dispatch từ Bean.
-  const hasReviewLine = execNodes.length > 0 && reviewNodes.some((r) => r.agent.relation === "reviews");
+  const hasReviewLine = execNodes.length > 0 && reviewNodes.length > 0;
 
   const nodes = useMemo<TopoNode[]>(() => {
     const agent = (row: AgentRow, kind: RowKind): TopoNode => ({
@@ -359,32 +340,17 @@ export function Topology() {
 
   const edges = useMemo<Edge[]>(() => {
     const list: Edge[] = [{ id: "root", source: "user", target: "bean", type: "vline" }];
+    // Cả hàng chuyên môn (manages + observes) đều nhận đường dispatch thường.
     for (const row of execNodes) {
       list.push({ id: `bean-${row.agent.role}`, source: "bean", target: row.agent.role, type: "dispatch" });
     }
-    // Corridor trái: cạnh ngoài cùng BÊN PHẢI vẽ nguyên thân (gồm đoạn ngang
-    // comb), các observes giữa hàng chỉ vẽ nhánh rẽ xuống — .topo-conn có
-    // opacity nên vẽ chồng đoạn dùng chung sẽ đậm hơn kế bên.
-    const observers = reviewNodes.filter((row) => row.agent.relation === "observes");
-    const lastObserver = observers.reduce<AgentRow | null>(
-      (acc, row) => (!acc || centerX(row) > centerX(acc) ? row : acc),
-      null,
-    );
-    for (const row of observers) {
-      list.push({
-        id: `bean-${row.agent.role}`,
-        source: "bean",
-        target: row.agent.role,
-        type: row === lastObserver ? "corridor" : "corridorDrop",
-      });
-    }
     if (hasReviewLine) {
-      for (const exec of execNodes) {
-        for (const review of reviewNodes.filter((r) => r.agent.relation === "reviews")) {
+      for (const from of execNodes) {
+        for (const to of reviewNodes) {
           list.push({
-            id: `review-${exec.agent.role}-${review.agent.role}`,
-            source: exec.agent.role,
-            target: review.agent.role,
+            id: `review-${from.agent.role}-${to.agent.role}`,
+            source: from.agent.role,
+            target: to.agent.role,
             type: "review",
           });
         }
