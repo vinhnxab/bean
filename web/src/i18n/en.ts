@@ -1212,6 +1212,7 @@ export const en: Record<MessageKey, string> = {
     "API keys for integrations. These services have no connection test endpoint via Bean UI.",
   "integrations.billing": "Billing (cloud costs)",
   "integrations.marketing": "Marketing (publishing)",
+  "integrations.mcp": "MCP server (keys from [[mcp_servers]].inherit_env)",
   "advanced.applyRestart": "restart",
   "advanced.applyHot": "hot",
   "advanced.noTierB": "None yet.",

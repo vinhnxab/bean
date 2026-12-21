@@ -23,7 +23,7 @@ use bean_llm::FakeProvider;
 use bean_security::CapWorkspace;
 use bean_tools::{
     ToolCtx, ToolError, ToolRegistry, WorkspaceFs,
-    mcp::{McpRuntime, McpTimeouts},
+    mcp::{McpRuntime, McpTimeouts, SecretLookup},
 };
 use bean_types::{Config, LlmResponse, Risk, Role, SessionId, ToolCall};
 use tokio_util::sync::CancellationToken;
@@ -248,18 +248,19 @@ async fn bad_or_hanging_server_is_skipped_and_valid_server_still_loads() {
     broken.command = "/bean/does-not-exist-mcp".to_string();
     let hanging = server_config(&["--hang-init"], false);
 
-    let runtime = McpRuntime::load_with_timeouts(
-        &[broken, hanging, server_config(&[], true)],
-        &mut registry,
-        McpTimeouts {
-            connect: Duration::from_millis(100),
-            discover: Duration::from_secs(2),
-            call: Duration::from_millis(200),
-            shutdown: Duration::from_secs(5),
-            reconnect: Duration::from_millis(1),
-        },
-    )
-    .await;
+    let runtime = McpRuntime::default()
+        .load_with_timeouts(
+            &[broken, hanging, server_config(&[], true)],
+            &mut registry,
+            McpTimeouts {
+                connect: Duration::from_millis(100),
+                discover: Duration::from_secs(2),
+                call: Duration::from_millis(200),
+                shutdown: Duration::from_secs(5),
+                reconnect: Duration::from_millis(1),
+            },
+        )
+        .await;
 
     assert!(registry.get("mcp__fixture__echo").is_some());
     assert!(registry.names().iter().all(|name| !name.contains("broken")));
@@ -398,6 +399,38 @@ async fn inherit_env_passes_listed_variable_and_keeps_others_hidden() {
     assert!(
         output.contains(&value),
         "kế thừa `{name}` phải thấy giá trị thật; nhận: {output}"
+    );
+    runtime.close().await;
+}
+
+#[tokio::test]
+async fn inherit_env_falls_back_to_secret_lookup() {
+    // D19.3 fallback: biến không có trong env tiến trình được resolve từ kho secret
+    // (closure mô phỏng `bean_settings::env_first_lookup` với snapshot `secrets.env`),
+    // đúng những biến server liệt kê trong `inherit_env`.
+    const VAR: &str = "BEAN_MCP_SECRET_LOOKUP_VAR";
+    let (_dir, workspace) = workspace();
+    let mut registry = ToolRegistry::with_workspace(workspace);
+    let mut config = server_config(&[], false);
+    config.inherit_env = vec![VAR.to_string()];
+    let runtime = McpRuntime::with_secret_lookup(SecretLookup::new(|name| {
+        (name == VAR).then(|| "gia-tri-tu-secrets-env".to_string())
+    }));
+    let mut runtime = runtime;
+    runtime
+        .register_server(&config, &mut registry, test_timeouts())
+        .await
+        .unwrap();
+
+    let ctx = test_ctx(&registry, 14);
+    let tool = registry.get("mcp__fixture__env_echo").unwrap();
+    let output = tool
+        .call(&ctx, serde_json::json!({ "name": VAR }))
+        .await
+        .unwrap();
+    assert!(
+        output.contains("gia-tri-tu-secrets-env"),
+        "fallback kho secret phải truyền được giá trị tới tiến trình con; nhận: {output}"
     );
     runtime.close().await;
 }

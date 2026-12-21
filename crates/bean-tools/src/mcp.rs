@@ -12,5 +12,5 @@ mod tool;
 #[cfg(test)]
 mod tests;
 
-pub use config::{McpError, McpTimeouts};
+pub use config::{McpError, McpTimeouts, SecretLookup};
 pub use runtime::McpRuntime;

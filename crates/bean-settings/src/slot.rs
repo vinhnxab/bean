@@ -24,6 +24,8 @@ pub enum SlotGroup {
     Billing,
     /// Đăng bài marketing (M24).
     Marketing,
+    /// Biến môi trường MCP server khai báo qua `[[mcp_servers]].inherit_env`.
+    Mcp,
 }
 
 impl SlotGroup {
@@ -37,6 +39,7 @@ impl SlotGroup {
             Self::Search => "Tìm kiếm web",
             Self::Billing => "Billing",
             Self::Marketing => "Marketing",
+            Self::Mcp => "MCP server",
         }
     }
 }
@@ -121,6 +124,16 @@ impl SecretSlotRegistry {
             SlotGroup::Voice,
             "voice".to_string(),
         );
+        // Biến `inherit_env` của từng MCP server: người dùng phải liệt kê tường minh
+        // từng tên biến trong `bean.toml`, nên đưa vào registry không mở đường chèn
+        // biến tuỳ ý (vẫn là "bộ cửa duy nhất" — slot chỉ tồn tại khi config khai báo).
+        // Đổi chỗ này phải đồng bộ `bean_tools::mcp::inherited_env` — nguồn đọc giá
+        // trị theo cùng danh sách (D19.3: env > `secrets.env`).
+        for server in &config.mcp_servers {
+            for variable in &server.inherit_env {
+                push(variable, SlotGroup::Mcp, format!("mcp: {}", server.name));
+            }
+        }
 
         slots.sort_by(|left, right| left.name.cmp(&right.name));
         Self { slots }
@@ -181,7 +194,8 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use bean_types::config::{LlmProfile, LlmProviderKind, default_max_tokens};
+    use bean_types::config::{LlmProfile, LlmProviderKind, McpServerConfig, default_max_tokens};
+    use std::collections::BTreeMap;
 
     fn profile(name: &str, api_key_env: &str) -> LlmProfile {
         LlmProfile {
@@ -259,6 +273,35 @@ mod tests {
         config.telegram.token_env = "1BAD".to_string();
         let registry = SecretSlotRegistry::from_config(&config);
         assert!(registry.slot("not-valid").is_none());
+        assert!(registry.slot("1BAD").is_none());
+    }
+
+    #[test]
+    fn mcp_inherit_env_becomes_slots_grouped_by_server() {
+        let config = Config {
+            mcp_servers: vec![McpServerConfig {
+                name: "github".to_string(),
+                command: "npx".to_string(),
+                args: Vec::new(),
+                env: BTreeMap::new(),
+                trust: false,
+                tool_tags: Vec::new(),
+                call_timeout_seconds: None,
+                inherit_env: vec![
+                    "GITHUB_PERSONAL_ACCESS_TOKEN".to_string(),
+                    "PATH".to_string(),
+                    "1BAD".to_string(),
+                ],
+            }],
+            ..Config::default()
+        };
+        let registry = SecretSlotRegistry::from_config(&config);
+        let slot = registry
+            .slot("GITHUB_PERSONAL_ACCESS_TOKEN")
+            .expect("biến inherit_env hợp lệ phải thành slot");
+        assert_eq!(slot.group, SlotGroup::Mcp);
+        assert_eq!(slot.used_by, vec!["mcp: github".to_string()]);
+        // Biến không đúng dạng tên env bị bỏ qua như mọi nhóm khác.
         assert!(registry.slot("1BAD").is_none());
     }
 

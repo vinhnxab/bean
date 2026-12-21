@@ -1,9 +1,41 @@
 //! MCP config: timeout, loi, sanitize env, validate spawn (thuan, khong I/O).
 
+use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bean_types::config::McpServerConfig as ServerConfig;
 use rmcp::service::{RoleClient, RunningService};
+
+/// Con trỏ hàm resolve bất đồng bộ an toàn thread cho [`SecretLookup`].
+type ResolveFn = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// Resolver secret dùng chung tiến trình (thứ tự D19.3: biến môi trường >
+/// `secrets.env` — caller chụp snapshot `secrets.env` một lần rồi bọc vào closure).
+/// MCP server chỉ nhận giá trị của biến **nó liệt kê tường minh** trong
+/// `inherit_env`; không có đường nào moi cả kho secret.
+#[derive(Clone)]
+pub struct SecretLookup(ResolveFn);
+
+impl SecretLookup {
+    /// Bọc closure lookup bất kỳ (thường là `bean_settings::env_first_lookup`).
+    #[must_use]
+    pub fn new(resolve: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(resolve))
+    }
+
+    /// Resolve một tên biến; `None` khi không tìm thấy ở bất kỳ nguồn nào.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<String> {
+        (self.0)(name)
+    }
+}
+
+impl fmt::Debug for SecretLookup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SecretLookup").finish_non_exhaustive()
+    }
+}
 
 const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -113,7 +145,8 @@ pub(crate) fn looks_sensitive(name: &str) -> bool {
         .any(|part| lowered.contains(part))
 }
 
-/// Cặp `(tên, giá trị)` kế thừa từ môi trường tiến trình Bean cho một MCP server.
+/// Cặp `(tên, giá trị)` kế thừa cho một MCP server theo thứ tự D19.3:
+/// biến môi trường tiến trình > `secrets.env` (qua [`SecretLookup`]).
 ///
 /// Tách thành hàm thuần để **quy tắc chọn biến** test được mà không cần spawn: phần
 /// đọc giá trị thì phụ thuộc môi trường, nhưng quyết định *có truyền biến nào* thì không.
@@ -123,8 +156,12 @@ pub(crate) fn looks_sensitive(name: &str) -> bool {
 /// chạy (wrapper có shebang `#!/usr/bin/env <interpreter>`) sẽ chết vì vậy — không có
 /// `PATH` thì `env` không tìm thấy trình thông dịch và tiến trình con thoát ngay với
 /// status 127. `inherit_env` là cách bật lại *đúng những biến cần*, thay vì bỏ
-/// `env_clear()`.
-pub(crate) fn inherited_env(server: &ServerConfig) -> Vec<(String, String)> {
+/// `env_clear()`. An toàn: lookup secret chỉ được hỏi cho đúng tên biến server đó
+/// liệt kê — không có đường nào cho một server đọc toàn kho.
+pub(crate) fn inherited_env(
+    server: &ServerConfig,
+    lookup: Option<&SecretLookup>,
+) -> Vec<(String, String)> {
     let mut resolved = Vec::new();
     for variable in &server.inherit_env {
         let name = variable.trim();
@@ -133,33 +170,53 @@ pub(crate) fn inherited_env(server: &ServerConfig) -> Vec<(String, String)> {
         if name.is_empty() || server.env.contains_key(name) {
             continue;
         }
-        match std::env::var(name) {
-            Ok(value) => {
-                if looks_sensitive(name) {
-                    // Cảnh báo chứ không chặn: truyền `GITHUB_TOKEN` cho một MCP server
-                    // GitHub là việc hợp lệ và có chủ ý. Chặn sẽ cấm hẳn trường hợp đó,
-                    // nên thay vào đó làm cho việc đó **thấy được** trong log.
-                    tracing::warn!(
-                        server = %server.name,
-                        variable = %name,
-                        "kế thừa biến có tên nhạy cảm cho MCP server; \
-                         nếu đây là secret, cân nhắc khai báo qua `env` để kiểm soát rõ ràng"
-                    );
-                }
-                resolved.push((name.to_string(), value));
-            }
-            Err(_) => {
-                // Im lặng thì người dùng không hiểu vì sao server không lên. Đây là
-                // nguyên nhân hợp lệ (Bean chạy dưới systemd, `DISPLAY` không tồn tại).
-                tracing::warn!(
-                    server = %server.name,
-                    variable = %name,
-                    "inherit_env khai báo biến không tồn tại trong môi trường tiến trình; bỏ qua"
-                );
-            }
+        if let Ok(value) = std::env::var(name) {
+            push_inherited(server, name, value, &mut resolved);
+            continue;
         }
+        // Fallback D19.3: biến không có trong môi trường tiến trình thì hỏi kho
+        // secret (`secrets.env`) — cùng nơi lưu key Tavily/Telegram, hết cảnh người
+        // dùng phải giữ file env thứ hai cho MCP.
+        if let Some(value) = lookup.and_then(|lookup| lookup.get(name)) {
+            tracing::info!(
+                server = %server.name,
+                variable = %name,
+                source = "secrets.env",
+                "inherit_env resolve từ kho secret (biến môi trường không có)"
+            );
+            push_inherited(server, name, value, &mut resolved);
+            continue;
+        }
+        // Im lặng thì người dùng không hiểu vì sao server không lên. Đây là
+        // nguyên nhân hợp lệ (Bean chạy dưới systemd, `DISPLAY` không tồn tại).
+        tracing::warn!(
+            server = %server.name,
+            variable = %name,
+            "inherit_env khai báo biến không tồn tại trong môi trường tiến trình \
+             lẫn kho secret; bỏ qua"
+        );
     }
     resolved
+}
+
+fn push_inherited(
+    server: &ServerConfig,
+    name: &str,
+    value: String,
+    resolved: &mut Vec<(String, String)>,
+) {
+    if looks_sensitive(name) {
+        // Cảnh báo chứ không chặn: truyền `GITHUB_TOKEN` cho một MCP server
+        // GitHub là việc hợp lệ và có chủ ý. Chặn sẽ cấm hẳn trường hợp đó,
+        // nên thay vào đó làm cho việc đó **thấy được** trong log.
+        tracing::warn!(
+            server = %server.name,
+            variable = %name,
+            "kế thừa biến có tên nhạy cảm cho MCP server; \
+             nếu đây là secret, cân nhắc khai báo qua `env` để kiểm soát rõ ràng"
+        );
+    }
+    resolved.push((name.to_string(), value));
 }
 
 /// Timeout gọi tool sau khi áp `[[mcp_servers]].call_timeout_seconds`.

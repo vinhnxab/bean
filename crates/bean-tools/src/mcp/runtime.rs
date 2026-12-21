@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bean_types::{ToolSpec, config::McpServerConfig as ServerConfig};
 
-use super::config::{McpError, McpTimeouts, effective_call_timeout};
+use super::config::{McpError, McpTimeouts, SecretLookup, effective_call_timeout};
 use super::connection::McpConnection;
 use super::tool::McpTool;
 use crate::ToolRegistry;
@@ -13,23 +13,39 @@ use crate::ToolRegistry;
 #[derive(Debug, Default)]
 pub struct McpRuntime {
     connections: Vec<Arc<McpConnection>>,
+    /// Resolver secret cho `inherit_env` (D19.3: env tiến trình > `secrets.env`).
+    /// `None` (mặc định, dùng trong test) ⇒ chỉ env tiến trình.
+    secret_lookup: Option<SecretLookup>,
 }
 
 impl McpRuntime {
-    /// Nạp tất cả server; lỗi từng server chỉ log cảnh báo và không chặn agent.
-    pub async fn load(servers: &[ServerConfig], registry: &mut ToolRegistry) -> Self {
-        Self::load_with_timeouts(servers, registry, McpTimeouts::default()).await
+    /// Gắn resolver secret — mọi server đăng ký sau đó (kể cả reconnect) resolve
+    /// `inherit_env` theo thứ tự D19.3.
+    #[must_use]
+    pub fn with_secret_lookup(lookup: SecretLookup) -> Self {
+        Self {
+            connections: Vec::new(),
+            secret_lookup: Some(lookup),
+        }
     }
 
-    /// Như [`Self::load`] nhưng dùng timeout tùy biến (chủ yếu cho test).
+    /// Nạp tất cả server; lỗi từng server chỉ log cảnh báo và không chặn agent.
+    pub async fn load(servers: &[ServerConfig], registry: &mut ToolRegistry) -> Self {
+        Self::default()
+            .load_with_timeouts(servers, registry, McpTimeouts::default())
+            .await
+    }
+
+    /// Như [`Self::load`] nhưng dùng timeout tùy biến (chủ yếu cho test); là method
+    /// trên instance để giữ [`Self::with_secret_lookup`] qua chuỗi builder.
     pub async fn load_with_timeouts(
+        mut self,
         servers: &[ServerConfig],
         registry: &mut ToolRegistry,
         timeouts: McpTimeouts,
     ) -> Self {
-        let mut runtime = Self::default();
         for server in servers {
-            match runtime.register_server(server, registry, timeouts).await {
+            match self.register_server(server, registry, timeouts).await {
                 Ok(0) => tracing::warn!(
                     server = %server.name,
                     "MCP server không có tool hợp lệ; bỏ qua"
@@ -46,7 +62,7 @@ impl McpRuntime {
                 ),
             }
         }
-        runtime
+        self
     }
 
     /// Kết nối một server, discovery và đăng ký các tool của nó.
@@ -66,7 +82,8 @@ impl McpRuntime {
             call: effective_call_timeout(server, timeouts.call),
             ..timeouts
         };
-        let connection = Arc::new(McpConnection::connect(server, timeouts).await?);
+        let connection =
+            Arc::new(McpConnection::connect(server, timeouts, self.secret_lookup.clone()).await?);
         let definitions = match connection.discover().await {
             Ok(definitions) => definitions,
             Err(error) => {

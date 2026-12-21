@@ -1137,6 +1137,7 @@ export const vi = {
     "API key cho các dịch vụ tích hợp. Các dịch vụ này không có endpoint kiểm tra kết nối qua Bean UI.",
   "integrations.billing": "Billing (chi phí cloud)",
   "integrations.marketing": "Marketing (đăng bài)",
+  "integrations.mcp": "MCP server (khoá từ [[mcp_servers]].inherit_env)",
   "advanced.applyRestart": "restart",
   "advanced.applyHot": "hot",
   "advanced.noTierB": "Chưa có khoá nào.",

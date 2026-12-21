@@ -686,9 +686,11 @@ tool_tags = []
 #   `#!/usr/bin/env <interpreter>`, thiếu `PATH` thì `env` không tìm thấy trình thông
 #   dịch và tiến trình con thoát với status 127 (Bean chỉ log: "không spawn được").
 #   Trường này là cách bật lại ĐÚNG những biến cần, thay vì bỏ `env_clear()`. Danh sách
-#   trắng; `env` tường minh luôn thắng. Tên có `key`/`token`/`secret`/`password`/
-#   `authorization`/`credential` sẽ log cảnh báo (không chặn) để bạn thấy mình đang
-#   đưa secret ra ngoài.
+#   trắng; `env` tường minh luôn thắng. Giá trị resolve theo thứ tự chuẩn D19.3:
+#   biến môi trường tiến trình > `secrets.env` (cùng kho với key LLM/Tavily/Telegram
+#   — đặt bằng `bean secret set <TEN>` hoặc màn Cài đặt › Tích hợp). Tên có
+#   `key`/`token`/`secret`/`password`/`authorization`/`credential` sẽ log cảnh báo
+#   (không chặn) để bạn thấy mình đang đưa secret ra ngoài.
 inherit_env = []
 
 # M22 — ví dụ server SIEM/CVE chỉ đọc. `command` có thể là `docker run …` để bọc

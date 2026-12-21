@@ -9,7 +9,7 @@ use bean_types::{Risk, config::McpServerConfig as ServerConfig};
 use rmcp::model::CallToolResult;
 
 use super::config::{
-    effective_call_timeout, inherited_env, looks_sensitive, validate_spawn_config,
+    SecretLookup, effective_call_timeout, inherited_env, looks_sensitive, validate_spawn_config,
 };
 use super::tool::{has_readable_text, risk_for_trust, silent_error_payload};
 
@@ -148,7 +148,7 @@ fn inherit_env_skips_names_shadowed_by_explicit_env() {
         .insert("PATH".to_string(), "tu-config".to_string());
     server.inherit_env = vec!["PATH".to_string()];
     assert!(
-        inherited_env(&server).is_empty(),
+        inherited_env(&server, None).is_empty(),
         "biến có trong `env` không được kế thừa lần nữa"
     );
 }
@@ -157,7 +157,47 @@ fn inherit_env_skips_names_shadowed_by_explicit_env() {
 fn inherit_env_ignores_blank_and_missing_variables() {
     let mut server = fixture();
     server.inherit_env = vec!["  ".to_string(), "BEAN_BIEN_KHONG_TON_TAI_XYZ".to_string()];
-    assert!(inherited_env(&server).is_empty());
+    assert!(inherited_env(&server, None).is_empty());
+}
+
+#[test]
+fn inherit_env_falls_back_to_secret_lookup_when_env_missing() {
+    // D19.3 fallback: env tiến trình không có → hỏi kho secret, nhưng chỉ với đúng
+    // tên biến server đó liệt kê.
+    let mut server = fixture();
+    server.inherit_env = vec!["BEAN_MCP_LOOKUP_TEST_KEY".to_string()];
+    let lookup = SecretLookup::new(|name| {
+        (name == "BEAN_MCP_LOOKUP_TEST_KEY").then(|| "gia-tri-tu-secrets-env".to_string())
+    });
+    let resolved = inherited_env(&server, Some(&lookup));
+    assert_eq!(
+        resolved,
+        vec![(
+            "BEAN_MCP_LOOKUP_TEST_KEY".to_string(),
+            "gia-tri-tu-secrets-env".to_string()
+        )]
+    );
+}
+
+#[test]
+fn inherit_env_lookup_cannot_be_fished_for_unlisted_names() {
+    // Server chỉ liệt kê biến A — closure không được hỏi biến B dù biết trả về.
+    // (Kiểm chứng ở mức hợp đồng: `inherited_env` chỉ gọi lookup với tên đã liệt kê.)
+    let mut server = fixture();
+    server.inherit_env = vec!["BEAN_MCP_ALLOWED_VAR".to_string()];
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recording = asked.clone();
+    let lookup = SecretLookup::new(move |name| {
+        recording.lock().unwrap().push(name.to_string());
+        Some("gia-tri".to_string())
+    });
+    let resolved = inherited_env(&server, Some(&lookup));
+    assert_eq!(resolved.len(), 1);
+    assert_eq!(
+        asked.lock().unwrap().clone(),
+        vec!["BEAN_MCP_ALLOWED_VAR".to_string()],
+        "chỉ được hỏi đúng tên biến đã liệt kê"
+    );
 }
 
 #[test]
@@ -168,7 +208,7 @@ fn inherit_env_returns_existing_variable_value() {
     let Some(expected) = std::env::var("PATH").ok() else {
         return;
     };
-    let resolved = inherited_env(&server);
+    let resolved = inherited_env(&server, None);
     assert_eq!(resolved.len(), 1, "{resolved:?}");
     assert_eq!(resolved[0], ("PATH".to_string(), expected));
 }

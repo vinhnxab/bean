@@ -1443,3 +1443,22 @@ Chi tiết triển khai kèm theo:
 - Panel 1440: board 724 (dưới sàn 760 cũ — sàn mới 320 chỉ chống pane degenerate, không còn
   ép 760 gây cắt mép phải 26px); panel 1920: board 1190. Zoom 1, translate (0,0), không lỗi
   console, 24/24 test hub xanh.
+
+## 44. `inherit_env` của MCP server đọc fallback `secrets.env` — một kho secret duy nhất (D44.x — 2026-12-21)
+
+**Bối cảnh:** key cho MCP server (ví dụ `GITHUB_PERSONAL_ACCESS_TOKEN` của server github) trước đây
+phải đặt ở file env thứ hai (`~/.config/bean/mcp-env`, nạp bởi systemd drop-in `EnvironmentFile`)
+vì `inherited_env` chỉ đọc biến môi trường tiến trình — `bean secret set` không có tác dụng với
+MCP. Người dùng phản hồi đúng: "tavily lưu ở đâu thì key github nên lưu ở đó" — tinh thần M29 là
+MỘT kho secret duy nhất.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|---|---|---|
+| D44.1 | `bean_tools::mcp::inherited_env` resolve theo D19.3: env tiến trình > `secrets.env` (qua `SecretLookup` — closure `env_first_lookup` chụp snapshot lúc build registry, giữ trong `McpRuntime` và `McpConnection` để reconnect dùng đúng nguồn) | Đúng tinh thần M29; key MCP đặt bằng `bean secret set <TEN>` như mọi key khác, hết cảnh giữ file env thứ hai + restart riêng | Đọc đĩa một lần lúc boot (snapshot) — key đổi sau restart mới có hiệu lực với MCP, giống mọi secret khác |
+| D44.2 | An toàn giữ nguyên: lookup chỉ được hỏi **đúng tên biến server đó liệt kê** trong `inherit_env` (test chứng minh closure không bao giờ thấy tên khác) | Không có đường nào cho một MCP server moi cả kho secret; allowlist tường minh vẫn là rào cản chính | Không đổi so với trước |
+| D44.3 | `SecretSlotRegistry::from_config` quét `[[mcp_servers]].inherit_env` → slot nhóm mới `SlotGroup::Mcp` (label "mcp: <server>") | Slot xuất hiện trong `GET /api/secrets`, set/xoá được qua UI (màn Cài đặt › Tích hợp, panel render slot nhóm `mcp` động) và qua `bean secret set` | Người dùng phải liệt kê tay từng biến trong `bean.toml` — chủ ý, vẫn là "bộ cửa duy nhất" |
+| D44.4 | `bean-web` DTO `group: "mcp"`; UI `IntegrationsPanel` hiển thị slot nhóm `mcp` với label do backend sinh | Không hardcode tên biến phía UI; server thêm/bớt là tự phản ánh | Không đổi |
+| D44.5 | File `~/.config/bean/mcp-env` + drop-in systemd **không bị xoá** — biến đặt ở đó (env tiến trình) vẫn thắng `secrets.env` theo D19.3; chỉ không còn bắt buộc với key MCP | Tương thích ngược; `PATH`/`DISPLAY` (K23) vẫn cần đường env này | Hai nguồn có thể cùng tồn tại — cờ `shadowed_by_env` trên DTO cảnh báo |
+
+**Kiểm chứng:** test đơn vị `inherited_env` (fallback, allowlist không "câu cá" tên khác), test tích hợp
+`env_echo` chứng minh giá trị từ lookup tới được tiến trình con, test slot nhóm `mcp`; `make check` xanh.

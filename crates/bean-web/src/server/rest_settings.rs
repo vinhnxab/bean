@@ -534,6 +534,7 @@ const fn slot_group_str(group: bean_settings::SlotGroup) -> &'static str {
         bean_settings::SlotGroup::Search => "search",
         bean_settings::SlotGroup::Billing => "billing",
         bean_settings::SlotGroup::Marketing => "marketing",
+        bean_settings::SlotGroup::Mcp => "mcp",
     }
 }
 

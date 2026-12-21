@@ -22,7 +22,8 @@ use tokio::{
 };
 
 use super::config::{
-    ClientService, McpCallFailure, McpError, McpTimeouts, inherited_env, validate_spawn_config,
+    ClientService, McpCallFailure, McpError, McpTimeouts, SecretLookup, inherited_env,
+    validate_spawn_config,
 };
 
 const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);
@@ -30,14 +31,15 @@ const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);
 async fn connect_service(
     server: &ServerConfig,
     timeouts: McpTimeouts,
+    lookup: Option<&SecretLookup>,
 ) -> Result<ClientService, McpError> {
     validate_spawn_config(server)?;
     let mut command = Command::new(&server.command);
     command.args(&server.args).env_clear().kill_on_drop(true);
     // Không kế thừa toàn bộ host env (có thể chứa secret); chỉ truyền `inherit_env`
-    // (biến người dùng liệt kê) rồi tới `env` tường minh. Thứ tự này cũng đảm bảo
-    // `env` thắng: xem [`inherited_env`].
-    for (name, value) in inherited_env(server) {
+    // (biến người dùng liệt kê — env tiến trình, fallback `secrets.env`) rồi tới `env`
+    // tường minh. Thứ tự này cũng đảm bảo `env` thắng: xem [`inherited_env`].
+    for (name, value) in inherited_env(server, lookup) {
         command.env(name, value);
     }
     for (key, value) in &server.env {
@@ -73,6 +75,9 @@ pub(crate) struct McpConnection {
     server: String,
     config: ServerConfig,
     timeouts: McpTimeouts,
+    /// Giữ lại cho `reconnect` — server con rớt được spawn lại với đúng nguồn
+    /// secret như lần đầu (env tiến trình > `secrets.env`).
+    lookup: Option<SecretLookup>,
     // `RunningService::call_tool_*` nhận `&self`; Mutex giữ quyền sở hữu khi shutdown
     // và ngăn service bị đóng giữa lúc một tool call đang chạy.
     service: Mutex<Option<ClientService>>,
@@ -94,12 +99,14 @@ impl McpConnection {
     pub(crate) async fn connect(
         server: &ServerConfig,
         timeouts: McpTimeouts,
+        lookup: Option<SecretLookup>,
     ) -> Result<Self, McpError> {
-        let service = connect_service(server, timeouts).await?;
+        let service = connect_service(server, timeouts, lookup.as_ref()).await?;
         Ok(Self {
             server: server.name.clone(),
             config: server.clone(),
             timeouts,
+            lookup,
             service: Mutex::new(Some(service)),
             reconnect_lock: Mutex::new(()),
             reconnect_failures: AtomicU32::new(0),
@@ -123,7 +130,7 @@ impl McpConnection {
         if !delay.is_zero() {
             sleep(delay).await;
         }
-        let service = connect_service(&self.config, self.timeouts).await?;
+        let service = connect_service(&self.config, self.timeouts, self.lookup.as_ref()).await?;
         *self.service.lock().await = Some(service);
         self.reconnect_failures.store(0, Ordering::Release);
         Ok(())

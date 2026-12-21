@@ -41,7 +41,8 @@ use bean_security::{
 use bean_skills::{SkillCatalog, skill_tools};
 use bean_streamer::{live_control, live_status, streamer_control, streamer_status};
 use bean_tools::{
-    Tool, ToolRegistry, builtin::memory_query, mcp::McpRuntime, strip_terminal_escapes,
+    Tool, ToolRegistry, builtin::memory_query, mcp::McpRuntime, mcp::McpTimeouts,
+    strip_terminal_escapes,
 };
 use bean_types::{Config, ConfirmOutcome, Outbound, RunEvent, RunId};
 use rustyline::DefaultEditor;
@@ -966,7 +967,17 @@ pub(crate) async fn build_registry(
         }
         hardware_handle = Some(handle);
     }
-    let mcp = McpRuntime::load(&config.mcp_servers, &mut registry).await;
+    // MCP server con chạy với env sạch (`env_clear`) — biến `inherit_env` resolve
+    // theo D19.3: env tiến trình > `secrets.env` (cùng kho với key LLM/Tavily/
+    // Telegram), nên key MCP không cần file env thứ hai. Chỉ biến server đó liệt kê
+    // tường minh được hỏi, không có đường moi cả kho secret.
+    let mcp_secrets = secret_snapshot(&secret_store(config));
+    let mcp_lookup = bean_tools::mcp::SecretLookup::new(move |name| {
+        bean_settings::env_first_lookup(mcp_secrets.as_ref())(name)
+    });
+    let mcp = McpRuntime::with_secret_lookup(mcp_lookup)
+        .load_with_timeouts(&config.mcp_servers, &mut registry, McpTimeouts::default())
+        .await;
     // (Runtime toggle) Trạng thái khởi động: seed từ `[tools].enabled` trước, rồi
     // override đã lưu trong `tool_overrides` **thắng** — hành động mới nhất trên UI
     // là ý cuối cùng. Áp SAU khi mọi registration xong (kể cả MCP đăng ký muộn).
