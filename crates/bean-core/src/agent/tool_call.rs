@@ -44,15 +44,36 @@ impl<'a> Agent<'a> {
         // untrusted (mục 15.4) hoặc model bị ảo giác vẫn có thể bịa ra tên tool. Dùng
         // **cùng** `RolePermissions` và **cùng** hàm `allows` ⇒ không thể lệch nhau
         // giữa lúc lọc payload và lúc chạy, và không có logic RBAC thứ hai rải rác.
-        if !registry.allows(&call.name, permissions) {
-            let message = format!(
-                "Bạn không có quyền (`{}`) gọi tool `{}`.",
-                permissions.role, call.name
-            );
+        // Hai trường hợp bị chặn phải nói rõ khác nhau (D44.6): `allows` trả `false` cả khi
+        // tool không tồn tại trong registry — nếu gộp chung một message "không có quyền"
+        // thì model (và người dùng) sẽ hướng dẫn sửa RBAC trong khi nguyên nhân thật là
+        // tên tool bịa hoặc server không expose tool đó.
+        let tool_missing = registry.get(&call.name).is_none();
+        if tool_missing || !registry.allows(&call.name, permissions) {
+            let (message, reason) = if tool_missing {
+                (
+                    format!(
+                        "Tool `{}` không tồn tại — tên có thể do model bịa hoặc server/tool nguồn \
+                         không expose tool này. Xem lại danh sách tool trong payload và dùng tool \
+                         có thật; không gọi lại tên này.",
+                        call.name
+                    ),
+                    "chặn tool call với tên không có trong registry",
+                )
+            } else {
+                (
+                    format!(
+                        "Bạn không có quyền (`{}`) gọi tool `{}`.",
+                        permissions.role, call.name
+                    ),
+                    "từ chối tool call ngoài quyền của role",
+                )
+            };
             tracing::warn!(
                 tool = %call.name,
                 role = %permissions.role,
-                "từ chối tool call ngoài quyền của role"
+                reason = %reason,
+                "chặn tool call ở tầng thực thi"
             );
             append_run_message(
                 store,

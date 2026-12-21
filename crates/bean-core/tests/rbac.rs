@@ -499,6 +499,83 @@ async fn two_projects_do_not_mix_memory_md() {
 }
 
 // ---------------------------------------------------------------------------
+// Test 3b: model bịa tên tool KHÔNG có trong registry ⇒ message phải nói
+// "không tồn tại", không được gộp thành "không có quyền" (D44.6) — nếu gộp
+// thì người dùng sẽ đi sửa RBAC trong khi nguyên nhân thật là tên bịa.
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn fabricated_tool_name_gets_missing_message_not_rbac_denial() {
+    let (dir, reg) = domain_registry();
+    let mut config = base_config(&dir);
+    with_roles(&mut config);
+    config
+        .agent
+        .user_roles
+        .insert("cli:local".into(), "qa".into());
+
+    let perms = config.permissions_for("cli:local");
+    assert_eq!(perms.role, "qa");
+
+    let store = MemoryStore::new();
+    let provider = SpyProvider::new(vec![
+        LlmResponse {
+            text: None,
+            tool_calls: vec![ToolCall::new(
+                "c1",
+                "list_repositories",
+                serde_json::json!({}),
+            )],
+            stop: bean_types::StopReason::ToolUse,
+            usage: Default::default(),
+        },
+        LlmResponse::text_only("đổi tool khác"),
+    ]);
+    let io = Arc::new(SilentIo {
+        cancel: CancellationToken::new(),
+    });
+    run_turn(RunTurnArgs {
+        subagents: None,
+        store: &store,
+        registry: &reg,
+        llm: &provider,
+        config: &config,
+        session: SessionId::new(3),
+        user_image: None,
+        user_text: "liệt kê repo".into(),
+        io: io.clone(),
+        cancel: io.cancel.clone(),
+        session_policy: None,
+        audit: None,
+        channel: "cli",
+        skills_index: "",
+        permissions: &perms,
+        project: "default",
+        alerts: None,
+
+        checkpoints: None,
+    })
+    .await
+    .unwrap();
+
+    let history = store.history(SessionId::new(3), None, 0).await.unwrap();
+    let tool_msg = history
+        .iter()
+        .find(|m| m.role == bean_types::Role::Tool)
+        .expect("phải có tool result để giữ cặp hợp lệ");
+    assert!(tool_msg.is_error);
+    let text = tool_msg.text.as_deref().unwrap_or_default();
+    assert!(
+        text.contains("không tồn tại"),
+        "tool bịa phải bị chặn với message 'không tồn tại', got {text:?}"
+    );
+    assert!(
+        !text.contains("không có quyền"),
+        "tool bịa KHÔNG được nói là lỗi quyền RBAC, got {text:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Test bổ sung: cấu hình RBAC sai phải bị validate chặn (M21.2/M21.6)
 // ---------------------------------------------------------------------------
 
