@@ -1172,7 +1172,7 @@ báo theo ngưỡng qua kênh chính. Phạm vi số liệu: userspace Linux kh�
 | D36.4 | Chuỗi do thiết bị trả về (model, serial GPU/ổ) chỉ xuất hiện sau **parse + whitelist trường**; serial rút gọn 4 ký tự cuối; tin cảnh báo chỉ gồm trường whitelist (tên máy, metric, giá trị, ngưỡng, mount/service) — **không bao giờ** chuyển output thô của smartctl/nvidia-smi | Output của chương trình ngoài là nguồn ngoài lõi (mục 15.4); serial trong snapshot/tin chat là lộ định dạng phần cứng cho người đọc log | Một số trường hiển thị bị ẩn rút gọn |
 | D36.5 | Lịch sử lưu PostgreSQL `hw_samples` (một dòng/mẫu, JSON chuẩn hoá) **qua `DbPool` chia sẻ** của tiến trình — không mở kết nối riêng; sự kiện cảnh báo lưu `hw_alert_events`; retention chung mặc định 7 ngày (`retention_hours` tối thiểu 168 — biểu đồ 24 giờ cần dữ liệu sống ít nhất 1 tuần), sampler tự dọn định kỳ; trạng thái firing khôi phục từ `hw_alert_events` khi restart để không báo lại ngay | Tái dùng pool (D30) — không nhân kết nối; restart không mất trạng thái cảnh báo | Cần server PG (đã là điều kiện sống của Bean từ M30) |
 | D36.6 | `[hardware]` **mặc định TẮT**: không task nền, không tool, REST 404 `module_disabled`, điều hướng UI không hiện màn; `[hardware.alerts]` mặc định tắt, danh sách rule rỗng = im lặng hoàn toàn; `validate()` chặn metric lạ, % ngoài 0..=100, `for_seconds` ngoài 1..=86400, rule trùng, bật alerts khi hardware tắt, thiếu `alert_channel`/`alert_chat_id` | Giám sát phần cứng là tính năng tối ưu — không được làm máy yếu hơn khi không dùng; cấu hình sai phải chết lúc boot, không chạy nửa vời | Ai muốn dùng phải bật tường minh trong bean.toml (tầng B, cần restart) |
-| D36.7 | RBAC tag riêng `hardware-read` (`HARDWARE_TAG` trong bean-types, đối xứng `STREAMER_TAG`); `hardware_status` là `Risk::Safe`; admin (`"*"`) tự thấy, role monitor phải được cấp tường minh; **KHÔNG** đưa vào cổng expose MCP server (M25) | Quyền xem số liệu phần cứng là chuyện của role (fail-closed M21); cổng MCP chỉ expose 3 tag đọc code — phần cứng không thuộc | Role `it-security`/`security-scan` không thấy tool trừ khi gắn tag thêm |
+| D36.7 | RBAC tag riêng `hardware-read` (`HARDWARE_TAG` trong bean-types, đối xứng `STREAMER_TAG`); `hardware_status` là `Risk::Safe`; admin (`"*"`) tự thấy, role monitor phải được cấp tường minh; **KHÔNG** đưa vào cổng expose MCP server (M25) — **đã đảo bởi D45.1 (2026-12-21)** | Quyền xem số liệu phần cứng là chuyện của role (fail-closed M21); cổng MCP chỉ expose 3 tag đọc code — phần cứng không thuộc | Role `it-security`/`security-scan` không thấy tool trừ khi gắn tag thêm |
 | D36.8 | Chỉ severity `high` gửi trực tiếp qua `AlertSink` (đường `Router::notify` — alert_channel/alert_chat_id, lỗi rơi vào outbox, D14.11); low/medium chỉ hiện UI; firing cần vượt ngưỡng đủ `for_seconds` (2 mẫu liên tiếp của engine), hysteresis 5% (nhiệt 2°C) chống dao động, cooldown 30 phút giữa hai lần báo cùng rule, đúng MỘT tin "đã phục hồi" | Không spam kênh chat khi số liệu nhảy quanh ngưỡng; một tin thôi cho mỗi sự kiện là đủ | Dao động trong vùng hysteresis không được báo lại — chấp nhận (đó là mục đích) |
 | D36.9 | `unavailable` **không** kích hoạt cảnh báo giá trị và không đưa firing về ok — chỉ ghi sự kiện `data_lost` mức low; máy trạng thái rule: ok → pending → firing → ok | Mất dữ liệu cảm biến (container thiếu /sys, smartctl thiếu quyền) không được diễn giải thành "pin 0% — khẩn cấp" | Cảnh báo giá trị tạm im khi mất dữ liệu — đúng, vì không có số liệu nào là thật |
 | D36.10 | smartctl thường cần root/CAP_SYS_RAWIO ⇒ **mặc định `unavailable` kèm lý do**; README hướng dẫn cấp quyền hẹp (sudoers cho đúng `smartctl -j`) làm **tuỳ chọn** người dùng tự quyết | Không chạy bean bằng root, không nớiloạn mặc định; ai cần S.M.A.R.T. thì cấp quyền có chủ đích | Máy không cấp quyền sẽ không thấy sức khoẻ ổ — nhóm khác vẫn chạy |
@@ -1464,3 +1464,19 @@ MỘT kho secret duy nhất.
 **Kiểm chứng:** test đơn vị `inherited_env` (fallback, allowlist không "câu cá" tên khác), test tích hợp
 `env_echo` chứng minh giá trị từ lookup tới được tiến trình con, test slot nhóm `mcp`; `make check` xanh.
 D44.6: test `rbac.rs` mới + kiểm chứng thật trên `bean chat` (log `chặn tool call với tên không có trong registry`).
+
+## 45. `hardware-read` vào cổng expose MCP — đảo D36.7 (D45.x — 2026-12-21)
+
+**Bối cảnh:** khi gọi Bean qua MCP (client `zed`, role `monitor`) để kiểm tra phần cứng máy,
+`tools/list` chỉ trả `memory_query` + `system_status` — `hardware_status` không bao giờ visible.
+Nguyên nhân: `MCP_EXPOSED_TAGS` trong `gate.rs` cứng 3 tag của M25, còn D36.7 (M39) đã chốt
+"KHÔNG đưa `hardware-read` vào cổng expose MCP". Comment trong `bean.toml` lại nói role monitor
+"chỉ đọc infra/memory/hardware" — mâu thuẫn tài liệu/code theo đúng cảnh báo của `AGENTS.md` mục 0.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|---|---|---|
+| D45.1 | Đảo D36.7: thêm `HARDWARE_TAG` (`hardware-read`) vào `MCP_EXPOSED_TAGS` (`gate.rs`, 3 → 4 tag). `hardware_status` là `Safe`, chỉ đọc, cùng tính chất read-only với ba tag gốc — không vi phạm nguyên tắc M25 "không expose tool ghi/thực thi" | Role `monitor` đã được cấp tag `hardware-read` tường minh trong `bean.toml` nhưng tool vẫn invisible qua MCP — cổng chặn trước RBAC khiến cấp tag trở nên vô nghĩa với kênh MCP; người dùng yêu cầu thêm vào gate | Bề mặt MCP rộng hơn đúng một tool chỉ đọc; tool vẫn phải qua cả 2 lớp còn lại (`Risk::Safe` + RBAC) — client thiếu tag `hardware-read` vẫn `DeniedByRole` |
+
+**Kiểm chứng:** test mới `hardware_status_is_exposed_for_role_with_hardware_tag` (role có tag ⇒ `Allow`,
+role thiếu tag ⇒ `DeniedByRole`); kiểm chứng thật qua MCP stdio (`initialize` → `tools/list` →
+`tools/call hardware_status`); `make check` xanh.

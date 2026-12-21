@@ -14,17 +14,21 @@
 //! thay thế nó.
 
 use bean_tools::ToolRegistry;
-use bean_types::config::{BILLING_TAG, INFRA_READ_TAG, MEMORY_READ_TAG};
+use bean_types::config::{BILLING_TAG, HARDWARE_TAG, INFRA_READ_TAG, MEMORY_READ_TAG};
 use bean_types::{Risk, RolePermissions, ToolSpec};
 
-/// Ba tag duy nhất được expose qua MCP server (M25, phạm vi cứng).
+/// Các tag duy nhất được expose qua MCP server (phạm vi cứng).
 ///
 /// * `infra-read` — đọc log/CVE/uptime (M22).
 /// * `billing-read` — đọc chi phí cloud (M22a).
 /// * `memory-read` — đọc `MEMORY.md`/`USER.md` (M25).
+/// * `hardware-read` — đọc snapshot phần cứng (M39): tool `hardware_status` chỉ
+///   đọc, `Safe`, không có đường ghi nào gắn tag này nên cùng tính chất read-only
+///   với ba tag gốc của M25.
 ///
 /// Mọi tag khác — kể cả tag do `[[mcp_servers]].tool_tags` sinh ra — bị loại.
-pub const MCP_EXPOSED_TAGS: [&str; 3] = [INFRA_READ_TAG, BILLING_TAG, MEMORY_READ_TAG];
+pub const MCP_EXPOSED_TAGS: [&str; 4] =
+    [INFRA_READ_TAG, BILLING_TAG, MEMORY_READ_TAG, HARDWARE_TAG];
 
 /// Kết quả xét của cổng expose cho một tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +166,7 @@ mod tests {
         for (name, risk, tags) in [
             ("billing_read_cost", Risk::Safe, vec![BILLING_TAG]),
             ("infra_read_logs", Risk::Safe, vec![INFRA_READ_TAG]),
+            ("hardware_status", Risk::Safe, vec![HARDWARE_TAG]),
             ("dev_write", Risk::Confirm, vec!["dev-write"]),
             ("shell_confirm", Risk::Confirm, vec![INFRA_READ_TAG]),
             ("untrusted_read", Risk::Safe, vec![]),
@@ -215,6 +220,20 @@ mod tests {
         assert!(allows("billing_read_cost", &reg, &p));
         assert_eq!(
             expose_gate("infra_read_logs", &reg, &p),
+            ExposeDecision::DeniedByRole
+        );
+    }
+
+    #[test]
+    fn hardware_status_is_exposed_for_role_with_hardware_tag() {
+        let reg = registry();
+        // M39: `hardware-read` join danh sách expose (M25 + M39) — tool Safe, chỉ đọc.
+        let p = perms(&[HARDWARE_TAG]);
+        assert!(allows("hardware_status", &reg, &p));
+        // Role thiếu tag vẫn bị chặn ở tầng RBAC như mọi tag expose khác.
+        let p_billing = perms(&[BILLING_TAG]);
+        assert_eq!(
+            expose_gate("hardware_status", &reg, &p_billing),
             ExposeDecision::DeniedByRole
         );
     }

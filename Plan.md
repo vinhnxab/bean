@@ -242,7 +242,8 @@ xanh.
 ### M25 — Bean làm MCP server (chỉ read-only), để hiện diện trong IDE/tool khác (Cline/Cursor/OpenCode/Claude Code)
 
 > ✅ **Đã hoàn thành 2026-09-27.** Cả hai transport (stdio + streamable-HTTP/SSE), token lưu
-> hash, cổng expose cứng 3 tag + `Safe` chặn **trước** RBAC. Quyết định: `docs/decisions.md`
+> hash, cổng expose cứng 3 tag + `Safe` chặn **trước** RBAC (D45.1 thêm tag thứ tư `hardware-read`
+> 2026-12-21). Quyết định: `docs/decisions.md`
 > D16.1–D16.13. K24 (rate-limit `/mcp` + log riêng) đã đóng 2026-09-27: giới hạn tần suất
 > **chỉ** cho transport HTTP, tái dùng đúng thuật toán khoá của `POST /api/auth/login`;
 > nhật ký riêng `audit/mcp.jsonl` ghi **song song** `audit.jsonl`. Tồn đọng còn lại: chưa

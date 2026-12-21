@@ -859,7 +859,7 @@ Workspace: {workspace}. Current time: {now} ({timezone}).
 | M22 · M22a | Monitor (`infra-read` qua MCP) · Finance-readonly (`billing-read`) | Chỉ đọc; credential billing riêng |
 | M23 | Security-scan (`infra-scan`) | `[[infra_scope]]` kiểm ở tầng code trước khi spawn scanner; rỗng ⇒ từ chối. Code xong, **chưa bật** |
 | M24 | Marketing | `marketing_publish` luôn `Dangerous`, không "cho phép trong phiên" |
-| M25 | Bean làm MCP server read-only | Cổng expose cứng 3 tag + `Risk::Safe` chặn **trước** RBAC |
+| M25 | Bean làm MCP server read-only | Cổng expose cứng 4 tag (M25 + `hardware-read` M39, D45.1) + `Risk::Safe` chặn **trước** RBAC |
 | M26 | Tool browser nội bộ (CDP) | Không tải Chrome lúc chạy; origin ngoài allowlist luôn `Dangerous` |
 | M27 | QA test-runner (`qa_test`) **và** voice push-to-talk (`bean-speech`) | Hai tính năng cùng mang nhãn M27 trong code/tài liệu; `qa` không có đường ghi nào |
 | M28 | Đổi tên `BeanAgent` → `bean` | Không migration tự động: `mv ~/.BeanAgent ~/.bean` (`docs/decisions.md` D18.x) |

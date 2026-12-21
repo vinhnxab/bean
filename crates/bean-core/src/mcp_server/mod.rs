@@ -7,7 +7,7 @@
 //!
 //! # Phạm vi cứng (không thương lượng — `Plan.md` M25)
 //!
-//! Chỉ expose tool mang **một trong ba tag** [`MCP_EXPOSED_TAGS`] và có
+//! Chỉ expose tool mang **một trong các tag** [`MCP_EXPOSED_TAGS`] và có
 //! [`Risk::Safe`]. Mọi tool ghi/thực thi (`dev-write`, `infra-scan`, remediation
 //! Nhóm 3, `marketing-publish`…) bị chặn **kể cả khi client tự xưng có quyền cao**
 //! (role `admin` giữ tag `*` vẫn không vượt qua được cổng này — xem [`expose_gate`]).
