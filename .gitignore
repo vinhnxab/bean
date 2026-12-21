@@ -30,6 +30,8 @@ auth.toml
 .env.*
 *.log
 *.jsonl
+# API key Instabox cho scripts/instabox-deploy.sh (quy tắc 6: không hardcode secret)
+scripts/instabox.env
 
 # Trình soạn thảo / hệ điều hành
 .DS_Store

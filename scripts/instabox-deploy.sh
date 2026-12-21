@@ -1,12 +1,22 @@
 #!/bin/sh
-# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary 702677c5 — M40 model chuyên trách theo role (D37) + fix D37.7/D37.8, 2026-12-17) lên sandbox "bean".
+# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary 295b04e1 — D45.1 expose hardware-read qua MCP, 2026-12-21) lên sandbox "bean".
 # Yêu cầu trước khi deploy: instance đã có PostgreSQL + pgvector và BEAN_PG_URL trong
 # secrets.env (M33 xoá SQLite — binary PG-only sẽ không boot trên instance thiếu PG).
 # Chạy nền bằng nohup; log đầy đủ ở /tmp/bean-instabox-deploy.log.
 # Kết quả: dòng RESULT=OK / RESULT=FAIL ... ở cuối log + file marker /tmp/bean-instabox-deploy.done khi thành công.
 LOG=/tmp/bean-instabox-deploy.log
-KEY=ibk_2lkq4baz3gyjbyi6ldwm6n5xbe4bxdxj4f3nis7snclpuzdc4vza
-SHA=702677c5523102ed82e8a5950072914ec78153646c8890d28983aad9e7ca6f0c
+# Quy tắc 6 (agents.md mục 0): key không hardcode — đọc từ env hoặc scripts/instabox.env
+# (gitignored, 0600; file chứa key trần một dòng, không có prefix KEY=).
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+KEY=${INSTABOX_API_KEY:-}
+if [ -z "$KEY" ] && [ -f "$SCRIPT_DIR/instabox.env" ]; then
+  KEY=$(head -n 1 "$SCRIPT_DIR/instabox.env" | tr -d '[:space:]')
+fi
+if [ -z "$KEY" ]; then
+  echo "RESULT=FAIL reason=missing-key (dat INSTABOX_API_KEY hoac tao scripts/instabox.env)"
+  exit 1
+fi
+SHA=295b04e1012f78463206b1d410cf5e306e953d01091bcbf569468e8b8e0cfd24
 # Cooldown cũ (2026-11-30) đã qua — đặt 0 để probe chạy ngay.
 WAKE_EPOCH=0
 
