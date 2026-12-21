@@ -41,10 +41,13 @@ struct Outcome {
 /// # Errors
 /// Lỗi dựng hệ thống (config/registry/store) hoặc run không trả về kết quả.
 pub async fn run(args: &crate::cli::RunArgs, config_path: Option<&Path>) -> Result<()> {
+    // `degraded_ok = false`: one-shot cho script/CI phải fail-fast khi cấu hình
+    // hỏng — không có REPl để người dùng kịp sửa, lỗi muộn chỉ rối hơn.
     let core = chat::build_core(
         args.fake_llm.as_deref(),
         args.workspace.as_deref(),
         config_path,
+        false,
     )
     .await?;
 

@@ -28,6 +28,7 @@ mod openai_compat;
 mod retry;
 mod schema;
 mod stream;
+mod unconfigured;
 
 pub use anthropic::AnthropicProvider;
 pub use aux_model::chat_aux_or_main;
@@ -39,6 +40,7 @@ pub use fake::{FakeProvider, FakeScript};
 pub use http::truncate_body;
 pub use openai_compat::OpenAiCompatProvider;
 pub use retry::{MAX_RETRIES, retry_with_backoff};
+pub use unconfigured::UnconfiguredProvider;
 
 // Hàm wire (dựng body / parse phản hồi) re-export để test tích hợp và để đọc trực tiếp
 // không cần phải qua `Provider` (các module là private).
