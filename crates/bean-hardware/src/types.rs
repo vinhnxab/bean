@@ -239,6 +239,8 @@ pub struct ServiceState {
 }
 
 /// Snapshot đầy đủ một mẫu đo — lưu JSONB trong `hw_samples.metrics`.
+/// Nhóm thiếu (mẫu cũ hơn schema, đọc lại từ DB) default về unavailable "—"
+/// thay vì làm hỏng cả mẫu — cùng nguyên tắc K26, không bao giờ dữ liệu giả.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HwSnapshot {
     /// Thời điểm lấy mẫu (RFC3339 UTC, giây).
@@ -246,18 +248,25 @@ pub struct HwSnapshot {
     /// Tên máy (`/proc/sys/kernel/hostname`, đã sanitize).
     pub hostname: Option<String>,
     /// CPU.
+    #[serde(default)]
     pub cpu: CpuStatus,
     /// RAM/swap.
+    #[serde(default)]
     pub memory: MemoryStatus,
     /// Đĩa.
+    #[serde(default)]
     pub disks: DiskStatus,
     /// Mạng.
+    #[serde(default)]
     pub network: NetworkStatus,
     /// GPU.
+    #[serde(default)]
     pub gpu: GpuStatus,
     /// Nguồn/pin.
+    #[serde(default)]
     pub power: PowerStatus,
     /// Dịch vụ.
+    #[serde(default)]
     pub services: ServicesStatus,
 }
 

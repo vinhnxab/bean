@@ -84,7 +84,8 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
     // Một writer duy nhất (D8.2): `store` và `McpAuth` dùng **cùng** một store,
     // không mở connection thứ hai. M32: PostgreSQL hoặc SQLite fallback qua
     // `chat::open_store` — cùng trait `Store`, ngữ nghĩa khớp contract test.
-    let store = chat::open_store(config).await?;
+    // Kèm DbPool để tool `hardware_status` đọc fallback từ bảng hw_samples.
+    let (store, db_pool) = chat::open_store_with_pool(config).await?;
     let skills_root = chat::expand_tilde(&config.data.dir).join("skills");
     let skills = SkillCatalog::load_with_paths(
         &[std::path::PathBuf::from("skills")],
@@ -93,7 +94,15 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
     );
     let (_sandbox_mode_tx, sandbox_mode_rx) =
         tokio::sync::watch::channel(config.security.sandbox.mode);
-    let built = chat::build_registry(config, store.clone(), skills, None, sandbox_mode_rx).await?;
+    let built = chat::build_registry(
+        config,
+        store.clone(),
+        Some(db_pool),
+        skills,
+        None,
+        sandbox_mode_rx,
+    )
+    .await?;
     let audit = chat::build_audit(config);
     // K24: nhật ký riêng của MCP, tách khỏi `audit.jsonl` để phát hiện lạm dụng không
     // phải lọc giữa các kênh. Vẫn ghi **song song** vào `audit.jsonl` (D16.10).

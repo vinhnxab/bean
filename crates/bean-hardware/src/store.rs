@@ -80,6 +80,21 @@ impl HwStore {
         Ok(())
     }
 
+    /// Mẫu đo mới nhất (CLI đọc lịch sử khi sampler không chạy trong tiến trình —
+    /// `bean chat` chỉ đăng ký tool, không spawn sampler). Xếp theo `taken_at DESC,
+    /// id DESC`: hai mẫu trùng thời điểm thì mẫu ghi sau thắng.
+    pub async fn load_latest(&self) -> Result<Option<StoredSample>, HwStoreError> {
+        let row = sqlx::query(
+            "SELECT taken_at, metrics FROM hw_samples ORDER BY taken_at DESC, id DESC LIMIT 1",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|row| StoredSample {
+            taken_at: row.get("taken_at"),
+            metrics: row.get("metrics"),
+        }))
+    }
+
     /// Đọc mẫu đo từ `since` (RFC3339) trở lại, cũ → mới.
     pub async fn load_samples_since(&self, since: &str) -> Result<Vec<StoredSample>, HwStoreError> {
         let rows = sqlx::query(
@@ -319,5 +334,82 @@ mod tests {
         let latest = store.latest_event_per_rule().await.unwrap();
         assert_eq!(latest.get("ram_used_pct::gt").unwrap().0, "resolved");
         assert_eq!(latest.get("cpu_temp::gt").unwrap().0, "data_lost");
+    }
+
+    #[tokio::test]
+    async fn load_latest_returns_newest_sample() {
+        let Some((store, _guard)) = open().await else {
+            eprintln!("bỏ qua: không có PostgreSQL test");
+            return;
+        };
+        assert!(store.load_latest().await.unwrap().is_none(), "bảng trống");
+
+        let old = serde_json::json!({"taken_at": "2026-12-16T00:00:00Z"});
+        let new = serde_json::json!({"taken_at": "2026-12-16T00:05:00Z"});
+        store
+            .insert_sample("2026-12-16T00:00:00Z", &old)
+            .await
+            .unwrap();
+        store
+            .insert_sample("2026-12-16T00:05:00Z", &new)
+            .await
+            .unwrap();
+        let latest = store.load_latest().await.unwrap().expect("có mẫu");
+        assert_eq!(latest.taken_at, "2026-12-16T00:05:00Z");
+        assert_eq!(latest.metrics, new);
+    }
+
+    #[tokio::test]
+    async fn composite_falls_back_to_store_and_fails_open() {
+        let Some((store, _guard)) = open().await else {
+            eprintln!("bỏ qua: không có PostgreSQL test");
+            return;
+        };
+        use crate::tool::{CompositeSource, HardwareSource};
+
+        // Handle rỗng + DB trống → None.
+        let empty: crate::sampler::HardwareHandle = Arc::new(std::sync::RwLock::new(None));
+        let source = CompositeSource::new(Some(empty.clone()), Some(store.clone()));
+        assert!(source.latest().await.is_none());
+
+        // Handle rỗng + DB có mẫu → parse được HwSnapshot từ metrics.
+        let snapshot = serde_json::json!({
+            "taken_at": "2026-12-16T00:00:00Z",
+            "hostname": "db",
+            "cpu": {"available": true, "load_pct": 12.5}
+        });
+        store
+            .insert_sample("2026-12-16T00:00:00Z", &snapshot)
+            .await
+            .unwrap();
+        let got = source.latest().await.expect("fallback DB có mẫu");
+        assert_eq!(got.hostname.as_deref(), Some("db"));
+        assert_eq!(got.cpu.load_pct, Some(12.5));
+
+        // Handle có mẫu nóng → thắng DB (dữ liệu serve liên tục).
+        let hot = crate::types::HwSnapshot {
+            taken_at: "2026-12-16T01:00:00Z".to_owned(),
+            hostname: Some("hot".to_owned()),
+            ..crate::types::HwSnapshot::default()
+        };
+        let warm: crate::sampler::HardwareHandle = Arc::new(std::sync::RwLock::new(Some(hot)));
+        let source = CompositeSource::new(Some(warm), Some(store.clone()));
+        assert_eq!(
+            source
+                .latest()
+                .await
+                .expect("handle thắng")
+                .hostname
+                .as_deref(),
+            Some("hot")
+        );
+
+        // Metrics JSON lạ (version cũ) → fail-open None, không panic.
+        store
+            .insert_sample("2026-12-16T02:00:00Z", &serde_json::json!({"rác": true}))
+            .await
+            .unwrap();
+        let source = CompositeSource::new(Some(empty), Some(store));
+        assert!(source.latest().await.is_none(), "JSON lạ phải fail-open");
     }
 }

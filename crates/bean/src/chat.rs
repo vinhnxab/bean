@@ -155,7 +155,8 @@ pub(crate) async fn open_store_with_pool(
     Ok((Arc::new(store), pool))
 }
 
-/// Wrapper cho 4 caller cũ (auth.rs, build_core, mcp.rs) không cần pool.
+/// Wrapper cho caller không cần pool (`auth.rs` — lệnh `bean auth mcp-token` chỉ
+/// đọc/ghi bảng `mcp_clients`).
 pub(crate) async fn open_store(config: &Config) -> Result<Arc<dyn Store>> {
     Ok(open_store_with_pool(config).await?.0)
 }
@@ -200,7 +201,9 @@ pub(crate) async fn build_core(
         built_provider.web_search_api_key,
         built_provider.degraded_reason,
     );
-    let store = open_store(&config).await?;
+    // Kèm DbPool (M39) để tool `hardware_status` đọc fallback từ bảng hw_samples
+    // khi `bean chat`/`bean run` không chạy sampler.
+    let (store, db_pool) = open_store_with_pool(&config).await?;
     let user_skills_root = expand_tilde(&config.data.dir).join("skills");
     let project_skills_root = PathBuf::from("skills");
     let skills = SkillCatalog::load_with_paths(
@@ -221,6 +224,7 @@ pub(crate) async fn build_core(
     let built = build_registry(
         &config,
         store.clone(),
+        Some(db_pool),
         skills.clone(),
         web_search_api_key,
         sandbox_mode_rx,
@@ -487,6 +491,7 @@ pub(crate) struct BuiltRegistry {
 pub(crate) async fn build_registry(
     config: &Config,
     store: Arc<dyn Store>,
+    db_pool: Option<bean_db::DbPool>,
     skills: SkillCatalog,
     web_search_api_key: Option<SecretString>,
     sandbox_mode: tokio::sync::watch::Receiver<bean_types::config::SandboxMode>,
@@ -944,10 +949,17 @@ pub(crate) async fn build_registry(
     // (M39) Phần cứng — chỉ đọc. Tool `hardware_status` đọc snapshot mới nhất từ
     // handle; sampler nền (serve.rs) ghi vào đó. Handle cũng đi vào BuiltRegistry
     // để `serve` spawn sampler và truyền vào WebState cho REST.
+    // `bean chat`/`bean run`/`mcp serve` không chạy sampler — khi handle rỗng,
+    // CompositeSource đọc fallback mẫu mới nhất từ bảng hw_samples (cùng pool của
+    // tiến trình) để tool không trả mãi "chưa có mẫu đo" dù serve vẫn ghi DB.
     let mut hardware_handle: Option<bean_hardware::HardwareHandle> = None;
     if config.hardware.enabled {
         let handle: bean_hardware::HardwareHandle = Arc::new(std::sync::RwLock::new(None));
-        for tool in bean_hardware::tool::tools(handle.clone()) {
+        let hw_store = db_pool.map(bean_hardware::store::HwStore::new);
+        let source: Arc<dyn bean_hardware::tool::HardwareSource> = Arc::new(
+            bean_hardware::tool::CompositeSource::new(Some(handle.clone()), hw_store),
+        );
+        for tool in bean_hardware::tool::tools(source) {
             registry
                 .register(tool)
                 .context("đăng ký tool hardware_status thất bại")?;

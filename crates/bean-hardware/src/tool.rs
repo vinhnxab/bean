@@ -19,17 +19,52 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::sampler::HardwareHandle;
+use crate::store::HwStore;
 use crate::types::HwSnapshot;
 
 /// Nguồn snapshot cho tool — tách khỏi `HardwareHandle` để test stub được.
+/// Async vì nguồn DB (`CompositeSource`) phải truy vấn PostgreSQL khi bộ nhớ
+/// trong rỗng (ví dụ `bean chat` — tiến trình không chạy sampler).
+#[async_trait::async_trait]
 pub trait HardwareSource: Send + Sync {
-    /// Snapshot mới nhất; `None` khi chưa có mẫu nào.
-    fn latest(&self) -> Option<HwSnapshot>;
+    /// Snapshot mới nhất; `None` khi chưa có mẫu nào ở bất kỳ nguồn nào.
+    async fn latest(&self) -> Option<HwSnapshot>;
 }
 
+#[async_trait::async_trait]
 impl HardwareSource for HardwareHandle {
-    fn latest(&self) -> Option<HwSnapshot> {
+    async fn latest(&self) -> Option<HwSnapshot> {
         self.read().ok().and_then(|guard| guard.clone())
+    }
+}
+
+/// Nguồn ghép: thử bộ nhớ trong trước (serve — sampler cập nhật liên tục, dữ liệu
+/// nóng), rỗng thì đọc mẫu mới nhất từ PostgreSQL (`bean chat` không chạy sampler
+/// nhưng DB vẫn có lịch sử từ tiến trình `serve`). Lỗi DB hoặc JSON lạ → `None`
+/// (fail-open, K26 — không bao giờ trả dữ liệu giả).
+pub struct CompositeSource {
+    memory: Option<HardwareHandle>,
+    store: Option<HwStore>,
+}
+
+impl CompositeSource {
+    /// Ghép handle bộ nhớ trong (tuỳ chọn) với kho DB (tuỳ chọn).
+    #[must_use]
+    pub fn new(memory: Option<HardwareHandle>, store: Option<HwStore>) -> Self {
+        Self { memory, store }
+    }
+}
+
+#[async_trait::async_trait]
+impl HardwareSource for CompositeSource {
+    async fn latest(&self) -> Option<HwSnapshot> {
+        if let Some(handle) = &self.memory
+            && let Some(snapshot) = handle.read().ok().and_then(|guard| guard.clone())
+        {
+            return Some(snapshot);
+        }
+        let sample = self.store.as_ref()?.load_latest().await.ok()??;
+        serde_json::from_value::<HwSnapshot>(sample.metrics).ok()
     }
 }
 
@@ -48,10 +83,12 @@ pub fn hardware_status(source: Arc<dyn HardwareSource>) -> Arc<dyn Tool> {
             move |_ctx: &bean_tools::ToolCtx, _params: HardwareStatusParams| {
                 let source = source.clone();
                 async move {
-                    Ok(match source.latest() {
+                    Ok(match source.latest().await {
                         Some(snapshot) => render(&snapshot),
-                        None => "Chưa có mẫu đo nào — module vừa khởi động hoặc sampler chưa kịp \
-                             tick đầu. Thử lại sau ít giây."
+                        None => "Chưa có mẫu đo nào — bộ nhớ trong rỗng và bảng lịch sử \
+                             hw_samples trong PostgreSQL cũng trống. Sampler chưa từng chạy \
+                             (kiểm tra [hardware].enabled và tiến trình `bean serve`) hoặc \
+                             dữ liệu đã bị dọn hết theo retention."
                             .to_owned(),
                     })
                 }
@@ -69,8 +106,7 @@ pub fn hardware_status(source: Arc<dyn HardwareSource>) -> Arc<dyn Tool> {
 
 /// Toàn bộ tool của crate — dùng cho đăng ký + hồi quy registry (không có tool ghi).
 #[must_use]
-pub fn tools(handle: HardwareHandle) -> Vec<Arc<dyn Tool>> {
-    let source: Arc<dyn HardwareSource> = Arc::new(handle);
+pub fn tools(source: Arc<dyn HardwareSource>) -> Vec<Arc<dyn Tool>> {
     vec![hardware_status(source)]
 }
 
@@ -363,8 +399,9 @@ mod tests {
     /// Stub nguồn — DIP: test không cần sampler thật.
     struct StubSource(Option<HwSnapshot>);
 
+    #[async_trait::async_trait]
     impl HardwareSource for StubSource {
-        fn latest(&self) -> Option<HwSnapshot> {
+        async fn latest(&self) -> Option<HwSnapshot> {
             self.0.clone()
         }
     }
@@ -394,10 +431,29 @@ mod tests {
 
     #[test]
     fn tools_registry_has_exactly_one_readonly_tool() {
-        let tools = tools(Arc::new(RwLock::new(None)));
+        let tools = tools(Arc::new(StubSource(None)));
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].spec().name, "hardware_status");
         assert_eq!(tools[0].risk(&serde_json::json!({})), Risk::Safe);
+    }
+
+    #[tokio::test]
+    async fn composite_without_sources_returns_none() {
+        let source = CompositeSource::new(None, None);
+        assert!(source.latest().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn composite_reads_memory_handle() {
+        let snapshot = HwSnapshot {
+            taken_at: "2026-12-21T00:00:00Z".to_owned(),
+            hostname: Some("mem".to_owned()),
+            ..HwSnapshot::default()
+        };
+        let handle: HardwareHandle = Arc::new(RwLock::new(Some(snapshot)));
+        let source = CompositeSource::new(Some(handle), None);
+        let got = source.latest().await.expect("handle có mẫu");
+        assert_eq!(got.hostname.as_deref(), Some("mem"));
     }
 
     #[test]

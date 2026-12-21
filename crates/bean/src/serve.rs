@@ -148,6 +148,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     let built = chat::build_registry(
         &config,
         store_dyn.clone(),
+        Some(db_pool.clone()),
         skills.clone(),
         web_search_api_key,
         sandbox_mode_rx,
