@@ -1,0 +1,30 @@
+# Cấu hình Bean cho môi trường container (Fly.io) — không chứa secret.
+# Secret đi qua `fly secrets set` / biến môi trường; mật khẩu web đặt một lần
+# bằng `bean auth set-password` qua `fly ssh console` (lưu vào volume /var/lib/bean).
+
+[agent]
+workspace = "/srv/bean/workspace"
+timezone = "Asia/Ho_Chi_Minh"
+allowed_users = ["web:admin"]
+
+[data]
+dir = "/var/lib/bean"
+
+[llm]
+provider = "anthropic"
+model = "claude-sonnet-5"
+api_key_env = "ANTHROPIC_API_KEY"
+max_tokens = 4096
+
+[web]
+enabled = true
+# Fly proxy chỉ chạm được cổng khi bind ngoài loopback — bắt buộc allow_remote = true.
+bind = "0.0.0.0:7878"
+# Trùng domain Fly: kiểm tra Origin/CSRF so khớp chuỗi này với header Origin của browser.
+public_origin = "https://blackbean.fly.dev"
+allow_remote = true
+
+[security.sandbox]
+# Container không có Docker bên trong — shell chạy host-mode, mọi lệnh là Dangerous
+# (hỏi xác nhận) cho tới khi có phương án sandbox riêng cho môi trường container.
+mode = "host"

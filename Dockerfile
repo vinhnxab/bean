@@ -33,6 +33,10 @@ RUN apt-get update \
     && groupadd --system --gid 10001 bean \
     && useradd --system --uid 10001 --gid bean --home-dir /var/lib/bean --create-home bean
 COPY --from=rust-build /src/bean-staged /usr/local/bin/bean
+# CMD trỏ tới /etc/bean/bean.toml — file này phải có trong image, nếu không serve
+# chạy với cấu hình mặc định (bind 127.0.0.1, không PG URL) và chết ngay → 502.
+RUN install -d -m 0755 /etc/bean
+COPY deploy/fly/bean-fly.toml /etc/bean/bean.toml
 RUN install -d -o 10001 -g 10001 -m 0700 /var/lib/bean /srv/bean/workspace
 WORKDIR /srv/bean
 USER 10001:10001
