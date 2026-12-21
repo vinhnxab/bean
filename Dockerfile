@@ -13,7 +13,18 @@ FROM rust:1.98-bookworm AS rust-build
 WORKDIR /src
 COPY . ./
 COPY --from=web-build /src/web/dist web/dist
-RUN cargo build --release --locked -p bean --features ui
+# Remote builder (Fly/Depot) có RAM thấp hơn máy dev: release build workspace này với
+# lto="thin" + nhiều rustc song song bị OOM (chết giữa lúc compile bean-marketing,
+# exit 137). Giới hạn 2 jobs và tắt LTO cho bản Docker — binary to hơn không đáng kể.
+# Cache mounts (BuildKit) giữ registry + target giữa các lần build: lần build sau chỉ
+# compile phần còn thiếu thay vì chạy lại từ đầu.
+ENV CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_LTO=false
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p bean --features ui \
+    && cp target/release/bean /src/bean-staged
+# File trong cache mount biến mất khi mount được unmount — phải copy ra lớp thường
+# ngay trong cùng RUN, runtime stage mới lấy được.
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
@@ -21,7 +32,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 bean \
     && useradd --system --uid 10001 --gid bean --home-dir /var/lib/bean --create-home bean
-COPY --from=rust-build /src/target/release/bean /usr/local/bin/bean
+COPY --from=rust-build /src/bean-staged /usr/local/bin/bean
 RUN install -d -o 10001 -g 10001 -m 0700 /var/lib/bean /srv/bean/workspace
 WORKDIR /srv/bean
 USER 10001:10001
