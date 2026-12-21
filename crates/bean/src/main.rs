@@ -22,13 +22,20 @@ mod setup;
 mod status_source;
 mod update;
 
+use std::io::IsTerminal;
+
 use clap::Parser;
 use cli::{Cli, Command};
 use update::UpdateArgs;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    init_tracing();
+    let cli = Cli::parse();
+    // Chế độ log chọn TRƯỚC khi init: `bean chat` gõ trực tiếp trên terminal là
+    // giao diện cho người — log boot phải im; các lệnh còn lại (run/serve/mcp/e2e)
+    // chạy cho máy thì giữ log đầy đủ. Pipe `echo … | bean chat` vẫn tính là máy.
+    let interactive = matches!(cli.command, Command::Chat(_)) && std::io::stdin().is_terminal();
+    init_tracing(interactive);
 
     let cli = Cli::parse();
     let config_path = cli.config_path();
@@ -75,24 +82,34 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
-/// Khởi tại logging có cấu trúc; mức log lấy từ `RUST_LOG` (mặc định `warn,bean=info`).
-/// Log ghi ra **stderr**, không phải stdout. Đây không phải sở thích: ở `mcp serve`
-/// (stdio) thì stdout **chính là** kênh JSON-RPC — một dòng log trộn vào đó khiến client
-/// không đọc được phản hồi nào. Tương tự, stdout của `chat` là nơi hiển thị cho người
-/// dùng nên log cũng không được chen vào đó.
-fn init_tracing() {
+/// Khởi tạo logging; log ghi ra **stderr**, không phải stdout. Đây không phải sở
+/// thích: ở `mcp serve` (stdio) thì stdout **chính là** kênh JSON-RPC — một dòng log
+/// trộn vào đó khiến client không đọc được phản hồi nào. Tương tự, stdout của `chat`
+/// là nơi hiển thị cho người dùng nên log cũng không được chen vào đó.
+///
+/// Hai chế độ mặc định (`RUST_LOG` đặt tường minh thì luôn thắng):
+/// * cho **máy** (run/serve/mcp/chat qua pipe): `warn,bean=info`, JSON có cấu trúc
+///   để systemd/journalctl thu thập ổn định (mặc định cũ, không đổi);
+/// * cho **người** (`bean chat` trên TTY): chỉ `warn`, định dạng gọn — 10+ dòng
+///   JSON boot (provider/store/MCP/sandbox) trước banner là nhiễu thuần túy cho
+///   người gõ lệnh; muốn điều tra thì `RUST_LOG=debug bean chat`.
+fn init_tracing(interactive: bool) {
     use tracing_subscriber::EnvFilter;
-    // Mặc định: log nội bộ Bean ở `info` (các dòng tiếng Việt ngắn khi khởi động),
-    // crate ngoài ở `warn` — rmcp in blob JSON khổng lồ, sqlx in thông báo migration;
-    // cả hai chỉ mở khi cần bằng RUST_LOG (ví dụ `RUST_LOG=warn,bean=info,rmcp=debug`).
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn,bean=info"));
-    // JSON giữ field có cấu trúc của `tracing` để systemd/journalctl thu thập ổn định.
+    // `RUST_LOG` đặt tường minh (kể cả rỗng) ⇒ người dùng tự chủ hoàn toàn.
+    let explicit = std::env::var("RUST_LOG").ok();
+    let filter = match &explicit {
+        Some(spec) => EnvFilter::new(spec.clone()),
+        None if interactive => EnvFilter::new("warn"),
+        None => EnvFilter::new("warn,bean=info"),
+    };
     // Secret không được ghi bằng `%Debug`/`%?`; các error đã đi qua redaction ở lớp ghi.
-    let _ = tracing_subscriber::fmt()
-        .json()
+    let subscriber = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
-        .with_env_filter(filter)
         .with_target(false)
-        .try_init();
+        .with_env_filter(filter);
+    if interactive && explicit.is_none() {
+        let _ = subscriber.compact().try_init();
+    } else {
+        let _ = subscriber.json().try_init();
+    }
 }
