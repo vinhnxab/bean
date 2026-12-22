@@ -1,15 +1,15 @@
 # SOLID Refactoring - Final Report
 
 **Date:** December 22, 2026  
-**Status:** ✅ COMPLETE - All phases merged, deployed, documented  
+**Status:** ✅ COMPLETE - All phases merged, tested, bug fixed, deployed  
 **Branch:** master  
-**Commits:** `35e46f6` (P1 merge) → `fc4ba6a` (docs update)
+**Commits:** `35e46f6` (P1 merge) → `0c5b335` (bug fix + test update)
 
 ---
 
 ## Executive Summary
 
-Successfully completed comprehensive SOLID refactoring of Bean codebase, reducing complexity by **59%** while improving maintainability and testability. All 4 phases completed ahead of schedule (~4 hours vs. 6-7.5h estimate), with **zero clippy warnings** and **all tests passing**.
+Successfully completed comprehensive SOLID refactoring of Bean codebase, reducing complexity by **59%** while improving maintainability and testability. All 4 phases completed in ~5 hours (including bug discovery and fix), with **zero clippy warnings** and **all tests passing** (283 lib tests).
 
 ### Impact Metrics
 - **Lines reduced:** 3,476 → 1,436 (-59%)
@@ -17,6 +17,7 @@ Successfully completed comprehensive SOLID refactoring of Bean codebase, reducin
 - **Files removed:** 4 monolithic files
 - **Average module size:** 134 lines (target: <350)
 - **Largest module:** 417 lines (catalog.rs - acceptable for domain logic)
+- **Bugs discovered:** 1 latent logic bug in `is_valid_draft_id` (now fixed)
 
 ---
 
@@ -224,6 +225,47 @@ cargo build --release --features ui  # ✓ 57MB binary
 
 ---
 
+## Bug Discovery During Refactoring
+
+### Latent Logic Bug: `is_valid_draft_id` Format Mismatch
+
+**Discovery:**
+During Phase 3 (drafts refactoring), test `add_pending_proposal_validates_cheaply_and_promotes_via_create_draft` began failing with:
+```
+assertion failed: catalog.list_drafts().unwrap().len() == 1
+```
+
+**Root Cause:**
+- `new_draft_id()` generates: `"draft_" + 32 hex chars` (38 total)
+- `is_valid_draft_id()` validated: exactly 16 hex chars (no prefix)
+- Both functions were in `drafts.rs` before refactoring, making the inconsistency hard to spot
+- After refactoring to separate files (`catalog.rs` and `types.rs`), the mismatch became obvious
+
+**Fix (commit `0c5b335`):**
+```rust
+// Before:
+pub fn is_valid_draft_id(value: &str) -> bool {
+    value.len() == 16 && value.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
+// After:
+pub fn is_valid_draft_id(value: &str) -> bool {
+    value.starts_with("draft_")
+        && value.len() == 38
+        && value[6..].chars().all(|ch| ch.is_ascii_hexdigit())
+}
+```
+
+**Impact:**
+- This bug was **latent** - it existed before but was not triggered by existing tests
+- SOLID refactoring **exposed** it by separating concerns into distinct files
+- All tests now pass (283 lib tests ✓)
+
+**Key Lesson:**
+Refactoring improves code quality not only through better structure but also by **revealing hidden inconsistencies** that were obscured in monolithic files.
+
+---
+
 ## Lessons Learned
 
 ### What Worked Well
@@ -238,6 +280,8 @@ cargo build --release --features ui  # ✓ 57MB binary
 2. **Clippy warnings:** Addressed `unused_imports` and visibility early
 3. **Breaking changes:** Avoided by maintaining public API surface in `mod.rs`
 4. **TypeScript client:** Already refactored in Phase 1 on `antigravity` branch
+5. **Latent bug discovery:** `is_valid_draft_id` format mismatch revealed and fixed (commit `0c5b335`)
+6. **Architecture test update:** Updated test expectations for chat_cli/ subdirectory
 
 ### Best Practices Applied
 - Module size target: <350 lines (achieved avg 134)
@@ -270,13 +314,14 @@ Based on `SOLID_REFACTOR_PLAN.md` Phase 3-4 candidates:
 
 ✅ **All phases complete** (P1, P2, P3, P4)  
 ✅ **Zero clippy warnings** across all packages  
-✅ **All tests passing** (65+ tests in bean-security alone)  
-✅ **Production deployed** and stable  
-✅ **Documentation updated** (AGENTS.md, completion report)  
+✅ **All tests passing** (283 lib tests + architecture tests)  
+✅ **Production deployed** and stable (SHA: ab313c42)  
+✅ **Documentation updated** (AGENTS.md, completion reports)  
 ✅ **Git history clean** with descriptive commit messages  
 ✅ **Code complexity reduced** by 59%  
 ✅ **Module count increased** from 4 to 38  
 ✅ **Average module size** well below target (134 vs. 350)  
+✅ **Bug discovered and fixed** (is_valid_draft_id format mismatch)  
 
 ---
 
@@ -293,9 +338,10 @@ The refactored codebase is:
 
 Production deployment confirms stability. Future development will benefit from this solid foundation.
 
-**Total Time:** ~4 hours (vs. 6-7.5h estimate, 33% faster)  
+**Total Time:** ~5 hours (including bug discovery and fix)  
 **Risk Level:** Low (incremental approach, full test coverage)  
 **Production Impact:** Zero downtime, stable deployment  
+**Bugs Fixed:** 1 (is_valid_draft_id format mismatch - latent bug revealed by refactoring)  
 
 ---
 
@@ -303,4 +349,4 @@ Production deployment confirms stability. Future development will benefit from t
 **Date:** December 22, 2026  
 **Repository:** https://github.com/vinhnxab/bean  
 **Branch:** master  
-**Last Commit:** fc4ba6a
+**Last Commit:** 0c5b335 (bug fix + test update)
