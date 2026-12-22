@@ -16,7 +16,7 @@ if [ -z "$KEY" ]; then
   echo "RESULT=FAIL reason=missing-key (dat INSTABOX_API_KEY hoac tao scripts/instabox.env)"
   exit 1
 fi
-SHA=ab313c42f385ee8dad632864d997de08394c0413e859f94244e6cc8498003e2e
+SHA=13bbc43bfa5c48a765f72b94822fe8d1c8b37212fba2453a9a7e133e2ca0b723
 # Cooldown cũ (2026-11-30) đã qua — đặt 0 để probe chạy ngay.
 WAKE_EPOCH=0
 
