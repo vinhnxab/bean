@@ -14,8 +14,8 @@ use bean_types::config::Config;
 use rpassword::prompt_password;
 use secrecy::SecretString;
 
-use crate::chat::expand_tilde;
 use crate::cli::SecretCommandAction;
+use crate::runtime::expand_tilde;
 
 /// Chạy lệnh `secret`.
 ///

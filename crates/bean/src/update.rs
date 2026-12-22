@@ -122,7 +122,7 @@ pub async fn run(args: &UpdateArgs, config_path: Option<&Path>) -> anyhow::Resul
 /// khi đọc được — config hỏng/vắng không được cản việc cập nhật, khi đó rơi về
 /// `~/.bean` (mặc định của spec, mục 4/18).
 fn marker_data_dir(config_path: Option<&Path>) -> PathBuf {
-    let default = crate::chat::expand_tilde(Path::new("~/.bean"));
+    let default = crate::runtime::expand_tilde(Path::new("~/.bean"));
     let Some(path) = config_path else {
         return default;
     };
@@ -137,7 +137,7 @@ fn marker_data_dir(config_path: Option<&Path>) -> PathBuf {
         .and_then(|data| data.get("dir"))
         .and_then(toml::Value::as_str)
         .unwrap_or("~/.bean");
-    crate::chat::expand_tilde(Path::new(dir))
+    crate::runtime::expand_tilde(Path::new(dir))
 }
 
 /// Dòng đầu **có nội dung** của ghi chú release, hoặc `—` khi rỗng — ghi chú

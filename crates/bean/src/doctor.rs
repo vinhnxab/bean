@@ -22,7 +22,7 @@ use bean_types::config::{
 };
 use secrecy::ExposeSecret;
 
-use crate::chat::expand_tilde;
+use crate::runtime::expand_tilde;
 
 /// Biến môi trường proxy cần cảnh báo (K29).
 const PROXY_VARS: &[&str] = &[

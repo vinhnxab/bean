@@ -24,7 +24,8 @@ use bean_types::{RunEvent, SessionId};
 use rustyline::DefaultEditor;
 use rustyline::error::ReadlineError;
 
-use crate::chat::{self, CliCore, event_run_id, parse_decision};
+use crate::chat::{event_run_id, parse_decision};
+use crate::runtime::{CliCore, build_core};
 
 /// Kết quả một lượt one-shot.
 struct Outcome {
@@ -43,7 +44,7 @@ struct Outcome {
 pub async fn run(args: &crate::cli::RunArgs, config_path: Option<&Path>) -> Result<()> {
     // `degraded_ok = false`: one-shot cho script/CI phải fail-fast khi cấu hình
     // hỏng — không có REPl để người dùng kịp sửa, lỗi muộn chỉ rối hơn.
-    let core = chat::build_core(
+    let core = build_core(
         args.fake_llm.as_deref(),
         args.workspace.as_deref(),
         config_path,

@@ -56,7 +56,7 @@ const PG_DUMP_ENTRY: &str = "bean.pg-dump";
 /// Lỗi khi nạp cấu hình, resolve URL PostgreSQL, chụp pg_dump hay ghi tar.gz.
 pub async fn run(args: &BackupArgs, config_path: Option<&Path>) -> Result<()> {
     let config = Config::load_or_default(config_path).context("nạp cấu hình thất bại")?;
-    let data_dir = crate::chat::expand_tilde(&config.data.dir);
+    let data_dir = crate::runtime::expand_tilde(&config.data.dir);
     if !data_dir.is_dir() {
         bail!("data.dir không tồn tại: {}", data_dir.display());
     }
@@ -64,7 +64,7 @@ pub async fn run(args: &BackupArgs, config_path: Option<&Path>) -> Result<()> {
 
     // pg_dump nhất quán qua snapshot do server quản lý, chạy được khi Bean đang serve.
     // URL không resolve được là lỗi tường minh — store duy nhất (M33) là PostgreSQL.
-    let snapshot = crate::chat::secret_snapshot(&crate::chat::secret_store(&config));
+    let snapshot = crate::runtime::secret_snapshot(&crate::runtime::secret_store(&config));
     let get_secret = bean_settings::env_first_lookup(snapshot.as_ref());
     let url_env = config.data.postgres_url_env.clone();
     let pg_url = get_secret(&url_env).filter(|value| !value.trim().is_empty());

@@ -45,7 +45,6 @@ use bean_types::Config;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-use crate::chat;
 use crate::cli::McpCommand;
 
 /// Chạy `bean mcp serve`.
@@ -85,8 +84,8 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
     // không mở connection thứ hai. M32: PostgreSQL hoặc SQLite fallback qua
     // `chat::open_store` — cùng trait `Store`, ngữ nghĩa khớp contract test.
     // Kèm DbPool để tool `hardware_status` đọc fallback từ bảng hw_samples.
-    let (store, db_pool) = chat::open_store_with_pool(config).await?;
-    let skills_root = chat::expand_tilde(&config.data.dir).join("skills");
+    let (store, db_pool) = crate::runtime::open_store_with_pool(config).await?;
+    let skills_root = crate::runtime::expand_tilde(&config.data.dir).join("skills");
     let skills = SkillCatalog::load_with_paths(
         &[std::path::PathBuf::from("skills")],
         skills_root,
@@ -94,7 +93,7 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
     );
     let (_sandbox_mode_tx, sandbox_mode_rx) =
         tokio::sync::watch::channel(config.security.sandbox.mode);
-    let built = chat::build_registry(
+    let built = crate::registry::build_registry(
         config,
         store.clone(),
         Some(db_pool),
@@ -103,7 +102,7 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
         sandbox_mode_rx,
     )
     .await?;
-    let audit = chat::build_audit(config);
+    let audit = crate::runtime::build_audit(config);
     // K24: nhật ký riêng của MCP, tách khỏi `audit.jsonl` để phát hiện lạm dụng không
     // phải lọc giữa các kênh. Vẫn ghi **song song** vào `audit.jsonl` (D16.10).
     let mcp_audit = build_mcp_audit(config);
@@ -156,7 +155,7 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
 /// Ghi ra **stderr** chứ không `println!` vì ở `mcp serve` (stdio) stdout chính là kênh
 /// JSON-RPC (D16.9).
 fn build_mcp_audit(config: &Config) -> Option<Arc<bean_security::AuditLog>> {
-    let audit_dir = chat::expand_tilde(&config.data.dir).join("audit");
+    let audit_dir = crate::runtime::expand_tilde(&config.data.dir).join("audit");
     match bean_security::AuditLog::open_named(&audit_dir, MCP_AUDIT_FILE) {
         Ok(log) => Some(Arc::new(log)),
         Err(error) => {

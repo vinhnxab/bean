@@ -12,7 +12,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 
 use crate::auth;
-use crate::chat::{build_audit, expand_tilde};
+use crate::runtime::{build_audit, expand_tilde};
 use anyhow::{Context, Result, bail};
 use bean_llm::{ChatRequest, build_provider};
 use bean_security::AuditLog;
