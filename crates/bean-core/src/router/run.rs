@@ -168,31 +168,32 @@ impl Router {
         };
         // (S3) Dispatcher sub-agent cho run này: snapshot config + io + cancel của
         // Manager. `None` (test/CLI/MCP) ⇒ `spawn_agent` trả lỗi rõ ràng.
-        let subagents: Option<Arc<dyn bean_tools::SubagentRunner>> =
-            Some(Arc::new(SubagentDispatcher::new(
-                self.inner.store.clone(),
-                llm.clone(),
-                self.inner.registry.clone(),
-                config.clone(),
-                self.inner.audit.clone(),
-                skills_index.clone(),
-                self.alert_sink(),
-                self.inner.checkpoints.clone(),
-                io.clone(),
-                queued.incoming.chat_id.clone(),
-                permissions.plan_mode,
+        let subagents: Option<Arc<dyn bean_tools::SubagentRunner>> = Some(Arc::new(
+            SubagentDispatcher::new(crate::agent::subagent::SubagentDispatcherParams {
+                store: self.inner.store.clone(),
+                llm: llm.clone(),
+                registry: self.inner.registry.clone(),
+                config: config.clone(),
+                audit: self.inner.audit.clone(),
+                skills_index: skills_index.clone(),
+                alerts: self.alert_sink(),
+                checkpoints: self.inner.checkpoints.clone(),
+                parent_io: io.clone(),
+                parent_chat_id: queued.incoming.chat_id.clone(),
+                plan_mode: permissions.plan_mode,
                 // (D32) Agent con dùng chung policy phiên với Manager — allow của
                 // người dùng không bị reset mỗi lần spawn.
-                policy.clone(),
-                crate::agent::subagent::MAX_CONCURRENT_SUBAGENTS,
+                parent_policy: policy.clone(),
+                max_concurrent_subagents: crate::agent::subagent::MAX_CONCURRENT_SUBAGENTS,
                 // (M40/D37) Agent con resolve provider theo role của chính nó khi được spawn.
-                Some(Arc::new({
+                role_llm: Some(Arc::new({
                     let router = self.clone();
                     move |config: &bean_types::config::Config, role: &str| {
                         router.role_llm_effective(config, role)
                     }
                 })),
-            )));
+            }),
+        ));
         let result = run_turn_outcome(RunTurnArgs {
             store: self.inner.store.as_ref(),
             registry: self.inner.registry.as_ref(),
