@@ -12,75 +12,32 @@
 //!   Shell theo nền tảng: `sh -c` trên Unix, `cmd /C` trên Windows (D22.1).
 //!
 //! Timeout: đua với `tokio::time::timeout`; docker mode gọi `docker kill <tên>`
-//! (host mode kill tiến trình con) rồi trả [`SandboxError::Timeout`]. Output cắt ở
+//! (host mode kill tiến trình con) rồi trả [`SandboxError`]. Output cắt ở
 //! ranh giới UTF-8. I/O chặn → caller bọc `spawn_blocking` (mục 22.8).
 
+mod config;
+mod executor;
+mod helpers;
+mod types;
+
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bean_types::Risk;
 use bean_types::config::{SandboxConfig, SandboxMode};
 use tokio_util::sync::CancellationToken;
 
-/// Trần ký tự mỗi stream (stdout/stderr) trước khi ghép thành output tool.
-const MAX_STREAM_CHARS: usize = 10_000;
+pub use self::helpers::{host_shell_args, kill_container};
+pub use self::types::{SandboxError, ShellOutcome};
 
-/// Biến môi trường cố định cho container **read-only** của M27 (`run_argv_readonly`).
-///
-/// Mục đích duy nhất: **đẩy mọi thứ runner thường ghi ra ngoài cây thư mục dự án** —
-/// thư mục build của cargo, cache registry, cache bytecode của vitest, `.pytest_cache` —
-/// vào `/tmp` của container (được `--rm` xoá ngay sau khi chạy). Nhờ vậy `cargo test` /
-/// `vitest` / `pytest` build được và chạy được trong khi workspace mount `:ro`.
-///
-/// `HOME=/tmp` chặn nhiều runner ghi cache theo `$HOME`; `TMPDIR` phục vụ công cụ tạm
-/// file tạm của Node/Python. `CARGO_NET_OFFLINE` **không** đặt ở đây: `cargo_test` mặc
-/// định cần mạng (xem `docs/decisions.md` D17.2).
-const READONLY_ENV: &[(&str, &str)] = &[
-    ("CARGO_TARGET_DIR", "/tmp/target"),
-    ("CARGO_HOME", "/tmp/cargo"),
-    ("HOME", "/tmp"),
-    ("TMPDIR", "/tmp"),
-    // vitest: cache theo project root mặc định (node_modules/.vite) — ép ra /tmp.
-    ("XDG_CACHE_HOME", "/tmp/cache"),
-    // pytest: tắt ghi `.pytest_cache` trong workdir (đọc-only ⇒ sẽ crash nếu còn bật).
-    ("PYTHONDONTWRITEBYTECODE", "1"),
-];
-
-/// Kết quả một lệnh shell.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShellOutcome {
-    /// Exit code (`None` = tiến trình bị kill, không có code — ví dụ timeout).
-    pub exit_code: Option<i32>,
-    /// stdout (đã cắt ở ranh giới UTF-8).
-    pub stdout: String,
-    /// stderr (đã cắt ở ranh giới UTF-8).
-    pub stderr: String,
-}
-
-/// Lỗi sandbox.
-#[derive(Debug, thiserror::Error)]
-pub enum SandboxError {
-    /// Vượt quá thời gian cho phép — container/tiến trình đã bị kill.
-    #[error("lệnh vượt quá {0}s — đã bị kill")]
-    Timeout(u64),
-    /// Người dùng huỷ run khi lệnh đang chạy.
-    #[error("lệnh bị huỷ bởi người dùng")]
-    Cancelled,
-    /// Không khởi động được lệnh (thiếu docker, sai image, I/O...).
-    #[error("không chạy được lệnh: {0}")]
-    Launch(String),
-}
-
-/// Bộ đếm tên container toàn **tiến trình** — nhiều `Sandbox` chạy song song trong
-/// cùng process (test chạy song song) vẫn không trùng tên.
-static CONTAINER_SEQ: AtomicU64 = AtomicU64::new(0);
+use self::executor::{run_docker, run_host, run_host_argv};
+use self::helpers::next_container_name;
+use self::types::SandboxInner;
 
 /// Cấu hình sandbox + workspace.
 #[derive(Debug, Clone)]
 pub struct Sandbox {
-    cfg: SandboxConfig,
-    workspace: PathBuf,
+    pub(crate) inner: SandboxInner,
 }
 
 impl Sandbox {
@@ -88,13 +45,13 @@ impl Sandbox {
     /// [`Self::with_mode`]) — tool shell nền đọc để chọn cách spawn.
     #[must_use]
     pub(crate) fn mode(&self) -> SandboxMode {
-        self.cfg.mode
+        self.inner.cfg.mode
     }
 
     /// Thư mục workspace — cwd cho lệnh host mode.
     #[must_use]
     pub(crate) fn workspace_path(&self) -> &Path {
-        &self.workspace
+        &self.inner.workspace
     }
 
     /// Dựng sandbox cho `workspace` với cấu hình `[security.sandbox]`.
@@ -112,7 +69,9 @@ impl Sandbox {
                 );
             }
         }
-        Self { cfg, workspace }
+        Self {
+            inner: SandboxInner { cfg, workspace },
+        }
     }
 
     /// Bản sao với chế độ khác — dùng cho hot-swap mode (D22.5b): toggle host
@@ -120,11 +79,13 @@ impl Sandbox {
     /// nguyên. Rẻ: `Sandbox` chỉ là cfg + path, dựng lại mỗi lượt gọi không tốn.
     #[must_use]
     pub fn with_mode(&self, mode: SandboxMode) -> Self {
-        let mut cfg = self.cfg.clone();
+        let mut cfg = self.inner.cfg.clone();
         cfg.mode = mode;
         Self {
-            cfg,
-            workspace: self.workspace.clone(),
+            inner: SandboxInner {
+                cfg,
+                workspace: self.inner.workspace.clone(),
+            },
         }
     }
 
@@ -132,7 +93,7 @@ impl Sandbox {
     /// `false` — xem [`Sandbox::base_risk_for`].
     #[must_use]
     pub const fn network_enabled(&self) -> bool {
-        self.cfg.network
+        self.inner.cfg.network
     }
 
     /// Mức rủi ro **cơ bản** của `run_shell` theo cấu hình (mục 15.2, Q8):
@@ -141,7 +102,7 @@ impl Sandbox {
     /// phía trên mức cơ bản này.
     #[must_use]
     pub const fn base_risk(&self) -> Risk {
-        Self::base_risk_for(self.cfg.mode, self.cfg.network)
+        Self::base_risk_for(self.inner.cfg.mode, self.inner.cfg.network)
     }
 
     /// Bản đồ (chế độ, mạng) → rủi ro — nguồn duy nhất cho [`Sandbox::base_risk`] và
@@ -165,108 +126,23 @@ impl Sandbox {
     /// Whitelist tên chương trình host mode (Q8) từ `[security.sandbox].host_allow_programs`.
     #[must_use]
     pub fn host_allow_programs(&self) -> &[String] {
-        &self.cfg.host_allow_programs
+        &self.inner.cfg.host_allow_programs
     }
 
     /// Timeout (giây) cho một lệnh shell theo cấu hình `[security.sandbox]`.
     #[must_use]
     pub const fn timeout_seconds(&self) -> u64 {
-        self.cfg.timeout_seconds
+        self.inner.cfg.timeout_seconds
     }
 
-    /// Tên container kế tiếp (dùng cho kill khi timeout/huỷ) — duy nhất trong tiến trình.
-    pub(crate) fn next_container_name() -> String {
-        let n = CONTAINER_SEQ.fetch_add(1, Ordering::Relaxed);
-        format!("bean-sbx-{}-{n}", std::process::id())
-    }
-
-    /// Dựng argv `docker run` cho một lệnh — tách riêng để **unit-test** được mà không
-    /// cần docker daemon (kiểm tra đủ cờ bảo mật, không lọt env host).
-    /// Các cờ `docker run` **chung** cho mọi lệnh: cô lập, non-root, giới hạn tài nguyên.
-    ///
-    /// Tách khỏi [`Self::docker_run_args`] để [`Self::run_argv`] dùng lại đúng bộ cờ này mà
-    /// không phải sao chép (tránh tình trạng `run_shell` có cờ an toàn mà scanner thì không).
-    fn docker_run_prefix(&self, container_name: &str) -> Vec<String> {
-        let mut args = self.docker_shared_flags(container_name);
-        // Chỉ mount workspace — file ngoài workspace không nhìn thấy từ container.
-        // KHÔNG có `:ro`: `run_shell` cần build/ghi (target/, node_modules...).
-        args.push("--volume".into());
-        args.push(format!("{}:/workspace", self.workspace.display()));
-        args.push("--workdir".into());
-        args.push("/workspace".into());
-        args
-    }
-
-    /// Cờ `docker run` **không phụ thuộc cách mount** — dùng chung cho cả đường ghi được
-    /// ([`Self::docker_run_prefix`]) và đường read-only ([`Self::docker_run_prefix_readonly`]).
-    ///
-    /// Tách riêng để "read-only" của M27 là **một** khác biệt duy nhất (`:ro` + cờ môi
-    /// trường) thay vì nhân bản cả danh sách cờ bảo mật — nhân bản là cách chắc chắn nhất
-    /// để từ nay `run_shell` có cờ mà `qa_test` mất (xem `run_argv_readonly`).
-    fn docker_shared_flags(&self, container_name: &str) -> Vec<String> {
-        let cfg = &self.cfg;
-        let mut args: Vec<String> = vec![
-            "run".into(),
-            "--rm".into(),
-            "--name".into(),
-            container_name.into(),
-        ];
-        // non-root: uid/gid của người chạy Bean (volume ghi được, không root).
-        args.push("--user".into());
-        args.push(current_uid_gid());
-        args.push("--memory".into());
-        args.push(cfg.memory.clone());
-        args.push("--cpus".into());
-        args.push(format!("{}", cfg.cpus));
-        args.push("--pids-limit".into());
-        args.push(cfg.pids_limit.to_string());
-        args.push("--cap-drop".into());
-        args.push("ALL".into());
-        args.push("--security-opt".into());
-        args.push("no-new-privileges".into());
-        if !cfg.network {
-            args.push("--network".into());
-            args.push("none".into());
-        }
-        // KHÔNG có `-e`/`--env-file`: container không nhận biến môi trường của host.
-        args
-    }
-
-    /// `docker run` cho đường **read-only** (M27 — `qa_test`).
-    ///
-    /// Khác [`Self::docker_run_prefix` ở **đúng ba chỗ**, còn lại dùng chung
-    /// [`Self::docker_shared_flags`]:
-    ///
-    /// 1. `--volume ws:/workspace:ro` — mount **read-only**. Đây là chốt chặn four-eyes
-    ///    ở tầng code cho vai trò `qa`: kể cả `build.rs` hay test tự ghi cũng **không**
-    ///    được chạm vào cây thư mục dự án, không chỉ "tay model không ghi".
-    /// 2. `--workdir` trỏ vào `workdir` tương đối của suite (đã kiểm qua path jail ở
-    ///    tầng `bean-qa` trước khi tới đây).
-    /// 3. Cờ `-e` **tường minh, do code dựng** (không phải env host): `CARGO_TARGET_DIR`,
-    ///    `CARGO_HOME`, `HOME` trỏ ra `/tmp` để build/test chạy được mà không ghi được
-    ///    vào workspace. Container `--rm` nên `/tmp` bị huỷ ngay sau khi chạy.
-    fn docker_run_prefix_readonly(&self, container_name: &str, workdir: &str) -> Vec<String> {
-        let mut args = self.docker_shared_flags(container_name);
-        args.push("--volume".into());
-        args.push(format!("{}:/workspace:ro", self.workspace.display()));
-        args.push("--workdir".into());
-        args.push(format!("/workspace/{workdir}"));
-        // Chỉ những biến dưới đây; KHÔNG có `--env-file` và không truyền env host.
-        for (key, value) in READONLY_ENV {
-            args.push("-e".into());
-            args.push(format!("{key}={value}"));
-        }
-        args
-    }
-
+    /// Dựng full argv `docker run` cho lệnh shell string — cần bởi `shell_bg` (tool shell background).
     pub(crate) fn docker_run_args(&self, container_name: &str, command: &str) -> Vec<String> {
-        let mut args = self.docker_run_prefix(container_name);
-        args.push(self.cfg.image.clone());
-        // sh -c để thực thi chuỗi lệnh (image chuẩn có /bin/sh — Debian slim, không Node).
-        args.push("sh".into());
-        args.push("-c".into());
-        args.push(command.to_string());
-        args
+        self.inner.docker_run_args(container_name, command)
+    }
+
+    /// Tên container kế tiếp — dùng cho shell_bg (kill khi timeout/huỷ).
+    pub(crate) fn next_container_name() -> String {
+        next_container_name()
     }
 
     /// Chạy một lệnh trong sandbox, đua với `timeout` và `cancel`.
@@ -279,14 +155,16 @@ impl Sandbox {
         timeout: Duration,
         cancel: &CancellationToken,
     ) -> Result<ShellOutcome, SandboxError> {
-        match self.cfg.mode {
+        match self.inner.cfg.mode {
             SandboxMode::Docker => {
-                let name = Self::next_container_name();
-                let args = self.docker_run_args(&name, command);
-                let timeout_secs = self.cfg.timeout_seconds;
+                let name = next_container_name();
+                let args = self.inner.docker_run_args(&name, command);
+                let timeout_secs = self.inner.cfg.timeout_seconds;
                 run_docker(args, name, timeout_secs, timeout, cancel).await
             }
-            SandboxMode::Host => run_host(command, self.workspace.clone(), timeout, cancel).await,
+            SandboxMode::Host => {
+                run_host(command, self.inner.workspace.clone(), timeout, cancel).await
+            }
         }
     }
 
@@ -313,13 +191,13 @@ impl Sandbox {
         if argv.is_empty() {
             return Err(SandboxError::Launch("argv rỗng".into()));
         }
-        match self.cfg.mode {
+        match self.inner.cfg.mode {
             SandboxMode::Docker => {
-                let name = Self::next_container_name();
-                let mut args = self.docker_run_prefix(&name);
-                args.push(self.cfg.image.clone());
+                let name = next_container_name();
+                let mut args = self.inner.docker_run_prefix(&name);
+                args.push(self.inner.cfg.image.clone());
                 args.extend_from_slice(argv);
-                let timeout_secs = self.cfg.timeout_seconds;
+                let timeout_secs = self.inner.cfg.timeout_seconds;
                 run_docker(args, name, timeout_secs, timeout, cancel).await
             }
             SandboxMode::Host => {
@@ -327,7 +205,7 @@ impl Sandbox {
                 let program = argv[0].clone();
                 let mut command = tokio::process::Command::new(&program);
                 command.args(&argv[1..]);
-                command.current_dir(&self.workspace);
+                command.current_dir(&self.inner.workspace);
                 run_host_argv(command, timeout, cancel).await
             }
         }
@@ -341,7 +219,7 @@ impl Sandbox {
     /// `node_modules/`). Đổi chung thì `run_shell` mất khả năng build, còn hạ xuống
     /// read-only thì nó mất quyền ghi mà vai trò `developer` cần. Vì vậy đây là **đường mới**,
     /// khác đúng ba thứ: mount `:ro`, `--workdir` theo suite, và các cờ `-e` tường minh
-    /// ([`READONLY_ENV`]). Toàn bộ cờ bảo mật còn lại dùng chung [`Self::docker_shared_flags`].
+    /// (`READONLY_ENV`). Toàn bộ cờ bảo mật còn lại dùng chung `docker_shared_flags`.
     ///
     /// # Điều kiện ràng buộc quyết định "cho phép trong phiên" của `qa_test`
     ///
@@ -382,13 +260,13 @@ impl Sandbox {
                 "workdir `{workdir}` không hợp lệ — phải là đường dẫn tương đối trong workspace"
             )));
         }
-        match self.cfg.mode {
+        match self.inner.cfg.mode {
             SandboxMode::Docker => {
-                let name = Self::next_container_name();
-                let mut args = self.docker_run_prefix_readonly(&name, workdir);
-                args.push(self.cfg.image.clone());
+                let name = next_container_name();
+                let mut args = self.inner.docker_run_prefix_readonly(&name, workdir);
+                args.push(self.inner.cfg.image.clone());
                 args.extend_from_slice(argv);
-                let timeout_secs = self.cfg.timeout_seconds;
+                let timeout_secs = self.inner.cfg.timeout_seconds;
                 run_docker(args, name, timeout_secs, timeout, cancel).await
             }
             SandboxMode::Host => Err(SandboxError::Launch(
@@ -400,274 +278,13 @@ impl Sandbox {
     }
 }
 
-/// uid:gid dùng cho `--user` của container: lấy từ `id -u`/`id -g` (một lần duy nhất),
-/// ép non-root — nếu không tra được hoặc đang là root ⇒ `65534:65534` (nobody).
-fn current_uid_gid() -> String {
-    static CACHE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    CACHE
-        .get_or_init(|| {
-            let id_of = |flag: &str| -> Option<String> {
-                let out = std::process::Command::new("id").arg(flag).output().ok()?;
-                if !out.status.success() {
-                    return None;
-                }
-                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                // Ép non-root: root không bao giờ được dùng cho container sandbox.
-                if s.is_empty() || s == "0" {
-                    None
-                } else {
-                    Some(s)
-                }
-            };
-            match (id_of("-u"), id_of("-g")) {
-                (Some(u), Some(g)) => format!("{u}:{g}"),
-                _ => "65534:65534".to_string(),
-            }
-        })
-        .clone()
-}
-
-/// Cắt một stream (stdout/stderr) ở `MAX_STREAM_CHARS` ký tự, đúng ranh giới UTF-8.
-fn cap_stream(s: String) -> String {
-    match bean_tools::truncate_chars(&s, MAX_STREAM_CHARS) {
-        Some((kept, cut)) => format!("{kept}\n[đã cắt {cut} ký tự — xem thêm ở lượt sau]"),
-        None => s,
-    }
-}
-
-/// Kill một container theo tên — best effort (docker có thể không có daemon/container
-/// đã thoát); luôn trả về để caller không treo.
-pub(crate) async fn kill_container(name: &str) {
-    let res = tokio::process::Command::new("docker")
-        .arg("kill")
-        .arg(name)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .status()
-        .await;
-    if let Err(err) = res {
-        tracing::warn!("không kill được container {name}: {err}");
-    }
-}
-
-/// Guard: kill container khi bị drop mà chưa disarm — chống container mồ côi khi
-/// agent loop timeout/huỷ (kill_on_drop chỉ kill được docker **client**, container
-/// vẫn sống dưới daemon).
-struct KillContainerGuard {
-    name: String,
-    armed: bool,
-}
-
-impl Drop for KillContainerGuard {
-    fn drop(&mut self) {
-        if !self.armed {
-            return;
-        }
-        let name = self.name.clone();
-        // Tách thread để không block runtime khi drop (docker kill ~chục ms).
-        std::thread::spawn(move || {
-            let _ = std::process::Command::new("docker")
-                .arg("kill")
-                .arg(&name)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-        });
-    }
-}
-
-/// Chạy `docker run ...` (argv đầy đủ đã dựng ở [`Sandbox::docker_run_args`]),
-/// đua với timeout + cancel. Timeout/cancel ⇒ `docker kill <tên>` rồi trả lỗi.
-async fn run_docker(
-    args: Vec<String>,
-    name: String,
-    timeout_secs: u64,
-    timeout: Duration,
-    cancel: &CancellationToken,
-) -> Result<ShellOutcome, SandboxError> {
-    let child = tokio::process::Command::new("docker")
-        .args(&args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        // Huỷ future (timeout/cancel) → kill luôn tiến trình docker client.
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| SandboxError::Launch(format!("không khởi động được docker: {e}")))?;
-
-    let mut guard = KillContainerGuard {
-        name: name.clone(),
-        armed: true,
-    };
-
-    let result = tokio::select! {
-        biased;
-        _ = cancel.cancelled() => Err(SandboxError::Cancelled),
-        _ = tokio::time::sleep(timeout) => Err(SandboxError::Timeout(timeout_secs)),
-        res = child.wait_with_output() => {
-            let output =
-                res.map_err(|e| SandboxError::Launch(format!("docker run lỗi: {e}")))?;
-            if !output.status.success() && output.stderr.is_empty() && output.stdout.is_empty() {
-                // docker không chạy được (thiếu image/daemon...) — báo rõ cho model.
-                Err(SandboxError::Launch(format!(
-                    "docker exit {}: không có output — kiểm tra image sandbox đã tồn tại chưa \
-                     (`docker pull <image>`)",
-                    output.status.code().unwrap_or(-1),
-                )))
-            } else {
-                Ok(ShellOutcome {
-                    exit_code: output.status.code(),
-                    stdout: cap_stream(String::from_utf8_lossy(&output.stdout).into_owned()),
-                    stderr: cap_stream(String::from_utf8_lossy(&output.stderr).into_owned()),
-                })
-            }
-        }
-    };
-
-    match &result {
-        // Lệnh đã kết thúc (kể cả lỗi launch): container đã dừng — không cần kill.
-        Ok(_) | Err(SandboxError::Launch(_)) => guard.armed = false,
-        // Timeout/Cancelled: kill_container đã chạy trong branch? Không — chạy đây cho
-        // cả hai nhánh (bao gồm drop-khi-outer-timeout qua guard).
-        Err(SandboxError::Timeout(_)) | Err(SandboxError::Cancelled) => {
-            kill_container(&name).await;
-            guard.armed = false; // kill_container đã lo, tránh kill lần hai ở Drop
-        }
-    }
-    result
-}
-
-/// Chọn shell cho chế độ host theo nền tảng (D22.1):
-///
-/// * Unix (Linux/macOS): `sh -c <command>` — POSIX shell luôn có mặt.
-/// * Windows: `cmd /C <command>` — `cmd.exe` luôn có mặt và truyền exit code của
-///   lệnh cuối ra đúng; Windows PowerShell 5.1 (`-Command`) thường trả 0 dù lệnh
-///   con thất bại, làm `run_shell` báo lỗi sai cho model.
-pub(crate) fn host_shell_args(command: &str) -> (&'static str, Vec<String>) {
-    #[cfg(windows)]
-    {
-        ("cmd", vec!["/C".to_string(), command.to_string()])
-    }
-    #[cfg(not(windows))]
-    {
-        ("sh", vec!["-c".to_string(), command.to_string()])
-    }
-}
-
-/// Chế độ host: chạy `<shell> -c <command>` (`sh` trên Unix, `cmd /C` trên Windows)
-/// với cwd = workspace. Timeout/cancel ⇒ kill tiến trình.
-async fn run_host(
-    command: &str,
-    workspace: PathBuf,
-    timeout: Duration,
-    cancel: &CancellationToken,
-) -> Result<ShellOutcome, SandboxError> {
-    let (program, args) = host_shell_args(command);
-    let child = tokio::process::Command::new(program)
-        .args(&args)
-        .current_dir(&workspace)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| SandboxError::Launch(format!("không khởi động được {program}: {e}")))?;
-
-    tokio::select! {
-        biased;
-        // Huỷ future (cancel/timeout) → kill_on_drop tự kill tiến trình shell.
-        _ = cancel.cancelled() => Err(SandboxError::Cancelled),
-        _ = tokio::time::sleep(timeout) => Err(SandboxError::Timeout(timeout.as_secs())),
-        res = child.wait_with_output() => {
-            let output =
-                res.map_err(|e| SandboxError::Launch(format!("{program} lỗi: {e}")))?;
-            Ok(ShellOutcome {
-                exit_code: output.status.code(),
-                stdout: cap_stream(String::from_utf8_lossy(&output.stdout).into_owned()),
-                stderr: cap_stream(String::from_utf8_lossy(&output.stderr).into_owned()),
-            })
-        }
-    }
-}
-
-/// Chế độ host, **exec trực tiếp** argv (không qua `sh -c`) — dùng cho scanner (M23, D14.5).
-///
-/// `command` đã được dựng sẵn ở [`Sandbox::run_argv`], nên không có tầng shell nào diễn giải
-/// ký tự trong tham số.
-async fn run_host_argv(
-    command: tokio::process::Command,
-    timeout: Duration,
-    cancel: &CancellationToken,
-) -> Result<ShellOutcome, SandboxError> {
-    let child = spawn_with_busy_retry(command, cancel).await?;
-
-    tokio::select! {
-        biased;
-        _ = cancel.cancelled() => Err(SandboxError::Cancelled),
-        _ = tokio::time::sleep(timeout) => Err(SandboxError::Timeout(timeout.as_secs())),
-        res = child.wait_with_output() => {
-            let output =
-                res.map_err(|e| SandboxError::Launch(format!("scanner lỗi: {e}")))?;
-            Ok(ShellOutcome {
-                exit_code: output.status.code(),
-                stdout: cap_stream(String::from_utf8_lossy(&output.stdout).into_owned()),
-                stderr: cap_stream(String::from_utf8_lossy(&output.stderr).into_owned()),
-            })
-        }
-    }
-}
-
-/// Spawn argv, thử lại khi `ETXTBSY` (os error 26).
-///
-/// `run_host_argv` exec **trực tiếp** chương trình do người dùng cấu hình — kể cả
-/// script vừa được ghi ra đĩa (scanner test tự dựng, scanner vừa được cập nhật).
-/// Exec một file đúng lúc nó còn có fd mở để ghi ở đâu đó trên hệ thống bị
-/// kernel từ chối với ETXTBSY; lỗi là tạm thời (đã tái hiện ~1/20 lần khi test
-/// song song, chạy lại luôn pass — known-issues "CI flake Text file busy").
-/// Retry có trần chặt (≤ 70ms) nên không ăn mòn timeout của lệnh.
-async fn spawn_with_busy_retry(
-    mut command: tokio::process::Command,
-    cancel: &CancellationToken,
-) -> Result<tokio::process::Child, SandboxError> {
-    command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true);
-    const MAX_ATTEMPTS: u32 = 3;
-    let mut backoff = Duration::from_millis(10);
-    let mut attempt = 1;
-    loop {
-        match command.spawn() {
-            Ok(child) => return Ok(child),
-            Err(error)
-                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
-                    && attempt < MAX_ATTEMPTS =>
-            {
-                attempt += 1;
-                tokio::select! {
-                    biased;
-                    _ = cancel.cancelled() => return Err(SandboxError::Cancelled),
-                    _ = tokio::time::sleep(backoff) => backoff *= 2,
-                }
-            }
-            Err(error) => {
-                return Err(SandboxError::Launch(format!(
-                    "không khởi động được scanner: {error}"
-                )));
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
     use bean_types::config::{SandboxConfig, SandboxMode};
+
+    use crate::sandbox::types::READONLY_ENV;
 
     #[test]
     fn host_shell_args_uses_platform_shell() {
@@ -697,7 +314,7 @@ mod tests {
             ws.path().to_path_buf(),
         );
         // Giữ tempdir sống qua toàn bộ hàm (workspace path chỉ cần trong lúc build args).
-        let args = sandbox.docker_run_args("bean-sbx-test-1", cmd);
+        let args = sandbox.inner.docker_run_args("bean-sbx-test-1", cmd);
         std::mem::forget(ws);
         args
     }
@@ -759,7 +376,7 @@ mod tests {
             },
             ws.path().to_path_buf(),
         );
-        let args = sandbox.docker_run_args("n1", "true");
+        let args = sandbox.inner.docker_run_args("n1", "true");
         assert!(!args.contains(&"--network".to_string()));
     }
 
@@ -777,7 +394,7 @@ mod tests {
             },
             ws.path().to_path_buf(),
         );
-        let args = sandbox.docker_run_prefix_readonly("n-ro", "web");
+        let args = sandbox.inner.docker_run_prefix_readonly("n-ro", "web");
         // Lưu path trước rồi `forget` (giữ thư mục tạm sống suốt hàm như các test khác).
         let workspace_path = ws.path().to_path_buf();
         std::mem::forget(ws);
@@ -829,8 +446,8 @@ mod tests {
     fn readonly_args_keep_exactly_the_same_security_flags_as_writable_path() {
         let ws = tempfile::tempdir().unwrap();
         let sandbox = Sandbox::new(SandboxConfig::default(), ws.path().to_path_buf());
-        let writable = sandbox.docker_run_prefix("n-w");
-        let readonly = sandbox.docker_run_prefix_readonly("n-r", ".");
+        let writable = sandbox.inner.docker_run_prefix("n-w");
+        let readonly = sandbox.inner.docker_run_prefix_readonly("n-r", ".");
         std::mem::forget(ws);
 
         // Lọc bỏ những cờ **cố ý khác** (tên container, mount, workdir, env) rồi so phần
@@ -1007,6 +624,7 @@ mod tests {
 
     #[tokio::test]
     async fn cap_stream_cuts_on_utf8_boundary() {
+        use crate::sandbox::helpers::cap_stream;
         let long = "Tiếng Việt 🧸 ".repeat(5000);
         let capped = cap_stream(long.clone());
         assert!(capped.chars().count() < long.chars().count());
