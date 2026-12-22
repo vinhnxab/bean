@@ -786,10 +786,18 @@ mod tests {
     }
 
     fn lan_camera(id: &str) -> CameraHandle {
+        // Dùng cổng loopback chưa có tiến trình lắng nghe để kết nối RTSP luôn
+        // trả ConnectionRefused tức thì, không chạm mạng LAN thật (và không treo
+        // StdinCredentialSource nếu trên LAN có camera thật tại IP cố định).
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         bean_streamer::cameras::resolve_camera(&bean_streamer::cameras::CameraEntry {
             id: id.to_owned(),
             name: id.to_owned(),
-            url: "rtsp://192.168.1.16:554/live".to_owned(),
+            url: format!("rtsp://127.0.0.1:{port}/live"),
             username: None,
             password_env: None,
         })
