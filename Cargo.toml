@@ -35,7 +35,7 @@ members = [
 default-members = ["crates/bean"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 # MSRV: sqlx 0.9 (Postgres) yêu cầu 1.94 — trần cao nhất trong các dep chính
 # (ts-rs 12 / rmcp 3.9 chỉ cần 1.88). Nâng lên khi bỏ sqlx 0.9.
