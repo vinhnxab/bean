@@ -13,7 +13,7 @@ use bean_tools::mcp::McpRuntime;
 use bean_types::Config;
 use secrecy::SecretString;
 
-use crate::chat::untrusted_tool_names;
+use crate::chat_cli::untrusted_tool_names;
 use crate::registry::build_registry;
 
 pub(crate) fn build_audit(config: &Config) -> Option<Arc<AuditLog>> {

@@ -24,7 +24,7 @@ use bean_types::{RunEvent, SessionId};
 use rustyline::DefaultEditor;
 use rustyline::error::ReadlineError;
 
-use crate::chat::{event_run_id, parse_decision};
+use crate::chat_cli::{event_run_id_public as event_run_id, parse_decision};
 use crate::runtime::{CliCore, build_core};
 
 /// Kết quả một lượt one-shot.

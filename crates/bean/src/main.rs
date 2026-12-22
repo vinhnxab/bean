@@ -8,7 +8,7 @@
 
 mod auth;
 mod backup;
-mod chat;
+mod chat_cli;
 mod cli;
 mod config_cmd;
 mod doctor;
@@ -43,7 +43,7 @@ async fn main() -> anyhow::Result<()> {
     let config_path = cli.config_path();
 
     match cli.command {
-        Command::Chat(args) => chat::run(&args, config_path.as_deref()).await,
+        Command::Chat(args) => chat_cli::run(&args, config_path.as_deref()).await,
         Command::Run(args) => oneshot::run(&args, config_path.as_deref()).await,
         Command::Serve(args) => serve::run(&args, config_path.as_deref()).await,
         Command::Auth(args) => auth::run(&args, config_path.as_deref()).await,
