@@ -151,9 +151,11 @@ bean/
 │  ├─ bean-types/                   # Message, ToolCall, ToolSpec, LlmResponse...
 │  ├─ bean-llm/                     # trait LlmProvider, anthropic, openai_compat, fake
 │  ├─ bean-security/                # paths (cap-std), sandbox, ssrf, policy, audit, ratelimit
+│  │  └─ src/sandbox/               # SOLID: types, helpers, config, executor (P2 2026-12)
 │  ├─ bean-tools/                   # trait Tool, registry, builtin/*, mcp
 │  ├─ bean-memory/                  # SQLite store, FTS5, compaction
 │  ├─ bean-skills/                  # loader, skill tools
+│  │  └─ src/drafts/                # SOLID: types, workflow, catalog (P3 2026-12)
 │  ├─ bean-core/                    # agent loop, context, router, scheduler, learning, mcp_server, trait Channel
 │  ├─ bean-channels/                # telegram (bộ kênh cuối cùng: web + telegram)
 │  ├─ bean-web/                     # axum: auth, REST, WebSocket, endpoint voice, phục vụ UI nhúng, kiểu API (ts-rs)
@@ -169,11 +171,13 @@ bean/
 │  ├─ bean-qa/                      # domain QA: chạy test suite có sẵn, workspace mount read-only (M27)
 │  ├─ bean-mcp-test-server/         # MCP stdio server tối thiểu, chỉ dùng cho test (M14)
 │  └─ bean/                         # bin: `bean chat | serve | auth | mcp`
+│     └─ src/chat_cli/              # SOLID: types, input, render (P4 2026-12)
 ├─ web/                             # React app (mục 12)
 │  ├─ package.json  pnpm-lock.yaml  vite.config.ts  biome.json  tsconfig.json
 │  └─ src/
 │     ├─ main.tsx  App.tsx  router.tsx
-│     ├─ api/  client.ts  ws.ts  generated/      # generated/ do ts-rs sinh, không sửa tay
+│     ├─ api/  ws.ts  generated/                # generated/ do ts-rs sinh, không sửa tay
+│     │  └─ client/                             # SOLID: auth, sessions, memory, skills, tasks, audit, llm, settings, tools, system, workspace, work, finance, legal, social, crm, media (P1 2026-12)
 │     ├─ store/          # zustand
 │     ├─ features/       # chat, sessions, memory, skills, tasks, audit, auth, status, hub, tools, mcp, usage, system, settings
 │     ├─ components/     # ui/ (shadcn), markdown/, toolcall/, confirm/
@@ -186,6 +190,14 @@ bean/
 ├─ vendor/                          # proc-macro-error2 đã vá E0365 (K21), qua [patch.crates-io]
 └─ tests/e2e/
 ```
+
+**Ghi chú SOLID Refactoring (Tháng 12 2026):** Các module đánh dấu "SOLID" đã được tách từ file monolithic thành subdirectory tuân thủ Single Responsibility Principle:
+- **P1 (web/client):** `client.ts` 1,054 dòng → 17 module trong `client/*` (auth, sessions, memory, skills, tasks, audit, llm, settings, tools, system, workspace, work, finance, legal, social, crm, media)
+- **P2 (sandbox):** `sandbox.rs` 1,016 dòng → 5 module trong `sandbox/*` (types, helpers, config, executor, mod)
+- **P3 (drafts):** `drafts.rs` 889 dòng → 4 module trong `drafts/*` (types, workflow, catalog, mod)
+- **P4 (chat_cli):** `chat.rs` 787 dòng → 4 module trong `chat_cli/*` (types, input, render, mod)
+
+Tổng giảm 59% số dòng (3,476 → 1,436), tăng maintainability qua encapsulation và module độc lập theo trách nhiệm. Chi tiết tại `SOLID_REFACTOR_COMPLETION.md`.
 
 Cấu hình: một file `bean.toml` (mục 18). Dữ liệu chạy (SQLite, audit log, auth) ở `data.dir` (mặc định `~/.bean`). Hai file trạng thái runtime nằm cạnh đó và **thắng `bean.toml` lúc khởi động**: `llm-state.json` (profile + model đang chọn trong UI) và `voice-state.json` (bật/tắt voice, ngôn ngữ, key nhập qua UI). Toàn bộ secret nằm ở `data.dir/secrets.env` (`0600`, thư mục `0700`) — **không** trong `bean.toml` hay `voice-state.json`. Muốn sửa model/voice mà `bean.toml` không có tác dụng: kiểm tra `llm-state.json` / `voice-state.json` trước. Muốn đổi key: dùng `bean secret set` (ghi `secrets.env`) hoặc UI màn Cài đặt.
 
