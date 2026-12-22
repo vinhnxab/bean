@@ -147,8 +147,10 @@ pub struct SkillDraftDecision {
     pub status: SkillDraftStatus,
 }
 
-/// Kiểm tra draft ID có định dạng hợp lệ (hex 16 ký tự): chống path traversal/injection.
+/// Kiểm tra draft ID có định dạng hợp lệ (draft_ + 32 hex chars): chống path traversal/injection.
 #[must_use]
 pub fn is_valid_draft_id(value: &str) -> bool {
-    value.len() == 16 && value.chars().all(|ch| ch.is_ascii_hexdigit())
+    value.starts_with("draft_")
+        && value.len() == 38
+        && value[6..].chars().all(|ch| ch.is_ascii_hexdigit())
 }
