@@ -1,5 +1,5 @@
 #!/bin/sh
-# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary 295b04e1 — D45.1 expose hardware-read qua MCP, 2026-12-21) lên sandbox "bean".
+# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary ab313c42 — SOLID refactor Phase 1 web api/client.ts SRP split, 2026-12-22) lên sandbox "bean".
 # Yêu cầu trước khi deploy: instance đã có PostgreSQL + pgvector và BEAN_PG_URL trong
 # secrets.env (M33 xoá SQLite — binary PG-only sẽ không boot trên instance thiếu PG).
 # Chạy nền bằng nohup; log đầy đủ ở /tmp/bean-instabox-deploy.log.
@@ -16,7 +16,7 @@ if [ -z "$KEY" ]; then
   echo "RESULT=FAIL reason=missing-key (dat INSTABOX_API_KEY hoac tao scripts/instabox.env)"
   exit 1
 fi
-SHA=295b04e1012f78463206b1d410cf5e306e953d01091bcbf569468e8b8e0cfd24
+SHA=ab313c42f385ee8dad632864d997de08394c0413e859f94244e6cc8498003e2e
 # Cooldown cũ (2026-11-30) đã qua — đặt 0 để probe chạy ngay.
 WAKE_EPOCH=0
 
