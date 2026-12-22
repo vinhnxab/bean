@@ -50,7 +50,6 @@ pub(crate) struct PolicyDecisionCtx<'a> {
 ///   AllowInSession/AllowInProject, ghi risk note, audit, message kết quả.
 ///
 /// Trả về `ConfirmAction::Stop` khi caller phải `return Ok(())` từ `run_tool_call`.
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn handle_policy_decision(
     decision: PolicyDecision,
     project_allowed: bool,

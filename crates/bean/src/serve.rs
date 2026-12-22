@@ -18,7 +18,6 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::chat;
 use crate::cli::{ChatArgs, ServeArgs};
 
 /// Handle restart in-process (M31): handler HTTP gửi tín hiệu qua kênh này,
@@ -39,7 +38,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     let web_enabled = config.web.enabled;
     let telegram_enabled = config.telegram.enabled;
     // Migration từ file cũ (nếu có) trước khi áp state gộp.
-    let data_dir = chat::expand_tilde(&config.data.dir);
+    let data_dir = crate::runtime::expand_tilde(&config.data.dir);
     let _migrated = bean_types::config::SettingsState::migrate_from_legacy(&data_dir);
     let _voice_applied = bean_types::config::apply_persisted_settings_state(&mut config, &data_dir);
     // M31: boot thành công nghĩa là bản vừa cài (nếu có) đã lên — marker
@@ -80,10 +79,10 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     // M32: store PostgreSQL (khi `[data].postgres_url_env` resolve được) hoặc SQLite
     // fallback — vá tool_call dang dở nằm trong `chat::open_store` (chỉ sqlite).
     // M39: lấy kèm DbPool để sampler phần cứng dùng chung pool của tiến trình.
-    let (store_dyn, db_pool) = chat::open_store_with_pool(&config).await?;
+    let (store_dyn, db_pool) = crate::runtime::open_store_with_pool(&config).await?;
     // M29: kho secret thống nhất — mọi key resolve theo env > secrets.env (D19.3).
-    let secret_store = chat::secret_store(&config);
-    let secrets_snapshot = chat::secret_snapshot(&secret_store);
+    let secret_store = crate::runtime::secret_store(&config);
+    let secrets_snapshot = crate::runtime::secret_snapshot(&secret_store);
     let get_secret = bean_settings::env_first_lookup(secrets_snapshot.as_ref());
     let auth = if web_enabled {
         Some(AuthService::load(&config, store_dyn.clone()).context(
@@ -100,13 +99,13 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     // Snapshot `[llm]` gốc TRƯỚC khi build_provider áp trạng thái persist (profile "default").
     let default_profile = config.llm.as_profile();
     // Fail-fast: serve là daemon — cấu hình hỏng phải chết ngay lúc boot, không degraded.
-    let built = chat::build_provider(chat_args.fake_llm.as_deref(), &mut config, false)?;
+    let built = crate::runtime::build_provider(chat_args.fake_llm.as_deref(), &mut config, false)?;
     let provider = built.provider;
     let web_search_api_key = built.web_search_api_key;
     let telegram_token = config
         .resolve_telegram_token_with(&get_secret)
         .context("đọc TELEGRAM_BOT_TOKEN thất bại")?;
-    let user_skills_root = chat::expand_tilde(&config.data.dir).join("skills");
+    let user_skills_root = crate::runtime::expand_tilde(&config.data.dir).join("skills");
     let project_skills_root = std::path::PathBuf::from("skills");
     let skills = SkillCatalog::load_with_paths(
         &[project_skills_root.clone(), user_skills_root.clone()],
@@ -145,7 +144,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     // receiver đi vào tool `run_shell` (đọc mỗi lượt gọi).
     let (sandbox_mode_tx, sandbox_mode_rx) =
         tokio::sync::watch::channel(config.security.sandbox.mode);
-    let built = chat::build_registry(
+    let built = crate::registry::build_registry(
         &config,
         store_dyn.clone(),
         Some(db_pool.clone()),
@@ -158,10 +157,10 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     let browser_session = built.browser.clone();
     let workspace = built.registry.workspace_opt();
     let registry = Arc::new(built.registry);
-    let audit = chat::build_audit(&config);
+    let audit = crate::runtime::build_audit(&config);
     // Đường persist cài đặt runtime (hot-swap): `data.dir/settings-state.json`.
     let llm_state_path = Some(bean_types::config::settings_state_path(
-        &chat::expand_tilde(&config.data.dir),
+        &crate::runtime::expand_tilde(&config.data.dir),
     ));
     let router = Arc::new(Router::with_options(
         RouterDeps {

@@ -98,40 +98,43 @@ pub(crate) struct SubagentDispatcher {
     role_llm: Option<RoleLlmResolver>,
 }
 
+/// Tham số khởi tạo [`SubagentDispatcher`] — gom vào struct để tránh
+/// `clippy::too_many_arguments` (quy tắc 0.8 AGENTS.md).
+pub(crate) struct SubagentDispatcherParams {
+    pub store: Arc<dyn Store>,
+    pub llm: Arc<dyn LlmProvider>,
+    pub registry: Arc<ToolRegistry>,
+    pub config: Config,
+    pub audit: Option<Arc<AuditLog>>,
+    pub skills_index: String,
+    pub alerts: Option<Arc<dyn AlertSink>>,
+    pub checkpoints: Option<Arc<CheckpointStore>>,
+    pub parent_io: Arc<dyn RunIo>,
+    pub parent_chat_id: String,
+    pub plan_mode: bool,
+    pub parent_policy: Arc<SessionPolicy>,
+    pub max_concurrent_subagents: usize,
+    pub role_llm: Option<RoleLlmResolver>,
+}
+
 impl SubagentDispatcher {
     /// Dựng dispatcher cho **một run** — chỉ Router gọi (đóng gói như `RouterIo`).
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        store: Arc<dyn Store>,
-        llm: Arc<dyn LlmProvider>,
-        registry: Arc<ToolRegistry>,
-        config: Config,
-        audit: Option<Arc<AuditLog>>,
-        skills_index: String,
-        alerts: Option<Arc<dyn AlertSink>>,
-        checkpoints: Option<Arc<CheckpointStore>>,
-        parent_io: Arc<dyn RunIo>,
-        parent_chat_id: String,
-        plan_mode: bool,
-        parent_policy: Arc<SessionPolicy>,
-        max_concurrent_subagents: usize,
-        role_llm: Option<RoleLlmResolver>,
-    ) -> Self {
+    pub(crate) fn new(params: SubagentDispatcherParams) -> Self {
         Self {
-            store,
-            llm,
-            registry,
-            config,
-            audit,
-            skills_index,
-            alerts,
-            checkpoints,
-            parent_io,
-            parent_chat_id,
-            plan_mode,
-            parent_policy,
-            semaphore: Arc::new(Semaphore::new(max_concurrent_subagents)),
-            role_llm,
+            store: params.store,
+            llm: params.llm,
+            registry: params.registry,
+            config: params.config,
+            audit: params.audit,
+            skills_index: params.skills_index,
+            alerts: params.alerts,
+            checkpoints: params.checkpoints,
+            parent_io: params.parent_io,
+            parent_chat_id: params.parent_chat_id,
+            plan_mode: params.plan_mode,
+            parent_policy: params.parent_policy,
+            semaphore: Arc::new(Semaphore::new(params.max_concurrent_subagents)),
+            role_llm: params.role_llm,
         }
     }
 }

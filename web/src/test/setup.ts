@@ -2,8 +2,13 @@
 // - jest-dom: matcher như `toBeInTheDocument()`, `toHaveTextContent()`.
 // - KHÔNG bật `dangerouslySetInnerHTML` hay tài nguyên ngoài trong test (mục 0.9).
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
+
+// Mặc định asyncUtilTimeout của Testing Library là 1000ms, quá sát khi 4 worker
+// jsdom chạy song song nạp lazy route hoặc FileReader — nới lên 5000ms (vẫn nằm
+// gọn trong testTimeout 30s của Vitest) để tránh flake giả.
+configure({ asyncUtilTimeout: 5000 });
 
 import { testServer } from "@/test/server";
 

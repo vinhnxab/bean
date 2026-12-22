@@ -18,8 +18,8 @@ use bean_settings::{SecretSlotRegistry, SecretStore};
 use bean_types::config::{Config, VoiceState};
 use secrecy::{ExposeSecret, SecretString};
 
-use crate::chat::expand_tilde;
 use crate::cli::ConfigCommandAction;
+use crate::runtime::expand_tilde;
 
 /// Một việc cần làm: chép `value` (lấy từ `source`) vào `slot`.
 struct Migration {

@@ -15,6 +15,8 @@ mod doctor;
 mod eval_cmd;
 mod mcp;
 mod oneshot;
+mod registry;
+mod runtime;
 mod secret;
 mod serve;
 mod setup;

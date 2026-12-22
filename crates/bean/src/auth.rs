@@ -7,8 +7,8 @@ use bean_types::Config;
 use bean_web::auth::set_password as web_set_password;
 use chrono::Utc;
 
-use crate::chat::expand_tilde;
 use crate::cli::{AuthArgs, AuthCommand, McpTokenCommand};
+use crate::runtime::expand_tilde;
 
 /// Ghi hash mật khẩu vào `auth.toml` dưới dạng `AuthFile` TOML kèm `password_changed_at`
 /// để server thu hồi session cũ qua mốc thời gian (Q1). CLI không mở DB.
@@ -60,7 +60,7 @@ async fn run_mcp_token(args: &crate::cli::McpTokenArgs, config_path: Option<&Pat
     std::fs::create_dir_all(&data_dir).with_context(|| format!("tạo {}", data_dir.display()))?;
     // M32: store PostgreSQL hoặc SQLite fallback — cùng trait, lệnh này chỉ đọc/ghi
     // `mcp_clients` qua trait nên không phân biệt backend.
-    let store = crate::chat::open_store(&config).await?;
+    let store = crate::runtime::open_store(&config).await?;
 
     match &args.command {
         McpTokenCommand::Add { name } => {
