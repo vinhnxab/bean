@@ -197,7 +197,7 @@ bean/
 - **P3 (drafts):** `drafts.rs` 889 dòng → 4 module trong `drafts/*` (types, workflow, catalog, mod)
 - **P4 (chat_cli):** `chat.rs` 787 dòng → 4 module trong `chat_cli/*` (types, input, render, mod)
 
-Tổng giảm 59% số dòng (3,476 → 1,436), tăng maintainability qua encapsulation và module độc lập theo trách nhiệm. Chi tiết tại `SOLID_REFACTOR_COMPLETION.md`.
+Tổng giảm 59% số dòng (3,476 → 1,436), tăng maintainability qua encapsulation và module độc lập theo trách nhiệm. Lý do từng lần tách nằm trong `docs/decisions.md`.
 
 Cấu hình: một file `bean.toml` (mục 18). Dữ liệu chạy (SQLite, audit log, auth) ở `data.dir` (mặc định `~/.bean`). Hai file trạng thái runtime nằm cạnh đó và **thắng `bean.toml` lúc khởi động**: `llm-state.json` (profile + model đang chọn trong UI) và `voice-state.json` (bật/tắt voice, ngôn ngữ, key nhập qua UI). Toàn bộ secret nằm ở `data.dir/secrets.env` (`0600`, thư mục `0700`) — **không** trong `bean.toml` hay `voice-state.json`. Muốn sửa model/voice mà `bean.toml` không có tác dụng: kiểm tra `llm-state.json` / `voice-state.json` trước. Muốn đổi key: dùng `bean secret set` (ghi `secrets.env`) hoặc UI màn Cài đặt.
 
