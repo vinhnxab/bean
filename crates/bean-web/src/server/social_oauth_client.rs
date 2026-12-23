@@ -83,7 +83,8 @@ pub(super) fn oauth_profile(platform: &str) -> Option<OauthProfile> {
             authorize_url: "https://accounts.google.com/o/oauth2/v2/auth",
             token_url: "https://oauth2.googleapis.com/token",
             scope: "https://www.googleapis.com/auth/youtube.upload \
-                    https://www.googleapis.com/auth/youtube.readonly",
+                    https://www.googleapis.com/auth/youtube.readonly \
+                    https://www.googleapis.com/auth/youtube.force-ssl",
             client_auth: ClientAuth::Basic,
             pkce: true,
             extra_authorize: &[("access_type", "offline"), ("prompt", "consent")],
