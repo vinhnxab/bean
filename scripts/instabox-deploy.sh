@@ -1,5 +1,5 @@
 #!/bin/sh
-# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary 2703c8e — oauth token refresh + youtube resumable upload + dọn docs, 2026-12-23) lên sandbox "bean".
+# Orchestrator: chờ instabox cooldown hết rồi deploy Bean (binary b009793 — YouTube OAuth thêm scope force-ssl cho sửa/xoá video, 2026-12-23) lên sandbox "bean".
 # Yêu cầu trước khi deploy: instance đã có PostgreSQL + pgvector và BEAN_PG_URL trong
 # secrets.env (M33 xoá SQLite — binary PG-only sẽ không boot trên instance thiếu PG).
 # Chạy nền bằng nohup; log đầy đủ ở /tmp/bean-instabox-deploy.log.
@@ -16,7 +16,7 @@ if [ -z "$KEY" ]; then
   echo "RESULT=FAIL reason=missing-key (dat INSTABOX_API_KEY hoac tao scripts/instabox.env)"
   exit 1
 fi
-SHA=b2d848123d8ace6fb7b79ab195fac8d79ed576e7d6ccad2e556ce1de22e1275f
+SHA=3762f64a91d3934403c433267ca6c8abe4e080f797700846f9c91dc3312c35b9
 # Cooldown cũ (2026-11-30) đã qua — đặt 0 để probe chạy ngay.
 WAKE_EPOCH=0
 
