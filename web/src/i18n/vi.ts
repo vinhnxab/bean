@@ -1210,6 +1210,14 @@ export const vi = {
   "settings.social.oauthComplete": "Hoàn tất kết nối",
   "settings.social.oauthCompleting": "Đang đổi token với nền tảng…",
   "settings.social.oauthDone": "Đã kết nối — token đã lưu trong secrets.env.",
+  "settings.social.refresh": "Làm mới token",
+  "settings.social.refreshTitle": 'Làm mới token cho "{label}"',
+  "settings.social.refreshDesc":
+    "Đổi access token mới bằng refresh token đã lưu trong secrets.env — không cần ủy quyền lại trên nền tảng. Yêu cầu tài khoản đã kết nối OAuth và còn refresh token hợp lệ.",
+  "settings.social.refreshing": "Đang làm mới token với nền tảng…",
+  "settings.social.refreshDone": "Đã làm mới — access token mới đã ghi đè trong secrets.env.",
+  "settings.social.refreshRotated": "Nền tảng đã cấp refresh token mới — slot cũ đã được ghi đè.",
+  "settings.social.refreshKept": "Nền tảng giữ nguyên refresh token cũ.",
   "settings.section.roles": "Vai trò / Subagent",
   "settings.section.rolesDescription":
     "Xem danh sách vai trò RBAC và thẻ công cụ của mỗi vai trò. Sửa bean.toml rồi restart Bean để thay đổi.",

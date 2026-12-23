@@ -10,6 +10,8 @@ import type {
   SocialDeleteResponse,
   SocialOauthCompleteRequest,
   SocialOauthCompleteResponse,
+  SocialOauthRefreshRequest,
+  SocialOauthRefreshResponse,
   SocialOauthStartRequest,
   SocialOauthStartResponse,
   SocialPostCreateRequest,
@@ -75,6 +77,19 @@ export const socialApi = {
    */
   socialOauthComplete: (request: SocialOauthCompleteRequest) =>
     requestJson<SocialOauthCompleteResponse>("/api/social/oauth/complete", {
+      method: "POST",
+      body: request,
+      redirectOnUnauthorized: false,
+    }),
+
+  /**
+   * Làm mới access token từ refresh token đã lưu (admin + step-up — bước này
+   * ghi `secrets.env`). 401 ở đây là mật khẩu sai / hết phiên — hiện lỗi tại
+   * dialog, không điều hướng. Lỗi: 404 `account_not_found`, 409
+   * `oauth_client_missing`, 502 `oauth_refresh_failed`.
+   */
+  socialOauthRefresh: (request: SocialOauthRefreshRequest) =>
+    requestJson<SocialOauthRefreshResponse>("/api/social/oauth/refresh", {
       method: "POST",
       body: request,
       redirectOnUnauthorized: false,

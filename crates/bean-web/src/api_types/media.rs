@@ -282,6 +282,31 @@ pub struct SocialOauthCompleteResponse {
     pub expires_in: u64,
 }
 
+/// `POST /api/social/oauth/refresh` — làm mới access token từ refresh token đã
+/// lưu trong `secrets.env` (admin + step-up mật khẩu — bước này ghi secret).
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SocialOauthRefreshRequest {
+    /// ID tài khoản trong sổ cần làm mới token.
+    pub account_id: i64,
+    /// Mật khẩu hiện tại để xác minh step-up (D19.5).
+    pub password: String,
+}
+
+/// Kết quả làm mới — không bao giờ trả lại giá trị token.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialOauthRefreshResponse {
+    /// Scope nền tảng cấp cho token mới (chuỗi gốc, có thể rỗng).
+    pub scope: String,
+    /// Thời lượng token mới tính bằng giây; `0` khi nền tảng không báo.
+    pub expires_in: u64,
+    /// `true` khi nền tảng trả refresh token mới (đã ghi đè slot `REFRESH`);
+    /// `false` ⇒ giữ refresh token cũ (Google tái dùng).
+    pub refresh_rotated: bool,
+}
+
 /// Kết quả tạo/sửa tài khoản — trả bản ghi mới nhất (không secret).
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]

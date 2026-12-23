@@ -2,6 +2,7 @@
  * Finance domain: accounts, entries, invoices, reports, budgets, FX rates (M41).
  */
 
+import { requestJson, withQuery } from "@/api/core";
 import type { FinanceAccountActiveRequest } from "@/api/generated/FinanceAccountActiveRequest";
 import type { FinanceAccountActiveResponse } from "@/api/generated/FinanceAccountActiveResponse";
 import type { FinanceAccountsListResponse } from "@/api/generated/FinanceAccountsListResponse";
@@ -25,7 +26,6 @@ import type { FinanceInvoicesListResponse } from "@/api/generated/FinanceInvoice
 import type { FinancePeriodCloseResponse } from "@/api/generated/FinancePeriodCloseResponse";
 import type { FinancePeriodsListResponse } from "@/api/generated/FinancePeriodsListResponse";
 import type { FinanceReportResponse } from "@/api/generated/FinanceReportResponse";
-import { requestJson, withQuery } from "@/api/core";
 
 export const financeApi = {
   /** Danh mục tài khoản, sort theo mã. */

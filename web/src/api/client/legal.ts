@@ -2,6 +2,7 @@
  * Legal domain: documents, deadlines, invoice checks (M42).
  */
 
+import { requestJson, withQuery } from "@/api/core";
 import type { LegalCheckInvoicesResponse } from "@/api/generated/LegalCheckInvoicesResponse";
 import type { LegalDeadlinesResponse } from "@/api/generated/LegalDeadlinesResponse";
 import type { LegalDocumentApproveRequest } from "@/api/generated/LegalDocumentApproveRequest";
@@ -11,7 +12,6 @@ import type { LegalDocumentDto } from "@/api/generated/LegalDocumentDto";
 import type { LegalDocumentStatusRequest } from "@/api/generated/LegalDocumentStatusRequest";
 import type { LegalDocumentStatusResponse } from "@/api/generated/LegalDocumentStatusResponse";
 import type { LegalDocumentsListResponse } from "@/api/generated/LegalDocumentsListResponse";
-import { requestJson, withQuery } from "@/api/core";
 
 export const legalApi = {
   /** Sổ hồ sơ pháp lý, id tăng dần; bỏ `kind`/`status` = tất cả. */

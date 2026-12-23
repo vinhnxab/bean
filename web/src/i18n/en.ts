@@ -1103,6 +1103,15 @@ export const en: Record<MessageKey, string> = {
   "settings.social.oauthComplete": "Finish connection",
   "settings.social.oauthCompleting": "Exchanging the token with the platform…",
   "settings.social.oauthDone": "Connected — token stored in secrets.env.",
+  "settings.social.refresh": "Refresh token",
+  "settings.social.refreshTitle": 'Refresh token for "{label}"',
+  "settings.social.refreshDesc":
+    "Exchange for a new access token using the refresh token stored in secrets.env — no need to re-authorize on the platform. Requires an OAuth-connected account with a valid refresh token.",
+  "settings.social.refreshing": "Refreshing the token with the platform…",
+  "settings.social.refreshDone": "Refreshed — the new access token has been written to secrets.env.",
+  "settings.social.refreshRotated":
+    "The platform issued a new refresh token — the old slot has been overwritten.",
+  "settings.social.refreshKept": "The platform kept the existing refresh token.",
   "settings.lanAccess.title": "LAN Access",
   "settings.lanAccess.description":
     "Expose Bean to devices on your local network (phone, other machines). Requires password; applies immediately, no restart needed.",

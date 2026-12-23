@@ -1,4 +1,4 @@
-import { Link2, Power, SquarePen, Trash2 } from "lucide-react";
+import { Link2, Power, RefreshCw, SquarePen, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 
 import type { SocialAccountDto } from "@/api/generated/SocialAccountDto";
@@ -64,11 +64,15 @@ function AccountList({ store }: { store: SocialStore }) {
     remove,
     connectingId,
     connectError,
+    refreshingId,
+    refreshError,
+    clearRefreshError,
   } = store;
   const [pending, setPending] = useState<
     { kind: "toggle"; account: SocialAccountDto } | { kind: "delete"; account: SocialAccountDto } | null
   >(null);
   const [connectFor, setConnectFor] = useState<SocialAccountDto | null>(null);
+  const [refreshFor, setRefreshFor] = useState<SocialAccountDto | null>(null);
   const [editFor, setEditFor] = useState<SocialAccountDto | null>(null);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
 
@@ -154,8 +158,24 @@ function AccountList({ store }: { store: SocialStore }) {
                           <p className="mt-1 truncate text-xs text-muted-foreground">{account.notes}</p>
                         ) : null}
                       </div>
-                      {hovered && !mutating && connectingId !== account.id ? (
+                      {hovered && !mutating && connectingId !== account.id && refreshingId !== account.id ? (
                         <div className="flex shrink-0 items-center gap-2">
+                          {account.has_token ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="size-8"
+                              aria-label={t("settings.social.refresh")}
+                              title={t("settings.social.refresh")}
+                              onClick={() => {
+                                clearRefreshError();
+                                setRefreshFor(account);
+                              }}
+                            >
+                              <RefreshCw />
+                            </Button>
+                          ) : null}
                           {account.has_client ? (
                             <Button
                               type="button"
@@ -228,6 +248,14 @@ function AccountList({ store }: { store: SocialStore }) {
         error={connectError}
         store={store}
         onClose={() => setConnectFor(null)}
+      />
+
+      <OauthRefreshDialog
+        account={refreshFor}
+        refreshing={refreshingId !== null}
+        error={refreshError}
+        store={store}
+        onClose={() => setRefreshFor(null)}
       />
 
       <EditAccountDialog account={editFor} store={store} onClose={() => setEditFor(null)} />
@@ -679,6 +707,141 @@ function OauthConnectDialog({
                 {result.scope !== "" ? `${result.scope} · ` : ""}
                 {result.expiresIn > 0 ? `${result.expiresIn}s` : ""}
               </p>
+            ) : null}
+            <DialogFooter>
+              <Button type="button" onClick={resetAndClose}>
+                {t("common.close")}
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Dialog làm mới access token (M37.6): dùng refresh token đã lưu trong
+ * `secrets.env`, không cần đi lại luồng ủy quyền. Admin + step-up mật khẩu vì
+ * bước này ghi secret — chỉ một ô mật khẩu; kết quả hiển thị scope/thời lượng
+ * và cờ `refresh_rotated` (nền tảng đã cấp refresh token mới).
+ */
+function OauthRefreshDialog({
+  account,
+  refreshing,
+  error,
+  store,
+  onClose,
+}: {
+  account: SocialAccountDto | null;
+  refreshing: boolean;
+  error: string | null;
+  store: SocialStore;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [phase, setPhase] = useState<"ask" | "done">("ask");
+  const [password, setPassword] = useState("");
+  const [result, setResult] = useState<{
+    scope: string;
+    expiresIn: number;
+    refreshRotated: boolean;
+  } | null>(null);
+
+  const resetAndClose = () => {
+    setPhase("ask");
+    setPassword("");
+    setResult(null);
+    store.clearRefreshError();
+    onClose();
+  };
+
+  const canRefresh = password !== "";
+
+  const refresh = async () => {
+    if (account === null || !canRefresh) return;
+    const outcome = await store.refresh(account.id, password);
+    if (outcome.ok) {
+      setResult({
+        scope: outcome.scope ?? "",
+        expiresIn: outcome.expiresIn ?? 0,
+        refreshRotated: outcome.refreshRotated ?? false,
+      });
+      setPassword("");
+      setPhase("done");
+    }
+  };
+
+  return (
+    <Dialog
+      open={account !== null}
+      onOpenChange={(next) => (!next && !refreshing ? resetAndClose() : undefined)}
+    >
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>
+            {account === null ? "" : t("settings.social.refreshTitle", { label: account.label })}
+          </DialogTitle>
+          <DialogDescription>
+            {phase === "done" ? t("settings.social.refreshDone") : t("settings.social.refreshDesc")}
+          </DialogDescription>
+        </DialogHeader>
+
+        {phase === "ask" ? (
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void refresh();
+            }}
+          >
+            <div className="grid gap-1.5">
+              <label htmlFor="oauth-refresh-password" className="text-sm font-medium">
+                {t("settings.social.stepUpPassword")}
+              </label>
+              <Input
+                id="oauth-refresh-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                disabled={refreshing}
+              />
+            </div>
+            {error !== null ? (
+              <p className="text-xs font-medium text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={resetAndClose} disabled={refreshing}>
+                {t("common.cancel")}
+              </Button>
+            </DialogFooter>
+            {refreshing ? (
+              <p className="text-xs font-medium text-live" role="status">
+                {t("settings.social.refreshing")}
+              </p>
+            ) : canRefresh ? (
+              <Button type="submit">{t("settings.social.refresh")}</Button>
+            ) : null}
+          </form>
+        ) : null}
+
+        {phase === "done" ? (
+          <div className="grid gap-3">
+            {result !== null ? (
+              <div className="grid gap-1">
+                <p className="truncate font-mono text-xs text-muted-foreground">
+                  {result.scope !== "" ? `${result.scope} · ` : ""}
+                  {result.expiresIn > 0 ? `${result.expiresIn}s` : ""}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {result.refreshRotated
+                    ? t("settings.social.refreshRotated")
+                    : t("settings.social.refreshKept")}
+                </p>
+              </div>
             ) : null}
             <DialogFooter>
               <Button type="button" onClick={resetAndClose}>

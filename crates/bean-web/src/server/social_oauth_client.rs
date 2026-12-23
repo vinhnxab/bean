@@ -195,40 +195,57 @@ pub(super) async fn exchange_code(
     redirect_uri: &str,
     verifier: Option<&str>,
 ) -> Result<TokenPayload, OauthError> {
-    let mut form: Vec<(&str, &str)> = vec![("code", code), ("redirect_uri", redirect_uri)];
+    let mut extra: Vec<(&'static str, &str)> = vec![("code", code), ("redirect_uri", redirect_uri)];
     if let Some(verifier) = verifier {
-        form.push(("code_verifier", verifier));
+        extra.push(("code_verifier", verifier));
     }
+    extra.push(("grant_type", "authorization_code"));
+    send_token_request(http, profile, client_id, client_secret, extra).await
+}
+
+/// Làm mới access token từ refresh token (grant `refresh_token`) — cùng ba biến
+/// thể `client_auth` như đổi code. Nền tảng có thể trả refresh token mới (X
+/// luân phiên) hoặc không (Google tái dùng) — caller giữ slot cũ khi thiếu.
+pub(super) async fn refresh_access_token(
+    http: &Client,
+    profile: &OauthProfile,
+    client_id: &str,
+    client_secret: &str,
+    refresh_token: &str,
+) -> Result<TokenPayload, OauthError> {
+    let extra: Vec<(&'static str, &str)> = vec![
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
+    ];
+    send_token_request(http, profile, client_id, client_secret, extra).await
+}
+
+/// Gửi request đổi token với đúng biến thể `client_auth` của nền tảng và parse
+/// response — dùng chung cho cả hai grant (`authorization_code`, `refresh_token`).
+async fn send_token_request(
+    http: &Client,
+    profile: &OauthProfile,
+    client_id: &str,
+    client_secret: &str,
+    extra: Vec<(&'static str, &str)>,
+) -> Result<TokenPayload, OauthError> {
     let request = match profile.client_auth {
         ClientAuth::Basic => {
-            let form: Vec<(&str, &str)> = form
-                .into_iter()
-                .chain([("grant_type", "authorization_code")])
-                .collect();
+            let form: Vec<(&str, &str)> = extra.clone();
             http.post(profile.token_url)
                 .basic_auth(client_id, Some(client_secret))
                 .form(&form)
         }
         ClientAuth::FormParams { id_param } => {
-            let form: Vec<(&str, &str)> = form
-                .into_iter()
-                .chain([
-                    ("grant_type", "authorization_code"),
-                    (id_param, client_id),
-                    ("client_secret", client_secret),
-                ])
-                .collect();
+            let mut form = extra.clone();
+            form.push((id_param, client_id));
+            form.push(("client_secret", client_secret));
             http.post(profile.token_url).form(&form)
         }
         ClientAuth::QueryParams { id_param } => {
-            let form: Vec<(&str, &str)> = form
-                .into_iter()
-                .chain([
-                    ("grant_type", "authorization_code"),
-                    (id_param, client_id),
-                    ("client_secret", client_secret),
-                ])
-                .collect();
+            let mut form = extra.clone();
+            form.push((id_param, client_id));
+            form.push(("client_secret", client_secret));
             http.get(profile.token_url).query(&form)
         }
     };
@@ -236,6 +253,11 @@ pub(super) async fn exchange_code(
         .send()
         .await
         .map_err(|error| OauthError::Network(error.to_string()))?;
+    parse_token_response(response).await
+}
+
+/// Parse response token của nền tảng — giá trị token không bao giờ log.
+async fn parse_token_response(response: reqwest::Response) -> Result<TokenPayload, OauthError> {
     let status = response.status().as_u16();
     let body: Value = response.json().await.map_err(|_| OauthError::Malformed)?;
     if !(200..300).contains(&status) {
@@ -443,5 +465,119 @@ mod tests {
         assert!(message.contains("HTTP 400"), "{message}");
         assert!(message.contains("mã đã được dùng"), "{message}");
         assert!(!message.contains("secret"), "không dội secret: {message}");
+    }
+
+    /// Refresh grant (Basic auth): gửi `grant_type=refresh_token` + refresh token,
+    /// giữ cả `refresh_token` mới khi nền tảng luân phiên.
+    #[tokio::test]
+    async fn refresh_sends_refresh_grant_and_parses_payload() {
+        let server = wiremock::MockServer::start().await;
+        let basic = format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode("client-id:client-secret"),
+        );
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .and(wiremock::matchers::header("Authorization", basic.as_str()))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "access_token": "at-new",
+                    "refresh_token": "rt-new",
+                    "scope": "tweet.read",
+                    "expires_in": 7200
+                })),
+            )
+            .mount(&server)
+            .await;
+        let profile = OauthProfile {
+            authorize_url: "https://x.com/i/oauth2/authorize",
+            token_url: Box::leak(format!("{}/token", server.uri()).into_boxed_str()),
+            scope: "tweet.read",
+            client_auth: ClientAuth::Basic,
+            pkce: true,
+            extra_authorize: &[],
+        };
+        let payload = refresh_access_token(
+            &Client::new(),
+            &profile,
+            "client-id",
+            "client-secret",
+            "rt-old",
+        )
+        .await
+        .expect("refresh");
+        assert_eq!(payload.access_token, "at-new");
+        assert_eq!(payload.refresh_token.as_deref(), Some("rt-new"));
+
+        let requests = server.received_requests().await.expect("requests");
+        let body = String::from_utf8(requests[0].body.clone()).expect("utf8");
+        assert!(body.contains("grant_type=refresh_token"), "{body}");
+        assert!(body.contains("refresh_token=rt-old"), "{body}");
+        assert!(
+            !body.contains("client_secret="),
+            "Basic auth không đặt secret vào form: {body}"
+        );
+    }
+
+    /// Google không trả refresh token mới khi refresh — payload `refresh_token = None`
+    /// là bình thường (caller giữ slot cũ).
+    #[tokio::test]
+    async fn refresh_without_new_refresh_token_still_succeeds() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "access_token": "at-new",
+                    "expires_in": 3600
+                })),
+            )
+            .mount(&server)
+            .await;
+        let profile = OauthProfile {
+            authorize_url: "https://accounts.google.com/o/oauth2/v2/auth",
+            token_url: Box::leak(format!("{}/token", server.uri()).into_boxed_str()),
+            scope: "yt",
+            client_auth: ClientAuth::Basic,
+            pkce: true,
+            extra_authorize: &[],
+        };
+        let payload = refresh_access_token(&Client::new(), &profile, "id", "secret", "rt-old")
+            .await
+            .expect("refresh không cần refresh_token mới");
+        assert_eq!(payload.access_token, "at-new");
+        assert_eq!(payload.refresh_token, None);
+    }
+
+    /// Refresh token hết hạn ⇒ lỗi platform surface cho admin, không dội token.
+    #[tokio::test]
+    async fn refresh_surfaces_platform_error() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("POST"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(400).set_body_json(serde_json::json!({
+                    "error": "invalid_grant",
+                    "error_description": "Token has been expired or revoked"
+                })),
+            )
+            .mount(&server)
+            .await;
+        let profile = OauthProfile {
+            authorize_url: "https://accounts.google.com/o/oauth2/v2/auth",
+            token_url: Box::leak(format!("{}/token", server.uri()).into_boxed_str()),
+            scope: "yt",
+            client_auth: ClientAuth::Basic,
+            pkce: true,
+            extra_authorize: &[],
+        };
+        let error = refresh_access_token(&Client::new(), &profile, "id", "secret", "rt-old")
+            .await
+            .err()
+            .expect("phải lỗi");
+        let message = error.to_string();
+        assert!(message.contains("HTTP 400"), "{message}");
+        assert!(message.contains("revoked"), "{message}");
+        assert!(
+            !message.contains("rt-old"),
+            "không dội refresh token: {message}"
+        );
     }
 }

@@ -112,6 +112,7 @@ pub async fn publish_due_once(
             text: post.text.clone(),
             title: Some(post.title.clone()),
             account_id: Some(post.account_id),
+            file_path: None,
         };
 
         match client.publish(&params).await {

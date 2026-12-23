@@ -115,6 +115,8 @@ export type { SocialAccountsListResponse } from "./generated/SocialAccountsListR
 export type { SocialDeleteResponse } from "./generated/SocialDeleteResponse";
 export type { SocialOauthCompleteRequest } from "./generated/SocialOauthCompleteRequest";
 export type { SocialOauthCompleteResponse } from "./generated/SocialOauthCompleteResponse";
+export type { SocialOauthRefreshRequest } from "./generated/SocialOauthRefreshRequest";
+export type { SocialOauthRefreshResponse } from "./generated/SocialOauthRefreshResponse";
 export type { SocialOauthStartRequest } from "./generated/SocialOauthStartRequest";
 export type { SocialOauthStartResponse } from "./generated/SocialOauthStartResponse";
 export type { SocialPostApproveRequest } from "./generated/SocialPostApproveRequest";

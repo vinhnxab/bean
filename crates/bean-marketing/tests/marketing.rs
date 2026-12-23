@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bean_marketing::{
-    BearerPoster, MarketingPublishParams, PublishClient, PublishError, TokenResolver,
-    marketing_draft, marketing_publish,
+    BearerPoster, MAX_UPLOAD_BYTES, MarketingPublishParams, PublishClient, PublishError,
+    TokenResolver, UploadMedia, marketing_draft, marketing_publish,
 };
 use bean_memory::traits::SocialStore as _;
 use bean_memory::{MemoryStore, NewSocialAccount, SocialAccountPatch, Store};
@@ -455,11 +455,88 @@ fn client_with_accounts(
     PublishClient::for_tests(&MarketingConfig::default(), poster).with_accounts(store, resolver)
 }
 
+/// Lần gọi upload được ghi lại bởi [`FakeUploader`].
+#[derive(Clone)]
+struct RecordedUpload {
+    init_url: String,
+    init_payload: serde_json::Value,
+    upload_url: String,
+    content_type: String,
+    bytes_len: usize,
+    token: String,
+}
+
+/// Bản giả cài đủ seam upload: trả URL phiên cố định và body video resource.
+#[derive(Default)]
+struct FakeUploader {
+    calls: Mutex<Vec<RecordedUpload>>,
+}
+
+impl FakeUploader {
+    fn recorded(&self) -> Vec<RecordedUpload> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl BearerPoster for FakeUploader {
+    async fn post_bearer(
+        &self,
+        url: &str,
+        payload: &serde_json::Value,
+        _token: &SecretString,
+    ) -> Result<FetchedPage, bean_security::SsrfError> {
+        Ok(FetchedPage {
+            url: url.to_string(),
+            content_type: Some("application/json".into()),
+            body: serde_json::to_vec(payload).unwrap_or_default(),
+        })
+    }
+
+    async fn post_bearer_resumable(
+        &self,
+        url: &str,
+        payload: &serde_json::Value,
+        token: &SecretString,
+    ) -> Result<String, bean_security::SsrfError> {
+        self.calls.lock().unwrap().push(RecordedUpload {
+            init_url: url.to_string(),
+            init_payload: payload.clone(),
+            upload_url: "https://upload.example.com/session-1".into(),
+            content_type: String::new(),
+            bytes_len: 0,
+            token: token.expose_secret().to_string(),
+        });
+        Ok("https://upload.example.com/session-1".into())
+    }
+
+    async fn put_bearer_binary(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, bean_security::SsrfError> {
+        let mut guard = self.calls.lock().unwrap();
+        let last = guard.last_mut().expect("phải có bước init trước PUT");
+        last.content_type = content_type.to_string();
+        last.bytes_len = body.len();
+        last.token = token.expose_secret().to_string();
+        drop(guard);
+        Ok(FetchedPage {
+            url: url.to_string(),
+            content_type: Some("application/json".into()),
+            body: br#"{"id":"vid-1"}"#.to_vec(),
+        })
+    }
+}
+
 fn account_params(id: i64) -> MarketingPublishParams {
     MarketingPublishParams {
         text: "hello".into(),
         title: None,
         account_id: Some(id),
+        file_path: None,
     }
 }
 
@@ -526,6 +603,7 @@ async fn account_publish_x_uses_preset_url_and_field() {
             text: "Xin chào".into(),
             title: Some("Tiêu đề".into()),
             account_id: Some(1),
+            file_path: None,
         })
         .await
         .expect("đăng qua preset X phải chạy được");
@@ -658,6 +736,7 @@ async fn legacy_path_unchanged_when_registry_attached() {
             text: "x".into(),
             title: None,
             account_id: None,
+            file_path: None,
         })
         .await
         .expect_err("legacy chưa cấu hình phải NotConfigured");
@@ -709,4 +788,209 @@ async fn account_publish_success_via_tool_is_untrusted() {
         .expect("đăng thành công phải trả response");
     assert!(out.contains("<untrusted_content>"), "{out}");
     assert!(out.contains("42"), "{out}");
+}
+
+// ────────────── Upload video YouTube (resumable 2 bước) ──────────────
+
+/// Nền tảng khác youtube (legacy) ⇒ `upload_unsupported`, không chạm HTTP.
+#[tokio::test]
+async fn upload_rejects_non_youtube_platform() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "handle")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster);
+    let err = client
+        .publish_with_media(
+            &account_params(1),
+            Some(UploadMedia {
+                path: "clip.mp4".into(),
+                bytes: vec![0, 1, 2],
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, PublishError::UploadUnsupported { .. }),
+        "{err}"
+    );
+    assert_eq!(err.tagged(), format!("[upload_unsupported] {err}"));
+}
+
+/// File vượt trần `MAX_UPLOAD_BYTES` ⇒ `file_too_large`, không gọi mạng.
+#[tokio::test]
+async fn upload_rejects_oversized_media() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("youtube", "BEAN_T_YT", "", "")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster);
+    let bytes = vec![0_u8; MAX_UPLOAD_BYTES + 1];
+    let err = client
+        .publish_with_media(
+            &account_params(1),
+            Some(UploadMedia {
+                path: "clip.mp4".into(),
+                bytes,
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PublishError::FileTooLarge { .. }), "{err}");
+}
+
+/// Bản giả chỉ cài `post_bearer` (như test cũ) ⇒ đường upload báo seam không hỗ trợ.
+#[tokio::test]
+async fn upload_with_text_only_seam_reports_unsupported() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("youtube", "BEAN_T_YT", "", "")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster);
+    let err = client
+        .publish_with_media(
+            &account_params(1),
+            Some(UploadMedia {
+                path: "clip.mp4".into(),
+                bytes: vec![1, 2, 3],
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            PublishError::Http(bean_security::SsrfError::UploadNotSupported)
+        ),
+        "{err}"
+    );
+}
+
+/// Đường upload 2 bước với bản giả cài đủ seam: đúng URL init, URL phiên,
+/// content-type theo đuôi file và token; tài khoản youtube không cần handle.
+#[tokio::test]
+async fn youtube_upload_uses_two_step_resumable_flow() {
+    let uploader = Arc::new(FakeUploader::default());
+    let store = store_with(&[social_input("youtube", "BEAN_T_YT", "", "")]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader.clone())
+        .with_accounts(store, resolver_with("tok-yt"));
+    let out = client
+        .publish_with_media(
+            &MarketingPublishParams {
+                text: "Mô tả video".into(),
+                title: Some("Video mới".into()),
+                account_id: Some(1),
+                file_path: Some("videos/clip.mp4".into()),
+            },
+            Some(UploadMedia {
+                path: "videos/clip.mp4".into(),
+                bytes: vec![7; 1024],
+            }),
+        )
+        .await
+        .unwrap();
+    assert!(out.contains("vid-1"), "{out}");
+
+    let calls = uploader.recorded();
+    assert_eq!(calls.len(), 1, "init và PUT thuộc một phiên upload");
+    let call = &calls[0];
+    assert_eq!(
+        call.init_url,
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
+    );
+    assert_eq!(call.init_payload["snippet"]["title"], "Video mới");
+    assert_eq!(call.init_payload["snippet"]["description"], "Mô tả video");
+    assert_eq!(call.init_payload["status"]["privacyStatus"], "private");
+    assert_eq!(call.upload_url, "https://upload.example.com/session-1");
+    assert_eq!(call.content_type, "video/mp4");
+    assert_eq!(call.bytes_len, 1024);
+    assert_eq!(call.token, "tok-yt");
+}
+
+/// Upload khi `account_id` trống (đường legacy) — không có preset upload ⇒ từ chối.
+#[tokio::test]
+async fn upload_with_account_id_none_is_unsupported() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let client = PublishClient::for_tests(&MarketingConfig::default(), poster);
+    let err = client
+        .publish_with_media(
+            &MarketingPublishParams {
+                text: "x".into(),
+                title: None,
+                account_id: None,
+                file_path: Some("clip.mp4".into()),
+            },
+            Some(UploadMedia {
+                path: "clip.mp4".into(),
+                bytes: vec![1],
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, PublishError::UploadUnsupported { .. }),
+        "{err}"
+    );
+}
+
+/// Qua tool: `file_path` đọc qua path jail rồi đi vào đường resumable 2 bước.
+#[tokio::test]
+async fn tool_upload_reads_file_from_workspace_and_uploads() {
+    let uploader = Arc::new(FakeUploader::default());
+    let store = store_with(&[social_input("youtube", "BEAN_T_YT", "", "")]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader.clone())
+        .with_accounts(store, resolver_with("tok-yt"));
+    let tool = marketing_publish(client);
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("clip.mp4"), [9_u8; 64]).unwrap();
+    let c = ToolCtx::for_project(
+        Arc::new(CapWorkspace::open(dir.path().to_path_buf()).unwrap()),
+        SessionId::new(1),
+        CancellationToken::new(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let out = tool
+        .call(
+            &c,
+            serde_json::json!({
+                "text": "mô tả",
+                "account_id": 1,
+                "file_path": "clip.mp4"
+            }),
+        )
+        .await
+        .expect("upload phải thành công");
+    assert!(out.contains("vid-1"), "{out}");
+    let call = &uploader.recorded()[0];
+    assert_eq!(call.bytes_len, 64);
+    assert_eq!(call.content_type, "video/mp4");
+}
+
+/// Qua tool: `file_path` nằm ngoài workspace (tuyệt đối/`..`) ⇒ lỗi path jail,
+/// không rò nội dung file ngoài.
+#[tokio::test]
+async fn tool_upload_rejects_path_outside_workspace() {
+    let uploader = Arc::new(FakeUploader::default());
+    let store = store_with(&[social_input("youtube", "BEAN_T_YT", "", "")]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader)
+        .with_accounts(store, resolver_with("tok-yt"));
+    let tool = marketing_publish(client);
+
+    let dir = tempfile::tempdir().unwrap();
+    let c = ToolCtx::for_project(
+        Arc::new(CapWorkspace::open(dir.path().to_path_buf()).unwrap()),
+        SessionId::new(1),
+        CancellationToken::new(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let err = tool
+        .call(
+            &c,
+            serde_json::json!({
+                "text": "mô tả",
+                "account_id": 1,
+                "file_path": "../../etc/passwd"
+            }),
+        )
+        .await
+        .expect_err("phải bị chặn bởi path jail");
+    assert!(
+        err.to_string().contains("workspace") || err.to_string().contains("đường dẫn"),
+        "{err}"
+    );
 }

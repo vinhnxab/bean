@@ -34,6 +34,9 @@ export function useSocialAccounts() {
   const [connectingId, setConnectingId] = useState<number | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
 
+  const [refreshingId, setRefreshingId] = useState<number | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+
   // Khoá mounted chặn setState sau khi unmount (fetch trôi qua unmount là lỗi
   // React cảnh báo nhưng im lặng khác — must sửa ở nguồn).
   const mounted = useRef(true);
@@ -164,7 +167,46 @@ export function useSocialAccounts() {
     [reload],
   );
 
+  /**
+   * Làm mới access token từ refresh token đã lưu (M37.6): admin + step-up mật
+   * khẩu vì server ghi `secrets.env`. Thành công thì reload danh sách. Trả kết
+   * quả cho dialog: `refreshRotated` báo nền tảng đã cấp refresh token mới.
+   */
+  const refresh = useCallback(
+    async (
+      accountId: number,
+      password: string,
+    ): Promise<{
+      ok: boolean;
+      scope?: string;
+      expiresIn?: number;
+      refreshRotated?: boolean;
+      error?: string | null;
+    }> => {
+      setRefreshingId(accountId);
+      setRefreshError(null);
+      try {
+        const data = await api.socialOauthRefresh({ account_id: accountId, password });
+        if (mounted.current) await reload();
+        return {
+          ok: true,
+          scope: data.scope,
+          expiresIn: data.expires_in,
+          refreshRotated: data.refresh_rotated,
+        };
+      } catch (error) {
+        const message = error instanceof Error && error.message !== "" ? error.message : null;
+        if (mounted.current) setRefreshError(message);
+        return { ok: false, error: message };
+      } finally {
+        if (mounted.current) setRefreshingId(null);
+      }
+    },
+    [reload],
+  );
+
   const clearConnectError = useCallback(() => setConnectError(null), []);
+  const clearRefreshError = useCallback(() => setRefreshError(null), []);
 
   /**
    * Sửa một tài khoản (admin + step-up). Trường không có mặt trong `request`
@@ -259,5 +301,9 @@ export function useSocialAccounts() {
     connectStart,
     connectComplete,
     clearConnectError,
+    refreshingId,
+    refreshError,
+    refresh,
+    clearRefreshError,
   };
 }

@@ -2,11 +2,11 @@
  * Workspace: file tree and editor (Phase 1).
  */
 
+import { requestJson, withQuery } from "@/api/core";
 import type { WorkspaceFileListResponse } from "@/api/generated/WorkspaceFileListResponse";
 import type { WorkspaceFileResponse } from "@/api/generated/WorkspaceFileResponse";
 import type { WorkspaceFileWriteRequest } from "@/api/generated/WorkspaceFileWriteRequest";
 import type { WorkspaceFileWriteResponse } from "@/api/generated/WorkspaceFileWriteResponse";
-import { requestJson, withQuery } from "@/api/core";
 
 export const workspaceApi = {
   /** Danh sách đường dẫn file trong workspace cho file tree (đã bỏ `.git/`). */

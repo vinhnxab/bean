@@ -26,8 +26,9 @@ pub use draft::{MarketingDraftParams, marketing_draft};
 pub use post::{
     SocialPostScheduleParams, SocialPostsListParams, social_post_schedule, social_posts_list,
 };
+pub use publish::MAX_UPLOAD_BYTES;
 pub use publish::{
-    BearerPoster, MarketingPublishParams, PublishClient, PublishError, TokenResolver,
+    BearerPoster, MarketingPublishParams, PublishClient, PublishError, TokenResolver, UploadMedia,
     marketing_publish,
 };
 pub use queue::{publish_due_once, run_post_queue_worker};

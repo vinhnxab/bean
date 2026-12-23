@@ -62,7 +62,7 @@ use super::rest_skills::{
 use super::rest_social::{
     social_account_create, social_account_delete, social_account_patch, social_accounts_list,
 };
-use super::rest_social_oauth::{social_oauth_complete, social_oauth_start};
+use super::rest_social_oauth::{social_oauth_complete, social_oauth_refresh, social_oauth_start};
 use super::rest_social_post::{
     social_post_approve, social_post_create, social_post_delete, social_post_update,
     social_posts_list,
@@ -161,9 +161,11 @@ pub fn build_router(state: WebState) -> AxumRouter {
             patch(social_account_patch).delete(social_account_delete),
         )
         // M37.5: kết nối OAuth 2.0 cho tài khoản MXH — start sinh URL ủy quyền
-        // (admin), complete dán callback đổi token (admin + step-up, ghi secret).
+        // (admin), complete dán callback đổi token (admin + step-up, ghi secret);
+        // refresh làm mới token từ refresh token đã lưu (cùng bước step-up).
         .route("/social/oauth/start", post(social_oauth_start))
         .route("/social/oauth/complete", post(social_oauth_complete))
+        .route("/social/oauth/refresh", post(social_oauth_refresh))
         // M37 Phase 3: hàng đợi bài đăng mạng xã hội.
         .route(
             "/social/posts",

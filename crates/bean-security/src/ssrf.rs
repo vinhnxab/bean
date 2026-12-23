@@ -32,6 +32,9 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 pub const DEFAULT_MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 /// URL quá dài thường là dữ liệu lạ và có thể làm audit log phình to.
 pub const MAX_URL_CHARS: usize = 4_096;
+/// Deadline cho request upload (resumable upload video đẩy cả file lớn —
+/// cần lâu hơn [`REQUEST_TIMEOUT`] rất nhiều).
+pub const UPLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 /// Lỗi có kiểm soát của HTTP client an toàn.
 #[derive(Debug, Error)]
@@ -98,6 +101,15 @@ pub enum SsrfError {
     /// Không dựng được HTTP client.
     #[error("không dựng được HTTP client an toàn: {0}")]
     Build(#[source] reqwest::Error),
+    /// Server không trả header `Location` cho bước khởi tạo resumable upload
+    /// (hoặc giá trị không parse được thành URL hợp lệ).
+    #[error("máy chủ không trả header `Location` của phiên upload")]
+    MissingLocation,
+    /// Đường upload nhị phân không được seam HTTP này hỗ trợ — giá trị mặc định
+    /// của các method upload trong trait `BearerPoster` (bản giả test cũ không
+    /// cài upload sẽ trả lỗi này thay vì phải sửa).
+    #[error("đường upload nhị phân không được seam HTTP này hỗ trợ")]
+    UploadNotSupported,
 }
 
 /// Response đã đọc an toàn, dùng bởi `web_fetch`.
@@ -115,7 +127,25 @@ pub struct FetchedPage {
 #[derive(Clone)]
 pub struct SafeHttpClient {
     client: Client,
+    /// Client cùng chính sách SSRF nhưng timeout dài — riêng cho resumable
+    /// upload (file video lớn cần nhiều hơn [`REQUEST_TIMEOUT`]).
+    upload_client: Client,
     max_body_bytes: usize,
+}
+
+/// Dựng một client với đúng chính sách an toàn chung (resolver lọc IP, redirect
+/// kiểm lại, không proxy) và timeout truyền vào.
+fn safe_client(resolver: Arc<dyn Resolve>, timeout: Duration) -> Result<Client, SsrfError> {
+    Client::builder()
+        .dns_resolver(PublicDnsResolver { resolver })
+        .redirect(redirect_policy(MAX_REDIRECTS))
+        .referer(false)
+        .no_proxy()
+        .user_agent(concat!("bean/", env!("CARGO_PKG_VERSION")))
+        .timeout(timeout)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()
+        .map_err(SsrfError::Build)
 }
 
 impl std::fmt::Debug for SafeHttpClient {
@@ -136,18 +166,9 @@ impl SafeHttpClient {
     }
 
     fn with_resolver(resolver: Arc<dyn Resolve>, max_body_bytes: usize) -> Result<Self, SsrfError> {
-        let client = Client::builder()
-            .dns_resolver(PublicDnsResolver { resolver })
-            .redirect(redirect_policy(MAX_REDIRECTS))
-            .referer(false)
-            .no_proxy()
-            .user_agent(concat!("bean/", env!("CARGO_PKG_VERSION")))
-            .timeout(REQUEST_TIMEOUT)
-            .connect_timeout(CONNECT_TIMEOUT)
-            .build()
-            .map_err(SsrfError::Build)?;
         Ok(Self {
-            client,
+            client: safe_client(resolver.clone(), REQUEST_TIMEOUT)?,
+            upload_client: safe_client(resolver, UPLOAD_TIMEOUT)?,
             max_body_bytes,
         })
     }
@@ -195,16 +216,19 @@ impl SafeHttpClient {
         timeout: Duration,
         max_body_bytes: usize,
     ) -> Result<Self, SsrfError> {
-        let client = Client::builder()
-            .resolve_to_addrs("public.test", &[server_addr])
-            .redirect(redirect_policy(MAX_REDIRECTS))
-            .referer(false)
-            .no_proxy()
-            .timeout(timeout)
-            .build()
-            .map_err(SsrfError::Build)?;
+        let build = |timeout: Duration| {
+            Client::builder()
+                .resolve_to_addrs("public.test", &[server_addr])
+                .redirect(redirect_policy(MAX_REDIRECTS))
+                .referer(false)
+                .no_proxy()
+                .timeout(timeout)
+                .build()
+                .map_err(SsrfError::Build)
+        };
         Ok(Self {
-            client,
+            client: build(timeout)?,
+            upload_client: build(timeout)?,
             max_body_bytes,
         })
     }
@@ -303,6 +327,108 @@ impl SafeHttpClient {
         Ok(FetchedPage {
             url: final_url.to_string(),
             content_type,
+            body,
+        })
+    }
+
+    /// Bước 1 của resumable upload (YouTube Data API v3 — `marketing_publish` với
+    /// file video): `POST` JSON metadata kèm `Authorization: Bearer`, trả về URL
+    /// phiên upload lấy từ header `Location`.
+    ///
+    /// Mọi bảo đảm của [`Self::post_bearer`] giữ nguyên (URL qua [`validate_url`],
+    /// resolver lọc IP, redirect kiểm lại từng bước), cộng thêm:
+    /// * dùng client timeout dài [`UPLOAD_TIMEOUT`] — bước tiếp theo là đẩy cả
+    ///   file video, không thể nằm trong [`REQUEST_TIMEOUT`];
+    /// * URL trả về được [`validate_url`] kiểm tra trước khi caller dùng —
+    ///   không bao giờ trả về URL private/loopback kể cả khi nền tảng trả URL lạ.
+    ///
+    /// # Errors
+    /// Như [`Self::fetch`]; thêm [`SsrfError::MissingLocation`] khi server không
+    /// trả header `Location` hợp lệ.
+    pub async fn post_bearer_resumable(
+        &self,
+        raw_url: &str,
+        payload: &Value,
+        token: &SecretString,
+    ) -> Result<String, SsrfError> {
+        let url = validate_url(raw_url)?;
+        let mut response = self
+            .upload_client
+            .post(url)
+            .bearer_auth(token.expose_secret())
+            .json(payload)
+            .send()
+            .await
+            .map_err(map_request_error)?;
+        let status = response.status();
+        if !status.is_success() {
+            let error_body = read_error_body(&mut response).await;
+            return Err(SsrfError::HttpStatus {
+                status: status.as_u16(),
+                body: error_body,
+            });
+        }
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .ok_or(SsrfError::MissingLocation)?
+            .to_str()
+            .map_err(|_| SsrfError::MissingLocation)?;
+        // Location có thể là URL tương đối (RFC 7231) — ghép với URL cuối của
+        // response rồi validate như mọi URL khác.
+        let upload_url = response
+            .url()
+            .join(location.trim())
+            .map_err(|_| SsrfError::MissingLocation)?;
+        validate_url(upload_url.as_str())?;
+        Ok(upload_url.to_string())
+    }
+
+    /// Bước 2 của resumable upload: `PUT` body nhị phân kèm `Authorization:
+    /// Bearer` và `Content-Type` truyền vào, đọc response trong giới hạn.
+    ///
+    /// Dùng cho URL phiên upload trả về từ [`Self::post_bearer_resumable`] —
+    /// nhưng URL vẫn qua đúng [`validate_url`] (phòng thủ song lập: caller khác
+    /// cũng không thể đưa URL private vào đây).
+    ///
+    /// # Errors
+    /// Như [`Self::fetch`].
+    pub async fn put_bearer_binary(
+        &self,
+        raw_url: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        let url = validate_url(raw_url)?;
+        let mut response = self
+            .upload_client
+            .put(url)
+            .bearer_auth(token.expose_secret())
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .body(body)
+            .send()
+            .await
+            .map_err(map_request_error)?;
+        let final_url = response.url().clone();
+        validate_url(final_url.as_str())?;
+        let status = response.status();
+        if !status.is_success() {
+            let error_body = read_error_body(&mut response).await;
+            return Err(SsrfError::HttpStatus {
+                status: status.as_u16(),
+                body: error_body,
+            });
+        }
+        let response_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = read_body_limited(&mut response, self.max_body_bytes).await?;
+        Ok(FetchedPage {
+            url: final_url.to_string(),
+            content_type: response_type,
             body,
         })
     }
@@ -563,7 +689,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{body_bytes, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use super::*;
@@ -730,6 +856,137 @@ mod tests {
                     status: 404,
                     body: None
                 }
+            ),
+            "{error:?}"
+        );
+    }
+
+    /// Bước 1 resumable: trả URL `Location` tuyệt đối; URL private phải bị chặn.
+    #[tokio::test]
+    async fn resumable_init_returns_validated_location_url() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/upload/init"))
+            .and(header("authorization", "Bearer tok-en-test"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("Location", "http://public.test/upload/session-1"),
+            )
+            .mount(&server)
+            .await;
+        let client =
+            SafeHttpClient::for_test(*server.address(), Duration::from_secs(2), 1024).unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let upload_url = client
+            .post_bearer_resumable(
+                "http://public.test/upload/init",
+                &serde_json::json!({"snippet": {"title": "video"}}),
+                &token,
+            )
+            .await
+            .unwrap();
+        assert_eq!(upload_url, "http://public.test/upload/session-1");
+    }
+
+    /// `Location` tương đối được ghép với URL response rồi mới validate.
+    #[tokio::test]
+    async fn resumable_init_joins_relative_location() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/upload/init"))
+            .respond_with(ResponseTemplate::new(200).insert_header("Location", "/upload/session-2"))
+            .mount(&server)
+            .await;
+        let client =
+            SafeHttpClient::for_test(*server.address(), Duration::from_secs(2), 1024).unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let upload_url = client
+            .post_bearer_resumable(
+                "http://public.test/upload/init",
+                &serde_json::json!({}),
+                &token,
+            )
+            .await
+            .unwrap();
+        assert_eq!(upload_url, "http://public.test/upload/session-2");
+    }
+
+    /// Thiếu `Location` ⇒ `MissingLocation` — caller không đoán mò URL upload.
+    #[tokio::test]
+    async fn resumable_init_without_location_is_missing_location_error() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/upload/init"))
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&server)
+            .await;
+        let client =
+            SafeHttpClient::for_test(*server.address(), Duration::from_secs(2), 1024).unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let error = client
+            .post_bearer_resumable(
+                "http://public.test/upload/init",
+                &serde_json::json!({}),
+                &token,
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(error, SsrfError::MissingLocation), "{error:?}");
+    }
+
+    /// Bước 2 resumable: PUT gửi đúng body + content-type + bearer, đọc được response.
+    #[tokio::test]
+    async fn put_bearer_binary_sends_body_and_content_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/upload/session-1"))
+            .and(header("authorization", "Bearer tok-en-test"))
+            .and(header("content-type", "video/mp4"))
+            .and(body_bytes(vec![1, 2, 3, 4]))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"id": "vid-1"})),
+            )
+            .mount(&server)
+            .await;
+        let client =
+            SafeHttpClient::for_test(*server.address(), Duration::from_secs(2), 1024).unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let page = client
+            .put_bearer_binary(
+                "http://public.test/upload/session-1",
+                vec![1, 2, 3, 4],
+                "video/mp4",
+                &token,
+            )
+            .await
+            .unwrap();
+        assert_eq!(page.body, br#"{"id":"vid-1"}"#);
+        assert_eq!(page.content_type.as_deref(), Some("application/json"));
+    }
+
+    /// PUT tới URL private (caller bị lừa) vẫn bị chặn tại validate_url.
+    #[tokio::test]
+    async fn put_bearer_binary_rejects_private_target() {
+        let client = SafeHttpClient::for_test(
+            SocketAddr::from(([127, 0, 0, 1], 9)),
+            Duration::from_secs(2),
+            1024,
+        )
+        .unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let error = client
+            .put_bearer_binary("http://127.0.0.1:8080/upload", vec![], "video/mp4", &token)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                SsrfError::BlockedTarget { .. } | SsrfError::MissingHost
             ),
             "{error:?}"
         );

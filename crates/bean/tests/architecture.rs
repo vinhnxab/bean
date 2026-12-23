@@ -14,14 +14,14 @@ fn lines_of(relative: &str) -> usize {
 fn cli_runtime_wiring_and_chat_stay_separated_and_bounded() {
     let runtime_lines = lines_of("src/runtime.rs");
     let registry_lines = lines_of("src/registry.rs");
-    
+
     // Post-SOLID refactor (2026-12): chat.rs → chat_cli/ subdirectory
     let chat_mod_lines = lines_of("src/chat_cli/mod.rs");
     let chat_input_lines = lines_of("src/chat_cli/input.rs");
     let chat_render_lines = lines_of("src/chat_cli/render.rs");
     let chat_types_lines = lines_of("src/chat_cli/types.rs");
     let chat_total = chat_mod_lines + chat_input_lines + chat_render_lines + chat_types_lines;
-    
+
     assert!(
         runtime_lines < 500,
         "src/runtime.rs đã {runtime_lines} dòng (trần 500)"

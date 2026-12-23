@@ -2,11 +2,6 @@
  * System status, restart, hardware monitoring, MCP servers, role-based access.
  */
 
-import type { RoleAssignmentsRequest } from "@/api/generated/RoleAssignmentsRequest";
-import type { RoleCreateRequest } from "@/api/generated/RoleCreateRequest";
-import type { RoleMutateResponse } from "@/api/generated/RoleMutateResponse";
-import type { RoleUpdateRequest } from "@/api/generated/RoleUpdateRequest";
-import type { UpdateCheckDto } from "@/api/generated/UpdateCheckDto";
 import type {
   AgentListResponse,
   HardwareAlertsResponse,
@@ -19,6 +14,11 @@ import type {
   UsageListResponse,
 } from "@/api/bindings";
 import { requestJson, withQuery } from "@/api/core";
+import type { RoleAssignmentsRequest } from "@/api/generated/RoleAssignmentsRequest";
+import type { RoleCreateRequest } from "@/api/generated/RoleCreateRequest";
+import type { RoleMutateResponse } from "@/api/generated/RoleMutateResponse";
+import type { RoleUpdateRequest } from "@/api/generated/RoleUpdateRequest";
+import type { UpdateCheckDto } from "@/api/generated/UpdateCheckDto";
 
 export const systemApi = {
   /**

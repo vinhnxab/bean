@@ -38,13 +38,14 @@ use super::rest_settings::{peer_ip, require_admin, required_audit, secret_store_
 use super::rest_social::record_social_audit;
 use super::social_oauth_client::{
     build_authorize_url, exchange_code, oauth_profile, pkce_pair, random_state,
+    refresh_access_token,
 };
 use super::social_slots::{sibling_slot, write_token};
 use super::{ApiFailure, ApiResult, WebState, require_user};
 
 use crate::api_types::{
-    SocialOauthCompleteRequest, SocialOauthCompleteResponse, SocialOauthStartRequest,
-    SocialOauthStartResponse,
+    SocialOauthCompleteRequest, SocialOauthCompleteResponse, SocialOauthRefreshRequest,
+    SocialOauthRefreshResponse, SocialOauthStartRequest, SocialOauthStartResponse,
 };
 
 /// TTL phiên chờ callback — dán muộn hơn phải bắt đầu lại (bấm Kết nối).
@@ -380,6 +381,157 @@ pub(super) async fn social_oauth_complete(
     Ok(Json(SocialOauthCompleteResponse {
         scope,
         expires_in: payload.expires_in,
+    }))
+}
+
+/// `POST /api/social/oauth/refresh` — làm mới access token từ refresh token đã
+/// lưu (admin + step-up, ghi lại `secrets.env`). Dùng khi token hết hạn mà
+/// không muốn đi lại luồng ủy quyền trình duyệt.
+pub(super) async fn social_oauth_refresh(
+    State(state): State<WebState>,
+    peer: Option<axum::Extension<axum::extract::connect_info::ConnectInfo<std::net::SocketAddr>>>,
+    jar: CookieJar,
+    Json(request): Json<SocialOauthRefreshRequest>,
+) -> ApiResult<Json<SocialOauthRefreshResponse>> {
+    let user_id = require_user(&state, &jar).await?;
+    require_admin(&state, &user_id)?;
+    step_up(&state, &request.password, peer_ip(&peer))?;
+
+    let accounts = state
+        .store
+        .list_social_accounts(false)
+        .await
+        .map_err(|_| ApiFailure::internal())?;
+    let Some(account) = accounts
+        .iter()
+        .find(|account| account.id == request.account_id)
+    else {
+        return Err(ApiFailure::new(
+            StatusCode::NOT_FOUND,
+            "account_not_found",
+            "không có tài khoản với id này",
+        ));
+    };
+    let credential_env = account.credential_env.clone();
+    let platform = account.platform.clone();
+    let Some(profile) = oauth_profile(&platform) else {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "oauth_unsupported",
+            format!("nền tảng `{platform}` chưa hỗ trợ kết nối OAuth trong UI"),
+        ));
+    };
+
+    let secret_store = secret_store_of(&state)?;
+    let snapshot = secret_store
+        .snapshot()
+        .map_err(|_| ApiFailure::internal())?;
+    let id_slot = sibling_slot(&credential_env, "CLIENT_ID").ok_or_else(|| {
+        ApiFailure::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "oauth_slot_invalid",
+            "tên slot token không đúng định dạng",
+        )
+    })?;
+    let secret_slot = sibling_slot(&credential_env, "CLIENT_SECRET").ok_or_else(|| {
+        ApiFailure::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "oauth_slot_invalid",
+            "tên slot token không đúng định dạng",
+        )
+    })?;
+    let refresh_slot = sibling_slot(&credential_env, "REFRESH").ok_or_else(|| {
+        ApiFailure::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "oauth_slot_invalid",
+            "tên slot token không đúng định dạng",
+        )
+    })?;
+    let client_id = snapshot.get(&id_slot).ok_or_else(|| {
+        ApiFailure::new(
+            StatusCode::CONFLICT,
+            "oauth_client_missing",
+            "tài khoản chưa có Client ID/Secret — nhập trong form thêm tài khoản trước",
+        )
+    })?;
+    let client_secret = snapshot.get(&secret_slot).ok_or_else(|| {
+        ApiFailure::new(
+            StatusCode::CONFLICT,
+            "oauth_client_missing",
+            "tài khoản chưa có Client ID/Secret — nhập trong form thêm tài khoản trước",
+        )
+    })?;
+    let refresh_token = snapshot.get(&refresh_slot).ok_or_else(|| {
+        ApiFailure::new(
+            StatusCode::CONFLICT,
+            "oauth_refresh_missing",
+            "tài khoản chưa có refresh token — bấm Kết nối (OAuth) trước để cấp",
+        )
+    })?;
+
+    let payload = refresh_access_token(
+        &state.social_oauth.http,
+        &profile,
+        client_id.expose_secret(),
+        client_secret.expose_secret(),
+        refresh_token.expose_secret(),
+    )
+    .await
+    .map_err(|error| {
+        ApiFailure::new(
+            StatusCode::BAD_GATEWAY,
+            "oauth_refresh_failed",
+            error.to_string(),
+        )
+    })?;
+
+    write_token(&secret_store, &credential_env, &payload.access_token).map_err(|_| {
+        ApiFailure::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "secret_write_failed",
+            "không ghi được token mới vào secrets.env",
+        )
+    })?;
+    // Google không trả refresh token mới khi refresh (tái dùng slot cũ); X luân
+    // phiên — chỉ ghi đè khi nền tảng trả về.
+    let refresh_rotated = payload.refresh_token.is_some();
+    if let Some(new_refresh) = &payload.refresh_token {
+        let registry = SecretSlotRegistry::from_names(&[refresh_slot.as_str()]);
+        secret_store
+            .set(
+                &registry,
+                &refresh_slot,
+                SecretString::from(new_refresh.clone()),
+            )
+            .map_err(|_| {
+                ApiFailure::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "secret_write_failed",
+                    "đã ghi access token mới nhưng không ghi được refresh token mới",
+                )
+            })?;
+    }
+
+    let audit = required_audit(&state)?;
+    record_social_audit(
+        &audit,
+        &user_id,
+        "social.oauth.refresh",
+        &serde_json::json!({
+            "credential_env": credential_env,
+            "platform": platform,
+            "refresh_rotated": refresh_rotated,
+        }),
+    );
+    let scope = if payload.scope.is_empty() {
+        profile.scope.to_string()
+    } else {
+        payload.scope
+    };
+    Ok(Json(SocialOauthRefreshResponse {
+        scope,
+        expires_in: payload.expires_in,
+        refresh_rotated,
     }))
 }
 

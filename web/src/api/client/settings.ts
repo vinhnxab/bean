@@ -2,9 +2,6 @@
  * Configuration: unified settings, secrets, voice push-to-talk, LAN/host mode.
  */
 
-import type { HostModeDto } from "@/api/generated/HostModeDto";
-import type { HostModeMutateResponse } from "@/api/generated/HostModeMutateResponse";
-import type { HostModeRequest } from "@/api/generated/HostModeRequest";
 import type {
   LanAccessDto,
   LanAccessMutateResponse,
@@ -22,6 +19,9 @@ import type {
   VoiceUpdateRequest,
 } from "@/api/bindings";
 import { requestJson } from "@/api/core";
+import type { HostModeDto } from "@/api/generated/HostModeDto";
+import type { HostModeMutateResponse } from "@/api/generated/HostModeMutateResponse";
+import type { HostModeRequest } from "@/api/generated/HostModeRequest";
 
 /**
  * Body PUT secret — viết tại đây thay vì dùng `SecretPutRequest` của generated vì

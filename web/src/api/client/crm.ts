@@ -2,12 +2,12 @@
  * CRM domain: contacts, touches, followups, archive (M40).
  */
 
+import { requestJson, withQuery } from "@/api/core";
 import type { CrmArchiveRequest } from "@/api/generated/CrmArchiveRequest";
 import type { CrmArchiveResponse } from "@/api/generated/CrmArchiveResponse";
 import type { CrmContactsListResponse } from "@/api/generated/CrmContactsListResponse";
 import type { CrmFollowupsResponse } from "@/api/generated/CrmFollowupsResponse";
 import type { CrmTouchesResponse } from "@/api/generated/CrmTouchesResponse";
-import { requestJson, withQuery } from "@/api/core";
 
 export const crmApi = {
   /** Tra danh bạ CRM theo từ khóa — `q` bắt buộc khác rỗng (D40: không đọc toàn bộ). */

@@ -37,19 +37,29 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MarketingPublishParams {
-    /// Nội dung cần đăng (văn bản thuần).
+    /// Nội dung cần đăng (văn bản thuần). Đường upload dùng làm mô tả video.
     pub text: String,
-    /// Tiêu đề/bài viết, tuỳ nền tảng (bỏ trống nếu không dùng).
+    /// Tiêu đề/bài viết, tuỳ nền tảng (bỏ trống nếu không dùng). Đường upload
+    /// YouTube: thiếu tiêu đề thì lấy phần đầu của `text`.
     #[serde(default)]
     pub title: Option<String>,
     /// Đăng theo một tài khoản trong sổ (m37). Bỏ trống ⇒ dùng cấu hình
     /// `[marketing]` toàn cục. Chỉ tài khoản **đang bật** mới đăng được.
     #[serde(default)]
     pub account_id: Option<i64>,
+    /// Đường dẫn file video trong workspace (tương đối). Có file ⇒ đường
+    /// **resumable upload 2 bước** của YouTube (hiện chỉ youtube có preset);
+    /// bỏ trống ⇒ đường text-only như cũ.
+    #[serde(default)]
+    pub file_path: Option<String>,
 }
 
 /// Trần độ dài nội dung đăng (ký tự) — nhiều nền tảng chặn bài quá dài.
 const MAX_TEXT_CHARS: usize = 3_000;
+
+/// Trần byte của file upload video: đọc nguyên file vào bộ nhớ (đơn giản, đủ
+/// cho video ngắn) — file lớn hơn bị từ chối trước khi đọc.
+pub const MAX_UPLOAD_BYTES: usize = 256 * 1024 * 1024;
 
 /// Lỗi khi đăng nội dung.
 #[derive(Debug, thiserror::Error)]
@@ -104,6 +114,24 @@ pub enum PublishError {
     /// Lỗi đọc sổ tài khoản từ store.
     #[error("lỗi đọc sổ tài khoản: {0}")]
     Store(String),
+    /// Nền tảng không có đường upload video (hiện chỉ youtube có preset
+    /// resumable) — hoặc upload với đường legacy không có sổ tài khoản.
+    #[error(
+        "nền tảng `{platform}` chưa hỗ trợ upload file — hiện chỉ youtube có đường upload resumable"
+    )]
+    UploadUnsupported {
+        /// Nền tảng bị từ chối upload.
+        platform: String,
+    },
+    /// File video vượt trần [`MAX_UPLOAD_BYTES`] — tool đọc nguyên file vào bộ
+    /// nhớ nên phải chặn trước.
+    #[error("file video quá lớn: {size} byte (giới hạn {limit} byte)")]
+    FileTooLarge {
+        /// Kích thước thực tế (byte).
+        size: usize,
+        /// Trần cho phép (byte).
+        limit: usize,
+    },
 }
 
 impl PublishError {
@@ -128,6 +156,8 @@ impl PublishError {
             Self::HttpStatus { status, .. } => Cow::Owned(format!("http_{status}")),
             Self::NotUtf8 => Cow::Borrowed("not_utf8"),
             Self::Store(_) => Cow::Borrowed("store_error"),
+            Self::UploadUnsupported { .. } => Cow::Borrowed("upload_unsupported"),
+            Self::FileTooLarge { .. } => Cow::Borrowed("file_too_large"),
         }
     }
 }
@@ -283,6 +313,64 @@ fn platform_preset(platform: &str, handle: &str) -> Result<(String, String), Pub
     }
 }
 
+/// URL khởi tạo resumable upload của YouTube Data API v3 — hằng số trong code
+/// (không phải đầu vào người dùng), vẫn qua rào SSRF của `SafeHttpClient`.
+const YOUTUBE_UPLOAD_INIT_URL: &str =
+    "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
+
+/// Trần ký tự tiêu đề video của YouTube — dùng khi cắt `text` làm tiêu đề mặc định.
+const YOUTUBE_TITLE_MAX_CHARS: usize = 100;
+
+/// Body metadata của bước khởi tạo resumable upload YouTube: `text` là mô tả,
+/// `title` (hoặc phần đầu `text`) là tiêu đề bắt buộc của API.
+fn youtube_init_body(params: &MarketingPublishParams) -> serde_json::Value {
+    let title = params
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map_or_else(
+            // Cắt theo ký tự (không `…` — trần 100 ký tự của YouTube là cứng).
+            || params.text.chars().take(YOUTUBE_TITLE_MAX_CHARS).collect(),
+            str::to_string,
+        );
+    serde_json::json!({
+        "snippet": { "title": title, "description": params.text },
+        // Mặc định an toàn: video vào chế độ private — admin xem/đổi trạng thái
+        // trong YouTube Studio thay vì bean tự công khai video không hoàn tác.
+        "status": { "privacyStatus": "private" }
+    })
+}
+
+/// Content-Type video theo đuôi file (YouTube chấp nhận các container phổ biến);
+/// đuôi lạ/không có ⇒ `video/mp4` (đuôi phổ biến nhất, nền tảng tự từ chối nếu sai).
+fn video_content_type(path: &str) -> &'static str {
+    let extension = path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        "m4v" => "video/x-m4v",
+        "mpg" | "mpeg" => "video/mpeg",
+        _ => "video/mp4",
+    }
+}
+
+/// File media đọc sẵn từ workspace cho đường upload. Tool đọc qua path jail
+/// (`ToolCtx.workspace`) rồi đưa bytes vào đây — client không đụng đĩa nên dễ test.
+#[derive(Debug, Clone)]
+pub struct UploadMedia {
+    /// Đường dẫn tương đối workspace — chỉ dùng để chọn Content-Type theo đuôi.
+    pub path: String,
+    /// Nội dung file.
+    pub bytes: Vec<u8>,
+}
+
 /// Resolve token của một biến secret **tại thời điểm gọi**: ưu tiên biến môi
 /// trường tiến trình, sau đó `secrets.env` (thứ tự D19.3). Bean-marketing phụ
 /// thuộc vào **abstraction này** chứ không vào kho secret cụ thể (DIP) — runner
@@ -304,6 +392,31 @@ pub trait BearerPoster: Send + Sync {
         payload: &serde_json::Value,
         token: &SecretString,
     ) -> Result<FetchedPage, SsrfError>;
+
+    /// Bước 1 resumable upload: `POST` metadata JSON, trả URL phiên upload từ
+    /// header `Location`. Mặc định: seam này không hỗ trợ upload (`SsrfError::
+    /// UploadNotSupported`) — bản giả test cũ chỉ cần cài `post_bearer` như trước;
+    /// production ([`SafePoster`]) và bản giả upload cài đè.
+    async fn post_bearer_resumable(
+        &self,
+        _url: &str,
+        _payload: &serde_json::Value,
+        _token: &SecretString,
+    ) -> Result<String, SsrfError> {
+        Err(SsrfError::UploadNotSupported)
+    }
+
+    /// Bước 2 resumable upload: `PUT` body nhị phân kèm Content-Type.
+    /// Mặc định: như trên — không hỗ trợ.
+    async fn put_bearer_binary(
+        &self,
+        _url: &str,
+        _body: Vec<u8>,
+        _content_type: &str,
+        _token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        Err(SsrfError::UploadNotSupported)
+    }
 }
 
 /// Bản production: ủy thác toàn bộ cho [`SafeHttpClient`] — mọi bảo đảm SSRF
@@ -319,6 +432,27 @@ impl BearerPoster for SafePoster {
         token: &SecretString,
     ) -> Result<FetchedPage, SsrfError> {
         self.0.post_bearer(url, payload, token).await
+    }
+
+    async fn post_bearer_resumable(
+        &self,
+        url: &str,
+        payload: &serde_json::Value,
+        token: &SecretString,
+    ) -> Result<String, SsrfError> {
+        self.0.post_bearer_resumable(url, payload, token).await
+    }
+
+    async fn put_bearer_binary(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        self.0
+            .put_bearer_binary(url, body, content_type, token)
+            .await
     }
 }
 
@@ -420,9 +554,30 @@ impl PublishClient {
     /// [`PublishError`] — chưa cấu hình, tài khoản không hợp lệ, lỗi HTTP/SSRF,
     /// hoặc body không phải UTF-8.
     pub async fn publish(&self, params: &MarketingPublishParams) -> Result<String, PublishError> {
+        self.publish_with_media(params, None).await
+    }
+
+    /// Như [`Self::publish`] nhưng kèm file media (upload video YouTube).
+    ///
+    /// # Errors
+    /// [`PublishError`] — như trên, cộng [`PublishError::UploadUnsupported`] khi
+    /// nền tảng không có đường upload, [`PublishError::FileTooLarge`] khi file
+    /// vượt [`MAX_UPLOAD_BYTES`].
+    pub async fn publish_with_media(
+        &self,
+        params: &MarketingPublishParams,
+        media: Option<UploadMedia>,
+    ) -> Result<String, PublishError> {
         match params.account_id {
-            None => self.publish_legacy(params).await,
-            Some(id) => self.publish_account(id, params).await,
+            None => {
+                if media.is_some() {
+                    return Err(PublishError::UploadUnsupported {
+                        platform: "legacy ([marketing].base_url)".to_string(),
+                    });
+                }
+                self.publish_legacy(params).await
+            }
+            Some(id) => self.publish_account(id, params, media).await,
         }
     }
 
@@ -444,10 +599,13 @@ impl PublishClient {
     }
 
     /// Đường M37: tài khoản từ sổ, token resolve lúc gọi, đích theo preset/endpoint.
+    /// Có `media` ⇒ đường resumable upload YouTube (bỏ qua endpoint tuỳ chỉnh —
+    /// đích riêng của tài khoản là proxy text, không nhận PUT video).
     async fn publish_account(
         &self,
         id: i64,
         params: &MarketingPublishParams,
+        media: Option<UploadMedia>,
     ) -> Result<String, PublishError> {
         let Some(sources) = self.accounts.as_ref() else {
             return Err(PublishError::NotConfigured);
@@ -481,6 +639,39 @@ impl PublishClient {
             // Client dựng thất bại lúc khởi động (đã warn) — không thể đăng.
             return Err(PublishError::NotConfigured);
         };
+        if let Some(media) = media {
+            // Đường resumable upload: chỉ youtube có preset (endpoint riêng của
+            // tài khoản là đích text, không nhận PUT video). Tran byte đã bị
+            // chặn ở tầng tool khi đọc file — kiểm lại phòng đường gọi trực tiếp.
+            if account.platform != "youtube" {
+                return Err(PublishError::UploadUnsupported {
+                    platform: account.platform.clone(),
+                });
+            }
+            if media.bytes.len() > MAX_UPLOAD_BYTES {
+                return Err(PublishError::FileTooLarge {
+                    size: media.bytes.len(),
+                    limit: MAX_UPLOAD_BYTES,
+                });
+            }
+            // Bước 1: khởi tạo phiên upload, nhận URL từ header `Location`.
+            let upload_url = http
+                .post_bearer_resumable(YOUTUBE_UPLOAD_INIT_URL, &youtube_init_body(params), &token)
+                .await
+                .map_err(describe_publish_http)?;
+            // Bước 2: PUT nguyên file video tới URL phiên (timeout dài riêng của
+            // upload client trong SafeHttpClient).
+            let page = http
+                .put_bearer_binary(
+                    &upload_url,
+                    media.bytes,
+                    video_content_type(&media.path),
+                    &token,
+                )
+                .await
+                .map_err(describe_publish_http)?;
+            return String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8);
+        }
         let body = self.build_body(&field, params);
         let page = http
             .post_bearer(&url, &body, &token)
@@ -513,6 +704,7 @@ pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
     let description = if configured {
         "Dang noi dung len cac nen tang marketing (Facebook, TikTok, YouTube, X...) \
          qua tai khoan trong so — dung social_accounts_list de lay account_id. \
+         Co file_path ⇒ upload video YouTube (resumable 2 bước, video o che do private). \
          HANH DONG KHONG HOAN TAC — luon can xac nhan nguoi dung truoc khi chay."
     } else {
         "Dang noi dung len cac nen tang marketing (Facebook, TikTok, YouTube, X...). \
@@ -537,6 +729,12 @@ pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
                     "type": "integer",
                     "description": "Đăng theo tài khoản trong sổ (lấy id từ social_accounts_list). \
         Bỏ trống ⇒ dùng cấu hình toàn cục [marketing]."
+                },
+                "file_path": {
+                    "type": "string",
+                    "description": "Đường dẫn file video trong workspace (tương đối, ví dụ videos/clip.mp4). \
+        Có file ⇒ upload video YouTube theo tài khoản youtube (resumable 2 bước; \
+        video vào chế độ private). Bỏ trống ⇒ đăng text như bình thường."
                 }
             },
             "required": ["text"],
@@ -592,7 +790,16 @@ impl Tool for MarketingPublishTool {
                 "nội dung dài quá {MAX_TEXT_CHARS} ký tự — nhiều nền tảng chặn bài quá dài"
             )));
         }
-        match self.client.publish(&params).await {
+        let media = match params
+            .file_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+        {
+            None => None,
+            Some(path) => Some(self.read_upload_media(ctx, path).await?),
+        };
+        match self.client.publish_with_media(&params, media).await {
             Ok(response) => Ok(bean_tools::wrap_bounded(
                 &response,
                 bean_tools::MAX_WRAPPED_OUTPUT_CHARS,
@@ -608,6 +815,31 @@ impl Tool for MarketingPublishTool {
                 )))
             }
         }
+    }
+}
+
+impl MarketingPublishTool {
+    /// Đọc file media từ workspace qua path jail (`ToolCtx.workspace`) — blocking
+    /// I/O nên bọc `spawn_blocking` (mục 22.8). Đọc tối đa [`MAX_UPLOAD_BYTES`] + 1
+    /// byte: dư 1 byte là có file lớn hơn trần ⇒ từ chối trước khi tốn bộ nhớ.
+    async fn read_upload_media(&self, ctx: &ToolCtx, path: &str) -> Result<UploadMedia, ToolError> {
+        let workspace = ctx.workspace.clone();
+        let rel = path.to_string();
+        let bytes = tokio::task::spawn_blocking(move || {
+            workspace.read_range(&rel, 0, MAX_UPLOAD_BYTES as u64 + 1)
+        })
+        .await
+        .map_err(|error| ToolError::Internal(error.to_string()))?
+        .map_err(|error| ToolError::Io(error.to_string()))?;
+        if bytes.len() > MAX_UPLOAD_BYTES {
+            return Err(ToolError::InvalidArgs(format!(
+                "file video lớn hơn {MAX_UPLOAD_BYTES} byte — không đọc nguyên file vào bộ nhớ được"
+            )));
+        }
+        Ok(UploadMedia {
+            path: path.to_string(),
+            bytes,
+        })
     }
 }
 
@@ -733,5 +965,39 @@ mod tests {
         assert!(validate_text_for_platform("x", &"g".repeat(281)).is_err());
         // nền tảng không có preset ⇒ để nền tảng tự chặn ⇒ ok.
         assert!(validate_text_for_platform("instagram", "whatever").is_ok());
+    }
+
+    fn params(text: &str, title: Option<&str>) -> MarketingPublishParams {
+        MarketingPublishParams {
+            text: text.to_string(),
+            title: title.map(str::to_string),
+            account_id: Some(1),
+            file_path: None,
+        }
+    }
+
+    #[test]
+    fn youtube_init_body_uses_title_or_truncated_text() {
+        // Có tiêu đề ⇒ dùng nguyên văn, text làm mô tả.
+        let body = youtube_init_body(&params("mô tả", Some("Tiêu đề video")));
+        assert_eq!(body["snippet"]["title"], "Tiêu đề video");
+        assert_eq!(body["snippet"]["description"], "mô tả");
+        assert_eq!(body["status"]["privacyStatus"], "private");
+
+        // Thiếu tiêu đề ⇒ cắt phần đầu text làm tiêu đề (API yêu cầu title).
+        let dai = "n".repeat(200);
+        let body = youtube_init_body(&params(&dai, None));
+        assert_eq!(body["snippet"]["title"].as_str().map(str::len), Some(100));
+    }
+
+    #[test]
+    fn video_content_type_maps_known_extensions() {
+        assert_eq!(video_content_type("videos/clip.mp4"), "video/mp4");
+        assert_eq!(video_content_type("a/b.MOV"), "video/quicktime");
+        assert_eq!(video_content_type("clip.webm"), "video/webm");
+        assert_eq!(video_content_type("clip.mkv"), "video/x-matroska");
+        // Đuôi lạ ⇒ mặc định mp4 (nền tảng tự từ chối nếu sai).
+        assert_eq!(video_content_type("clip.xyz"), "video/mp4");
+        assert_eq!(video_content_type("không có đuôi"), "video/mp4");
     }
 }
