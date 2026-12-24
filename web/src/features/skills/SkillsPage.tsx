@@ -18,7 +18,7 @@ import { useI18n } from "@/i18n";
  *
  * Mỗi `Panel` tự `max-h-[calc(100svh_-_16rem)] flex-col` (khớp padding + header của
  * `PageShell`), nội dung dài nằm trong `div.min-h-0.flex-1.overflow-y-auto` để
- * cuộn **độc lập bên trong khung** thay vì làm cả trang phattern. Cùng mẫu với
+ * cuộn **độc lập bên trong khung** thay vì làm cả trang phình. Cùng mẫu với
  * `FilesPage` / `MemoryList`.
  */
 export function SkillsPage() {
@@ -67,10 +67,10 @@ export function SkillsPage() {
           </div>
         </Panel>
 
-        {/* Nội dung skill (phải) và skill nháp — cột này cuộn làm một khi cả hai
-            panel cùng cao hơn viewport. Mỗi panel giữ chiều cao tự nhiên, nội dung
-            dài cuộn trong cột thay vì đẩy cả trang. */}
-        <div className="flex flex-col gap-6 max-h-[calc(100svh_-_16rem)] overflow-y-auto">
+        {/* Nội dung skill (phải) và skill nháp — mỗi panel tự bó chiều cao trong
+            cột (flex min-h-0) và cuộn BÊN TRONG khung của mình (quy tắc 12.1):
+            không có scrollbar cấp cột, mỗi panel một thanh riêng. */}
+        <div className="flex min-h-0 flex-col gap-6 max-h-[calc(100svh_-_16rem)]">
           {name ? (
             <SkillDetail name={name} />
           ) : (
@@ -92,24 +92,28 @@ function SkillDrafts() {
   const mutationError = approve.error ?? reject.error;
 
   return (
-    <Panel className="border-dashed flex flex-col min-h-0">
-      <h2 className="font-semibold">{t("skills.draftsTitle")}</h2>
+    <Panel className="flex min-h-0 shrink flex-col border-dashed">
+      <h2 className="shrink-0 font-semibold">{t("skills.draftsTitle")}</h2>
       {drafts.isPending ? <LoadingState label={t("common.loading")} /> : null}
       {drafts.isError ? <ErrorState onRetry={() => void drafts.refetch()} /> : null}
       {mutationError ? (
-        <p role="alert" className="mt-3 text-sm text-destructive">
+        <p role="alert" className="mt-3 shrink-0 text-sm text-destructive">
           {t("skills.draftActionError")}
         </p>
       ) : null}
       {drafts.data?.drafts.length ? (
-        <div role="status" className="mt-3 rounded-lg border border-need bg-need/10 p-3 text-sm text-need">
+        <div
+          role="status"
+          className="mt-3 shrink-0 rounded-lg border border-need bg-need/10 p-3 text-sm text-need"
+        >
           {t("skills.draftsNewNotification")}
         </div>
       ) : null}
       {drafts.data?.drafts.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{t("skills.draftsEmpty")}</p>
+        <p className="mt-2 shrink-0 text-sm text-muted-foreground">{t("skills.draftsEmpty")}</p>
       ) : null}
-      <div className="mt-4 space-y-5">
+      {/* Danh sách nháp dài ⇒ cuộn bên trong panel, panel không phình. */}
+      <div className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
         {drafts.data?.drafts.map((draft) => (
           <article key={draft.id} className="rounded-lg border border-border p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -156,8 +160,10 @@ function SkillDrafts() {
 function SkillDetail({ name }: { name: string }) {
   const { t } = useI18n();
   const skill = useSkill(name);
+  // flex-1: chiếm phần chiều cao còn lại của cột (min-h-0 cho phép co) — nội dung
+  // skill dài cuộn trong div bên dưới, panel không đẩy cột phình.
   return (
-    <Panel className="flex flex-col min-h-0">
+    <Panel className="flex min-h-0 flex-1 flex-col">
       {skill.isPending ? <LoadingState label={t("common.loading")} /> : null}
       {skill.isError ? <ErrorState onRetry={() => void skill.refetch()} /> : null}
       {skill.data ? (
