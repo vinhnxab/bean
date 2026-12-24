@@ -269,9 +269,12 @@ impl SafeHttpClient {
         validate_url(final_url.as_str())?;
         let status = response.status();
         if !status.is_success() {
+            // Đọc body lỗi (giới hạn chặt) để caller biết lý do — API nền tảng
+            // (YouTube Data API) trả JSON giải thích vì sao request bị từ chối.
+            let error_body = read_error_body(&mut response).await;
             return Err(SsrfError::HttpStatus {
                 status: status.as_u16(),
-                body: None,
+                body: error_body,
             });
         }
         let content_type = response
@@ -283,6 +286,45 @@ impl SafeHttpClient {
         Ok(FetchedPage {
             url: final_url.to_string(),
             content_type,
+            body,
+        })
+    }
+
+    /// `POST` form-urlencoded **không kèm credential** (OAuth token endpoint).
+    /// URL luôn là hằng số trong code của caller — không nhận URL do model sinh
+    /// ra; mọi bảo đảm SSRF của [`Self::fetch`] giữ nguyên (validate URL,
+    /// resolver lọc IP, redirect kiểm lại từng bước, body giới hạn).
+    ///
+    /// # Errors
+    /// Như [`Self::fetch`]; kèm body lỗi để caller đọc `error`/`error_description`
+    /// của Google (ví dụ `invalid_grant` khi refresh token bị thu hồi).
+    pub async fn post_form(
+        &self,
+        raw_url: &str,
+        form: &[(&str, &str)],
+    ) -> Result<FetchedPage, SsrfError> {
+        let url = validate_url(raw_url)?;
+        let mut response = self
+            .client
+            .post(url)
+            .form(form)
+            .send()
+            .await
+            .map_err(map_request_error)?;
+        let final_url = response.url().clone();
+        validate_url(final_url.as_str())?;
+        let status = response.status();
+        if !status.is_success() {
+            let error_body = read_error_body(&mut response).await;
+            return Err(SsrfError::HttpStatus {
+                status: status.as_u16(),
+                body: error_body,
+            });
+        }
+        let body = read_body_limited(&mut response, self.max_body_bytes).await?;
+        Ok(FetchedPage {
+            url: final_url.to_string(),
+            content_type: None,
             body,
         })
     }

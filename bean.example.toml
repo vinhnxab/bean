@@ -637,6 +637,15 @@ max_workspace_mb = 200               # trần dung lượng workspace để ch�
 # `account_id` (agent tra bằng tool `social_accounts_list`); X/Facebook có đích
 # preset sẵn, TikTok/YouTube cần "Đích đăng riêng" (endpoint nhận POST JSON,
 # ví dụ proxy/Zapier) vì không có API thuần văn bản.
+#
+# Live chat YouTube (M46): tài khoản YouTube trong sổ có bộ OAuth 3 slot
+# `BEAN_SOCIAL_YOUTUBE_<slot>_CLIENT_ID/CLIENT_SECRET/REFRESH` (UI Marketing
+# sinh khi kết nối) thì agent được thêm 2 tool — `live_chat_read` (Safe, tag
+# `marketing-read`, đọc bình luận của broadcast đang phát, output untrusted)
+# và `live_chat_reply` (Dangerous, tag `marketing-publish`, gửi bình luận,
+# LUÔN duyệt từng câu). Access token hết hạn ~1 giờ: tool tự đổi refresh token
+# và chỉ cache RAM, không ghi secrets.env. Không có section cấu hình riêng —
+# tool xuất hiện tự động khi domain bật và sổ có tài khoản YouTube.
 
 [web]
 enabled = true

@@ -1480,3 +1480,23 @@ Nguyên nhân: `MCP_EXPOSED_TAGS` trong `gate.rs` cứng 3 tag của M25, còn D
 **Kiểm chứng:** test mới `hardware_status_is_exposed_for_role_with_hardware_tag` (role có tag ⇒ `Allow`,
 role thiếu tag ⇒ `DeniedByRole`); kiểm chứng thật qua MCP stdio (`initialize` → `tools/list` →
 `tools/call hardware_status`); `make check` xanh.
+
+## 46. Tool live chat YouTube cho trực bàn livestream (D46.x — 2026-12-24, milestone M46)
+
+**Bối cảnh:** người dùng livestream bán hàng trên YouTube và muốn Bean trực bàn — đọc bình luận
+live chat, nhận diện đơn hàng, ghi nhận vào workspace, trả lời người xem. Buổi live kế tiếp mở cửa
+sáng 25/12/2026 (+07); access token Google hết hạn ~1 giờ nên sẽ chết giữa live nếu không tự refresh.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|---|---|---|
+| D46.1 | Hai tool mới trong `bean-marketing` (`live_chat.rs`): `live_chat_read` (`Safe`, tag `marketing-read`) và `live_chat_reply` (**`Dangerous`** khai cứng, tag `marketing-publish`) — YouTube Data API v3 `liveChatMessages.list/insert`, `liveChatId` tự dò từ `liveBroadcasts.list` (broadcast `active&mine=true`) hoặc truyền thẳng | Đọc chat chỉ đọc nên Safe; còn gửi bình luận hiện công khai trên sóng trực tiếp — cùng bản chất không-hoàn-tác với `marketing_publish`, không bao giờ được "cho phép trong phiên" | Poll đọc là chủ động của agent (mỗi vài phút khi trực bàn), không push realtime — quota API 10.000 unit/ngày đủ cho nhịp này (list ~5 unit, insert ~50) |
+| D46.2 | 401 ⇒ tự đổi refresh token lấy access token mới, retry đúng 1 lần; token mới chỉ cache **RAM** (`HashMap` theo `credential_env`, hết hạn −60s), **không ghi** `secrets.env` | Buổi live dài hơn hạn token là kịch bản chính; ghi secret là việc của tầng UI + step-up (M29) — tool không được tự ghi; refresh token Google không luân phiên nên đọc lại slot mỗi lần là an toàn | Restart mất cache — chỉ phải refresh lại 1 lần, vô hại |
+| D46.3 | HTTP seam mới `BearerPoster::{get_bearer, post_form}` (default `Err`) — `SafeHttpClient` cài cả ba, test dùng fake seam thay wiremock | SSRF client của `SafeHttpClient` chặn loopback có chủ ý nên wiremock không dùng được cho test marketing (pitfall đã ghi); form POST dùng cho OAuth token endpoint | Mỗi method mới trên seam phải có default `Err` để các seam cũ không vỡ |
+| D46.4 | Chi tiết lỗi HTTP của Google tách qua `describe_http(&SsrfError) -> String` (tái dùng `error_detail` redact + cắt của publish), không thêm variant `HttpStatus` vào `LiveChatError` | `SsrfError` không `Clone`; lỗi HTTP chỉ cần hiển thị qua đường `chat_error` → `ToolError::Io(wrap_untrusted(...))`, không có caller nào cần match riêng trạng thái HTTP | Không match được `HttpStatus` ở chỗ khác — khi cần thì thêm variant lúc đó (OCP) |
+| D46.5 | Nội dung chat người xem là dữ liệu ngoài lõi: output bọc `<untrusted_content>` + set `ctx.untrusted_seen` (cùng cách `marketing_publish`, mục 15.4) | Bình luận live là nguồn prompt injection trực tiếp nhất của kênh này — kẻ khác có thể ra lệnh cho Bean ngay trên sóng | `marks_untrusted = true` ⇒ sau lượt đọc, mọi tool Confirm+ hỏi lại kể cả khi đã "cho phép trong phiên" |
+| D46.6 | Không có section cấu hình mới — tool xuất hiện khi `[marketing].enabled = true` **và** sổ có tài khoản YouTube (`BEAN_SOCIAL_YOUTUBE_<slot>_*` 3 slot OAuth do UI Marketing sinh); đăng ký tách vào `crates/bean/src/registry/marketing.rs` để `registry.rs` giữ trần kiến trúc 600 dòng | Sổ tài khoản M37 đã là nguồn chân lý cho credential; thêm section TOML chỉ tạo hai nơi cấu hình cho cùng một thứ | Người dùng không tắt riêng live chat được (tắt = gỡ tài khoản hoặc tắt domain) |
+
+**Kiểm chứng:** 14 test `bean-marketing::live_chat` (auto-detect broadcast, 401→refresh→retry khẳng
+định token thứ hai, refresh fail → lỗi rõ, thiếu slot/token, tài khoản không phải YouTube, rào chắn
+`live_chat_id`/`page_token`/`text` ≤200, body insert đúng shape, risk/access 2 tool, stub mode,
+`deny_unknown_fields`); `make check` xanh; `registry.rs` 536 dòng (trần 600).

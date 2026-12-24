@@ -17,12 +17,14 @@
 #![forbid(unsafe_code)]
 
 mod draft;
+mod live_chat;
 mod post;
 mod publish;
 mod queue;
 mod social;
 
 pub use draft::{MarketingDraftParams, marketing_draft};
+pub use live_chat::{LiveChatClient, LiveChatError, live_chat_read, live_chat_reply};
 pub use post::{
     SocialPostScheduleParams, SocialPostsListParams, social_post_schedule, social_posts_list,
 };

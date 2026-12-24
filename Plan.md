@@ -462,6 +462,8 @@ Việc cần làm:
 
 ### ✅ M45 — tool git chỉ đọc + skill review-code — **ĐÃ LÀM (D42, 2026-12-18)**: nhóm tool `git` (`git_status`/`git_diff`, Safe, tag `dev-read`, argv cố định, path jail, output untrusted) + skill `review-code` — chi tiết `docs/decisions.md` mục 42.
 
+### ✅ M46 — live chat YouTube cho trực bàn livestream — **ĐÃ LÀM (D46, 2026-12-24)**: `live_chat_read` (Safe, tag `marketing-read`) + `live_chat_reply` (Dangerous, tag `marketing-publish`) trên YouTube Data API v3; tự refresh access token khi 401 (cache RAM, không ghi secrets.env); output chat người xem bọc untrusted — chi tiết `docs/decisions.md` mục 46.
+
 ---
 
 ## 6. Backlog — chưa có số milestone, chờ quyết định thêm

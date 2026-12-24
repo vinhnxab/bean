@@ -272,7 +272,7 @@ fn describe_publish_http(error: SsrfError) -> PublishError {
 /// `title`), Graph API (`error.message`), mảng lỗi v1.1 (`errors[0].message`),
 /// hoặc chuỗi thô đọc được. Chuỗi kết quả đã redact token-shaped text và nén
 /// khoảng trắng. JSON không có trường lỗi quen thuộc ⇒ `None` (không đoán mò).
-fn error_detail(body: &str) -> Option<String> {
+pub(crate) fn error_detail(body: &str) -> Option<String> {
     let trimmed = body.trim();
     if trimmed.is_empty() {
         return None;
@@ -313,7 +313,7 @@ fn json_error_detail(value: &serde_json::Value) -> Option<String> {
 }
 
 /// Cắt chuỗi ở ranh giới ký tự UTF-8, thêm `…` khi bị cắt.
-fn truncate_chars(text: &str, max: usize) -> String {
+pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_string();
     }
@@ -538,6 +538,26 @@ pub trait BearerPoster: Send + Sync {
     ) -> Result<FetchedPage, SsrfError> {
         Err(SsrfError::MethodNotSupported)
     }
+
+    /// `GET` JSON kèm Bearer (YouTube Data API — `live_chat_read`). Mặc định:
+    /// seam này không hỗ trợ — bản giả test cũ chỉ cần cài `post_bearer`.
+    async fn get_bearer(
+        &self,
+        _url: &str,
+        _token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        Err(SsrfError::MethodNotSupported)
+    }
+
+    /// `POST` form-urlencoded không kèm credential — chỉ dùng cho OAuth token
+    /// endpoint (URL hằng số trong code, không phải đầu vào của model).
+    async fn post_form(
+        &self,
+        _url: &str,
+        _form: &[(&str, &str)],
+    ) -> Result<FetchedPage, SsrfError> {
+        Err(SsrfError::MethodNotSupported)
+    }
 }
 
 /// Bản production: ủy thác toàn bộ cho [`SafeHttpClient`] — mọi bảo đảm SSRF
@@ -592,6 +612,14 @@ impl BearerPoster for SafePoster {
     ) -> Result<FetchedPage, SsrfError> {
         self.0.delete_bearer(url, token).await
     }
+
+    async fn get_bearer(&self, url: &str, token: &SecretString) -> Result<FetchedPage, SsrfError> {
+        self.0.fetch_bearer(url, token).await
+    }
+
+    async fn post_form(&self, url: &str, form: &[(&str, &str)]) -> Result<FetchedPage, SsrfError> {
+        self.0.post_form(url, form).await
+    }
 }
 
 /// Client đăng nội dung: `POST` JSON kèm `Authorization: Bearer`.
@@ -612,10 +640,11 @@ pub struct PublishClient {
 
 /// Nguồn dữ liệu cho đường sổ tài khoản: store đọc tài khoản, resolver lấy token
 /// **mỗi lần gọi** (không cache — token thêm qua UI sau khi start phải thấy).
+/// `pub(crate)` để `live_chat.rs` tái dùng cùng nguồn cho tool live chat.
 #[derive(Clone)]
-struct AccountSources {
-    store: Arc<dyn Store>,
-    resolve_token: TokenResolver,
+pub(crate) struct AccountSources {
+    pub(crate) store: Arc<dyn Store>,
+    pub(crate) resolve_token: TokenResolver,
 }
 
 impl std::fmt::Debug for PublishClient {
@@ -684,6 +713,13 @@ impl PublishClient {
     pub fn is_configured(&self) -> bool {
         let legacy = self.base_url.is_some() && self.key.is_some() && self.http.is_some();
         legacy || self.accounts.is_some()
+    }
+
+    /// Seam HTTP bên trong — cho tool dùng chung nguồn (`live_chat_read`/
+    /// `live_chat_reply` tái dùng đúng client an toàn đã dựng lúc khởi động).
+    #[must_use]
+    pub fn http(&self) -> Option<Arc<dyn BearerPoster>> {
+        self.http.clone()
     }
 
     /// Đăng nội dung; trả phản hồi của nền tảng để model biết đã thành công hay chưa.
