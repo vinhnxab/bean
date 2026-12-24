@@ -382,7 +382,8 @@ export const vi = {
   "live.errorStreamerDown": "Dịch vụ livestream không phản hồi — nhắn bean khởi động bean-streamer.",
   "live.errorInvalidOffer": "Không tạo được phiên stream (offer không hợp lệ) — thử tải lại trang.",
   "live.errorBusy": "Đã có livestream khác đang chạy — dừng nó trước (hoặc nhắn bean dừng giúp).",
-  "live.errorConnectionLost": "Mất kết nối tới bean-streamer — chờ vài giây để dọn phiên rồi bấm Thử lại.",
+  "live.errorConnectionLost":
+    "Mất kết nối tới bean-streamer — chờ vài giây để dọn phiên rồi bấm lại Dùng camera hoặc Chia sẻ màn hình.",
   "live.errorGeneric": "Không bắt đầu được livestream — thử lại hoặc nhắn bean kiểm tra dịch vụ.",
   // --- Marketing — sổ tài khoản mạng xã hội (M37) --------------------------
   "marketing.title": "Marketing",

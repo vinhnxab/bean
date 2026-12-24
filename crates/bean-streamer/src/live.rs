@@ -292,6 +292,11 @@ async fn spawn_ffmpeg(
         .arg("-hide_banner")
         .arg("-loglevel")
         .arg("error")
+        // Annex B qua stdin không mang timestamp; nếu không gán wallclock thì
+        // demuxer h264 gán CFR (mặc định 25fps) → camera/WebRTC VFR phát lệch
+        // tốc độ: giật lag và delay tích tụ dần.
+        .arg("-use_wallclock_as_timestamps")
+        .arg("1")
         .arg("-f")
         .arg("h264")
         .arg("-i")

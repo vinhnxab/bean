@@ -378,7 +378,7 @@ export const en: Record<MessageKey, string> = {
   "live.errorStreamerDown": "The livestream service is not responding — ask bean to start bean-streamer.",
   "live.errorInvalidOffer": "Could not start a streaming session (invalid offer) — try reloading the page.",
   "live.errorConnectionLost":
-    "The connection to bean-streamer dropped — wait a few seconds for cleanup, then press Retry.",
+    "The connection to bean-streamer dropped — wait a few seconds for cleanup, then start again with Use camera or Share screen.",
   "live.errorGeneric": "Cannot start the livestream — retry, or ask bean to check the service.",
   "live.errorBusy": "Another livestream is already running — stop it first (or ask bean to stop it).",
   // --- Marketing — social account registry (M37) ---------------------------
