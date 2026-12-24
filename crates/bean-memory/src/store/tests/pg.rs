@@ -525,17 +525,24 @@ mod hybrid {
         }
     }
 
-    /// Cột `embedding` có trên DB test không? (pgvector chưa cài ⇒ skip vector test)
+    /// Cột `embedding` có trên DB test không? (pgvector chưa cài ⇒ skip vector test).
+    /// Không có PG ⇒ `false` (skip) — phải bọc timeout như `connect_locked()`: connect
+    /// trần là sqlx retry tới 30s rồi `PoolTimedOut` panic, làm đỏ CI runner không PG.
     async fn embedding_columns_present() -> bool {
         let url =
             std::env::var("BEAN_TEST_PG_URL").unwrap_or_else(|_| super::DEFAULT_URL.to_string());
+        let probe = tokio::time::timeout(Duration::from_secs(2), sqlx::PgPool::connect(&url)).await;
+        let Ok(Ok(pool)) = probe else {
+            eprintln!("pg-test: không có PG — bỏ qua kiểm tra cột embedding");
+            return false;
+        };
         sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS(SELECT 1 FROM information_schema.columns \
                  WHERE table_name = 'messages' AND column_name = 'embedding') \
              AND EXISTS(SELECT 1 FROM information_schema.columns \
                  WHERE table_name = 'memories' AND column_name = 'embedding')",
         )
-        .fetch_one(&sqlx::PgPool::connect(&url).await.unwrap())
+        .fetch_one(&pool)
         .await
         .unwrap_or(false)
     }
