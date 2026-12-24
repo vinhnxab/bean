@@ -3,7 +3,8 @@
 //! Kiểm tra offline: quyền file (`data.dir` 0700, secret/state 0600), key sai chỗ
 //! (`bean.toml`/`voice-state.json`/`~/.config/bean/env`), slot bị env che (so giá trị
 //! trong bộ nhớ, không in), biến proxy (K29), tiến trình Bean/port web (K27),
-//! `llm-state.json` ghi đè `bean.toml` (22.24), sandbox Docker, Chrome bản snap.
+//! `llm-state.json` ghi đè `bean.toml` (22.24), sandbox Docker, Chrome bản snap,
+//! ffmpeg cho livestream (`[live]` bật — D34).
 //!
 //! `--online` (opt-in): request tối thiểu tới LLM, ElevenLabs (voice api), Telegram
 //! getMe và web search. Lỗi mạng/token luôn redact URL — Telegram có token trong URL,
@@ -143,6 +144,7 @@ pub async fn run(online: bool, config_path: Option<&Path>) -> anyhow::Result<i32
     check_voice_setup(&config, &data_dir, &mut findings);
     check_sandbox(&config, &mut findings);
     check_chrome(&config, &mut findings);
+    check_live_ffmpeg(&config, &mut findings);
     if online {
         online_checks(&config, &data_dir, &mut findings).await;
     }
@@ -710,6 +712,37 @@ fn check_chrome(config: &Config, findings: &mut Vec<Finding>) {
 }
 
 // ---------------------------------------------------------------------------
+// Livestream: ffmpeg là phụ thuộc host của bean-streamer (D34)
+// ---------------------------------------------------------------------------
+
+/// ffmpeg chỉ được dùng bởi nhánh live push (`live.rs` spawn bằng tên trống,
+/// resolve qua PATH của tiến trình bean-streamer) — relay camera thuần Rust
+/// không cần. Nên chỉ check khi `[live].enabled`: tắt thì không báo noise.
+fn check_live_ffmpeg(config: &Config, findings: &mut Vec<Finding>) {
+    if !config.live.enabled {
+        return;
+    }
+    live_ffmpeg_finding(which_in_path("ffmpeg"), findings);
+}
+
+fn live_ffmpeg_finding(found: Option<PathBuf>, findings: &mut Vec<Finding>) {
+    match found {
+        Some(path) => findings.push(Finding::ok(format!(
+            "livestream: ffmpeg tìm thấy ({})",
+            path.display()
+        ))),
+        None => findings.push(
+            Finding::error(
+                "[live] bật nhưng không thấy ffmpeg trên PATH — mọi lần push RTMPS chết khi spawn (D34)",
+            )
+            .with_hint(
+                "sudo apt install -y ffmpeg (Debian/Ubuntu) hoặc đặt ffmpeg vào PATH của tiến trình bean-streamer",
+            ),
+        ),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Checks online (--online) — phần HTTP nằm ở `bean-settings::probe` (M29, một
 // nguồn sự thật cho cả REST `settings/test`); hàm dưới chỉ resolve secret rồi
 // gọi probe, không tự dựng request.
@@ -921,5 +954,37 @@ mod tests {
         let mut findings = Vec::new();
         check_file_mode(&path, 0o600, "secrets.env", &mut findings);
         assert!(matches!(findings[0].severity, Severity::Ok));
+    }
+
+    #[test]
+    fn live_ffmpeg_check_gates_on_enabled() {
+        let mut config = Config::default();
+        config.live.enabled = false;
+        let mut findings = Vec::new();
+        check_live_ffmpeg(&config, &mut findings);
+        assert!(
+            findings.is_empty(),
+            "[live] tắt thì không check ffmpeg: {findings:?}"
+        );
+    }
+
+    #[test]
+    fn live_ffmpeg_finding_maps_severity() {
+        let mut findings = Vec::new();
+        live_ffmpeg_finding(None, &mut findings);
+        assert!(matches!(findings[0].severity, Severity::Error));
+        assert!(
+            findings[0]
+                .hint
+                .as_deref()
+                .is_some_and(|hint| hint.contains("apt install")),
+            "hint phải gợi ý cách cài: {:?}",
+            findings[0].hint
+        );
+
+        findings.clear();
+        live_ffmpeg_finding(Some(PathBuf::from("/usr/bin/ffmpeg")), &mut findings);
+        assert!(matches!(findings[0].severity, Severity::Ok));
+        assert!(findings[0].message.contains("/usr/bin/ffmpeg"));
     }
 }
