@@ -51,3 +51,7 @@ web/*.mjs
 
 # Backup do lenh bean backup tao o thu muc hien tai - du lieu nguoi dung, khong commit
 bean-backup-*.tar.gz
+
+# Cert/key tu sinh (mediamtx TLS auto) - material nhay cam, khong bao gio commit
+auto.crt
+auto.key
