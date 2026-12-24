@@ -28,8 +28,8 @@ pub use post::{
 };
 pub use publish::MAX_UPLOAD_BYTES;
 pub use publish::{
-    BearerPoster, MarketingPublishParams, PublishClient, PublishError, TokenResolver, UploadMedia,
-    marketing_publish,
+    BearerPoster, MarketingPublishParams, PublishAction, PublishClient, PublishError,
+    TokenResolver, UploadMedia, marketing_publish,
 };
 pub use queue::{publish_due_once, run_post_queue_worker};
 pub use social::{SocialAccountsListParams, social_accounts_list};

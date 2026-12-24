@@ -17,7 +17,7 @@ use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-use crate::{MarketingPublishParams, PublishClient};
+use crate::{MarketingPublishParams, PublishAction, PublishClient};
 
 /// Thời gian ticks của worker (giây) — cân bằng giữa độ trễ đăng và tải CPU.
 const QUEUE_TICK_SECS: u64 = 30;
@@ -113,6 +113,8 @@ pub async fn publish_due_once(
             title: Some(post.title.clone()),
             account_id: Some(post.account_id),
             file_path: None,
+            action: PublishAction::default(),
+            post_id: None,
         };
 
         match client.publish(&params).await {

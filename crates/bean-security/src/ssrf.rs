@@ -110,6 +110,11 @@ pub enum SsrfError {
     /// cài upload sẽ trả lỗi này thay vì phải sửa).
     #[error("đường upload nhị phân không được seam HTTP này hỗ trợ")]
     UploadNotSupported,
+    /// Đường sửa/xoá bài (`PUT`/`DELETE` Bearer) không được seam HTTP này hỗ
+    /// trợ — giá trị mặc định của các method lifecycle trong trait `BearerPoster`
+    /// (bản giả test cũ không cài sẽ trả lỗi này thay vì phải sửa).
+    #[error("đường sửa/xoá bài (PUT/DELETE) không được seam HTTP này hỗ trợ")]
+    MethodNotSupported,
 }
 
 /// Response đã đọc an toàn, dùng bởi `web_fetch`.
@@ -429,6 +434,93 @@ impl SafeHttpClient {
         Ok(FetchedPage {
             url: final_url.to_string(),
             content_type: response_type,
+            body,
+        })
+    }
+
+    /// `PUT` JSON kèm `Authorization: Bearer` (M37 — sửa bài đã đăng, ví dụ
+    /// `PUT /youtube/v3/videos?part=snippet`). Mọi bảo đảm của [`Self::post_bearer`
+    /// ] giữ nguyên: URL qua [`validate_url`], resolver chống SSRF, redirect kiểm
+    /// lại từ bước, body giới hạn, token không bao giờ vào log.
+    ///
+    /// # Errors
+    /// Như [`Self::fetch`].
+    pub async fn put_bearer_json(
+        &self,
+        raw_url: &str,
+        payload: &Value,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        let url = validate_url(raw_url)?;
+        let mut response = self
+            .client
+            .put(url)
+            .bearer_auth(token.expose_secret())
+            .json(payload)
+            .send()
+            .await
+            .map_err(map_request_error)?;
+        let final_url = response.url().clone();
+        validate_url(final_url.as_str())?;
+        let status = response.status();
+        if !status.is_success() {
+            let error_body = read_error_body(&mut response).await;
+            return Err(SsrfError::HttpStatus {
+                status: status.as_u16(),
+                body: error_body,
+            });
+        }
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = read_body_limited(&mut response, self.max_body_bytes).await?;
+        Ok(FetchedPage {
+            url: final_url.to_string(),
+            content_type,
+            body,
+        })
+    }
+
+    /// `DELETE` kèm `Authorization: Bearer` (M37 — xoá bài đã đăng, ví dụ
+    /// `DELETE /{post-id}` của Graph API). Không có body request; nền tảng trả
+    /// `204`/`200` với body tuỳ ý (đọc trong giới hạn như mọi path khác).
+    ///
+    /// # Errors
+    /// Như [`Self::fetch`].
+    pub async fn delete_bearer(
+        &self,
+        raw_url: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        let url = validate_url(raw_url)?;
+        let mut response = self
+            .client
+            .delete(url)
+            .bearer_auth(token.expose_secret())
+            .send()
+            .await
+            .map_err(map_request_error)?;
+        let final_url = response.url().clone();
+        validate_url(final_url.as_str())?;
+        let status = response.status();
+        if !status.is_success() {
+            let error_body = read_error_body(&mut response).await;
+            return Err(SsrfError::HttpStatus {
+                status: status.as_u16(),
+                body: error_body,
+            });
+        }
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = read_body_limited(&mut response, self.max_body_bytes).await?;
+        Ok(FetchedPage {
+            url: final_url.to_string(),
+            content_type,
             body,
         })
     }

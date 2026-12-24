@@ -33,11 +33,30 @@ use schemars::JsonSchema;
 use secrecy::SecretString;
 use serde::Deserialize;
 
+/// Hành động trên bài đã đăng (M37.7): tạo mới (mặc định, hành vi cũ), sửa nội
+/// dung, hoặc xoá bài.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PublishAction {
+    /// Đăng bài mới (mặc định — hành vi `marketing_publish` từ M24/M37).
+    #[default]
+    Create,
+    /// Sửa nội dung bài đã đăng (`post_id` bắt buộc). Chỉ nền tảng có preset
+    /// lifecycle hỗ trợ: facebook (Graph `POST /{post-id}`), youtube (Data API
+    /// `PUT /videos?part=snippet`).
+    Edit,
+    /// Xoá bài đã đăng (`post_id` bắt buộc). Hỗ trợ: facebook, youtube, x
+    /// (`DELETE /2/tweets/{id}`).
+    Delete,
+}
+
 /// Tham số của `marketing_publish`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MarketingPublishParams {
     /// Nội dung cần đăng (văn bản thuần). Đường upload dùng làm mô tả video.
+    /// Bắt buộc cho `create`/`edit`; bỏ qua khi `delete`.
+    #[serde(default)]
     pub text: String,
     /// Tiêu đề/bài viết, tuỳ nền tảng (bỏ trống nếu không dùng). Đường upload
     /// YouTube: thiếu tiêu đề thì lấy phần đầu của `text`.
@@ -52,6 +71,16 @@ pub struct MarketingPublishParams {
     /// bỏ trống ⇒ đường text-only như cũ.
     #[serde(default)]
     pub file_path: Option<String>,
+    /// Hành động: `create` (mặc định) | `edit` | `delete`. `edit`/`delete` cần
+    /// `post_id` của bài đã đăng và chỉ chạy theo **preset** nền tảng (bỏ qua
+    /// endpoint tuỳ chỉnh).
+    #[serde(default)]
+    pub action: PublishAction,
+    /// ID của bài đã đăng (trả về từ lần `create` trước, ví dụ
+    /// `pageid_postid` của Facebook, video id của YouTube). Bắt buộc khi
+    /// `action` là `edit`/`delete`.
+    #[serde(default)]
+    pub post_id: Option<String>,
 }
 
 /// Trần độ dài nội dung đăng (ký tự) — nhiều nền tảng chặn bài quá dài.
@@ -132,6 +161,31 @@ pub enum PublishError {
         /// Trần cho phép (byte).
         limit: usize,
     },
+    /// `action = edit/delete` nhưng thiếu `post_id` — tool từ chối trước khi
+    /// gọi mạng (nền tảng không đoán được ý người dùng).
+    #[error("thiếu post_id của bài đã đăng — lấy từ phản hồi của lần đăng trước")]
+    PostIdRequired,
+    /// `post_id` chứa ký tự không hợp lệ — chặn trước khi nối vào URL (phòng
+    /// thủ: post_id là đầu vào của model, không được chứa ký tự URL/path).
+    #[error("post_id chỉ được chứa chữ, số, `_` và `-` (tối đa 128 ký tự): `{0}`")]
+    PostIdInvalid(String),
+    /// Nền tảng/chế độ không có đường sửa bài: x không có API edit công khai,
+    /// tiktok không cho sửa bài qua API, và endpoint tuỳ chỉnh/legacy là đích
+    /// proxy text không biết lifecycle.
+    #[error("nền tảng `{platform}` chưa hỗ trợ sửa bài — hiện chỉ facebook và youtube có preset")]
+    EditUnsupported {
+        /// Nền tảng/chế độ bị từ chối.
+        platform: String,
+    },
+    /// Nền tảng/chế độ không có đường xoá bài (tiktok không cho xoá qua API;
+    /// endpoint tuỳ chỉnh/legacy là đích proxy text không biết lifecycle).
+    #[error(
+        "nền tảng `{platform}` chưa hỗ trợ xoá bài — hiện chỉ facebook, youtube và x có preset"
+    )]
+    DeleteUnsupported {
+        /// Nền tảng/chế độ bị từ chối.
+        platform: String,
+    },
 }
 
 impl PublishError {
@@ -158,9 +212,33 @@ impl PublishError {
             Self::Store(_) => Cow::Borrowed("store_error"),
             Self::UploadUnsupported { .. } => Cow::Borrowed("upload_unsupported"),
             Self::FileTooLarge { .. } => Cow::Borrowed("file_too_large"),
+            Self::PostIdRequired => Cow::Borrowed("post_id_required"),
+            Self::PostIdInvalid(_) => Cow::Borrowed("post_id_invalid"),
+            Self::EditUnsupported { .. } => Cow::Borrowed("edit_unsupported"),
+            Self::DeleteUnsupported { .. } => Cow::Borrowed("delete_unsupported"),
         }
     }
 }
+
+/// Kiểm tra `post_id` từ model trước khi nối vào URL của nền tảng: chỉ chữ,
+/// số, `_` và `-` (đủ cho Facebook `pageid_postid`, YouTube video id, X tweet
+/// id); giới hạn chiều dài phòng post_id khổng lồ làm phình URL. Đây là rào
+/// chắn ký tự — không phải kiểm tra bài tồn tại (nền tảng tự trả lỗi 404).
+fn validate_post_id(post_id: &str) -> Result<(), PublishError> {
+    let id = post_id.trim();
+    if id.is_empty()
+        || id.chars().count() > MAX_POST_ID_CHARS
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(PublishError::PostIdInvalid(id.to_string()));
+    }
+    Ok(())
+}
+
+/// Trần chiều dài `post_id` (ký tự) — ID thực tế ngắn nhất là YouTube 11 ký tự.
+const MAX_POST_ID_CHARS: usize = 128;
 
 /// Thông báo khi chưa cấu hình — nói rõ **chưa có gì được đăng**.
 const STUB_NOTICE: &str = "\
@@ -318,24 +396,44 @@ fn platform_preset(platform: &str, handle: &str) -> Result<(String, String), Pub
 const YOUTUBE_UPLOAD_INIT_URL: &str =
     "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
 
+/// URL sửa snippet video YouTube Data API v3 (`action = edit`) — `id` nằm trong
+/// body JSON nên URL không chứa dữ liệu của model.
+const YOUTUBE_EDIT_URL: &str = "https://youtube.googleapis.com/youtube/v3/videos?part=snippet";
+
+/// `post_id` bắt buộc cho `action = edit/delete` — trim rồi kiểm rào chắn ký tự.
+fn required_post_id(params: &MarketingPublishParams) -> Result<&str, PublishError> {
+    let post_id = params
+        .post_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .ok_or(PublishError::PostIdRequired)?;
+    validate_post_id(post_id)?;
+    Ok(post_id)
+}
+
 /// Trần ký tự tiêu đề video của YouTube — dùng khi cắt `text` làm tiêu đề mặc định.
 const YOUTUBE_TITLE_MAX_CHARS: usize = 100;
 
-/// Body metadata của bước khởi tạo resumable upload YouTube: `text` là mô tả,
-/// `title` (hoặc phần đầu `text`) là tiêu đề bắt buộc của API.
-fn youtube_init_body(params: &MarketingPublishParams) -> serde_json::Value {
-    let title = params
+/// Tiêu đề video YouTube: `title` nếu có,otherwise phần đầu của `text` (cắt
+/// theo ký tự, không `…` — trần 100 ký tự của YouTube là cứng).
+fn youtube_title(params: &MarketingPublishParams) -> String {
+    params
         .title
         .as_deref()
         .map(str::trim)
         .filter(|title| !title.is_empty())
         .map_or_else(
-            // Cắt theo ký tự (không `…` — trần 100 ký tự của YouTube là cứng).
             || params.text.chars().take(YOUTUBE_TITLE_MAX_CHARS).collect(),
             str::to_string,
-        );
+        )
+}
+
+/// Body metadata của bước khởi tạo resumable upload YouTube: `text` là mô tả,
+/// `title` (hoặc phần đầu `text`) là tiêu đề bắt buộc của API.
+fn youtube_init_body(params: &MarketingPublishParams) -> serde_json::Value {
     serde_json::json!({
-        "snippet": { "title": title, "description": params.text },
+        "snippet": { "title": youtube_title(params), "description": params.text },
         // Mặc định an toàn: video vào chế độ private — admin xem/đổi trạng thái
         // trong YouTube Studio thay vì bean tự công khai video không hoàn tác.
         "status": { "privacyStatus": "private" }
@@ -417,6 +515,29 @@ pub trait BearerPoster: Send + Sync {
     ) -> Result<FetchedPage, SsrfError> {
         Err(SsrfError::UploadNotSupported)
     }
+
+    /// Sửa bài đã đăng: `PUT` JSON kèm Bearer (YouTube Data API `PUT /videos`).
+    /// Mặc định: seam này không hỗ trợ lifecycle (`SsrfError::MethodNotSupported`)
+    /// — bản giả test cũ chỉ cần cài `post_bearer` như trước; production
+    /// ([`SafePoster`]) và bản giả lifecycle cài đè.
+    async fn put_bearer_json(
+        &self,
+        _url: &str,
+        _payload: &serde_json::Value,
+        _token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        Err(SsrfError::MethodNotSupported)
+    }
+
+    /// Xoá bài đã đăng: `DELETE` kèm Bearer (Graph API `DELETE /{post-id}`,
+    /// X `DELETE /2/tweets/{id}`). Mặc định: như trên — không hỗ trợ.
+    async fn delete_bearer(
+        &self,
+        _url: &str,
+        _token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        Err(SsrfError::MethodNotSupported)
+    }
 }
 
 /// Bản production: ủy thác toàn bộ cho [`SafeHttpClient`] — mọi bảo đảm SSRF
@@ -453,6 +574,23 @@ impl BearerPoster for SafePoster {
         self.0
             .put_bearer_binary(url, body, content_type, token)
             .await
+    }
+
+    async fn put_bearer_json(
+        &self,
+        url: &str,
+        payload: &serde_json::Value,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        self.0.put_bearer_json(url, payload, token).await
+    }
+
+    async fn delete_bearer(
+        &self,
+        url: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        self.0.delete_bearer(url, token).await
     }
 }
 
@@ -598,6 +736,113 @@ impl PublishClient {
         String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)
     }
 
+    /// Sửa bài đã đăng (M37.7 — `action = edit`): chỉ đường sổ tài khoản, chỉ
+    /// preset nền tảng có API lifecycle (facebook POST, youtube PUT). Nội dung
+    /// mới là `params.text` (YouTube: `title` tuỳ chọn).
+    ///
+    /// # Errors
+    /// [`PublishError::PostIdRequired`] khi thiếu `post_id`, [`PublishError::
+    /// PostIdInvalid`] khi `post_id` chứa ký tự lạ, [`PublishError::
+    /// EditUnsupported`] khi nền tảng/đường gọi không có API sửa bài, cùng các
+    /// lỗi như [`Self::publish`].
+    pub async fn edit_post(&self, params: &MarketingPublishParams) -> Result<String, PublishError> {
+        let post_id = required_post_id(params)?;
+        let Some(id) = params.account_id else {
+            return Err(PublishError::EditUnsupported {
+                platform: "legacy ([marketing].base_url)".to_string(),
+            });
+        };
+        let (sources, account, http) = self.enabled_account(id).await?;
+        if !account.endpoint.trim().is_empty() {
+            return Err(PublishError::EditUnsupported {
+                platform: format!("{} (endpoint tuỳ chỉnh)", account.platform),
+            });
+        }
+        let token = (sources.resolve_token)(&account.credential_env)
+            .ok_or_else(|| PublishError::MissingToken(account.credential_env.clone()))?;
+        match account.platform.as_str() {
+            // Graph API: cập nhật bài = POST cùng URL chi tiết bài, body `message`.
+            "facebook" => {
+                let url = format!("https://graph.facebook.com/v21.0/{post_id}");
+                let body = serde_json::json!({ "message": params.text });
+                let page = http
+                    .post_bearer(&url, &body, &token)
+                    .await
+                    .map_err(describe_publish_http)?;
+                String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)
+            }
+            // Data API v3: cập nhật snippet = PUT với `id` trong body.
+            "youtube" => {
+                let body = serde_json::json!({
+                    "id": post_id,
+                    "snippet": { "title": youtube_title(params), "description": params.text }
+                });
+                let page = http
+                    .put_bearer_json(YOUTUBE_EDIT_URL, &body, &token)
+                    .await
+                    .map_err(describe_publish_http)?;
+                String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)
+            }
+            other => Err(PublishError::EditUnsupported {
+                platform: other.to_string(),
+            }),
+        }
+    }
+
+    /// Xoá bài đã đăng (M37.7 — `action = delete`): chỉ đường sổ tài khoản, chỉ
+    /// preset nền tảng có API xoá (facebook, youtube, x). Phản hồi rỗng (204)
+    /// được thay bằng thông báo rõ để model không tưởng thất bại.
+    ///
+    /// # Errors
+    /// [`PublishError::PostIdRequired`] / [`PublishError::PostIdInvalid`] /
+    /// [`PublishError::DeleteUnsupported`] như trên, cùng các lỗi như
+    /// [`Self::publish`].
+    pub async fn delete_post(
+        &self,
+        params: &MarketingPublishParams,
+    ) -> Result<String, PublishError> {
+        let post_id = required_post_id(params)?;
+        let Some(id) = params.account_id else {
+            return Err(PublishError::DeleteUnsupported {
+                platform: "legacy ([marketing].base_url)".to_string(),
+            });
+        };
+        let (sources, account, http) = self.enabled_account(id).await?;
+        if !account.endpoint.trim().is_empty() {
+            return Err(PublishError::DeleteUnsupported {
+                platform: format!("{} (endpoint tuỳ chỉnh)", account.platform),
+            });
+        }
+        let token = (sources.resolve_token)(&account.credential_env)
+            .ok_or_else(|| PublishError::MissingToken(account.credential_env.clone()))?;
+        let url = match account.platform.as_str() {
+            // Graph API: xoá bài = DELETE trên URL chi tiết bài, trả `{success:true}`.
+            "facebook" => format!("https://graph.facebook.com/v21.0/{post_id}"),
+            // Data API v3: xoá video = DELETE `/videos?id=…`, trả 204 body rỗng.
+            "youtube" => format!("https://youtube.googleapis.com/youtube/v3/videos?id={post_id}"),
+            // X API v2: xoá tweet = DELETE `/2/tweets/{id}`, trả body JSON.
+            "x" => format!("https://api.x.com/2/tweets/{post_id}"),
+            other => {
+                return Err(PublishError::DeleteUnsupported {
+                    platform: other.to_string(),
+                });
+            }
+        };
+        let page = http
+            .delete_bearer(&url, &token)
+            .await
+            .map_err(describe_publish_http)?;
+        let body = String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)?;
+        if body.trim().is_empty() {
+            // Nền tảng trả 204 không body — nói rõ đã xoá để model không đoán.
+            Ok(format!(
+                "Đã xoá bài {post_id} (nền tảng trả phản hồi rỗng)."
+            ))
+        } else {
+            Ok(body)
+        }
+    }
+
     /// Đường M37: tài khoản từ sổ, token resolve lúc gọi, đích theo preset/endpoint.
     /// Có `media` ⇒ đường resumable upload YouTube (bỏ qua endpoint tuỳ chỉnh —
     /// đích riêng của tài khoản là proxy text, không nhận PUT video).
@@ -607,19 +852,7 @@ impl PublishClient {
         params: &MarketingPublishParams,
         media: Option<UploadMedia>,
     ) -> Result<String, PublishError> {
-        let Some(sources) = self.accounts.as_ref() else {
-            return Err(PublishError::NotConfigured);
-        };
-        // Chỉ tài khoản đang bật — tắt là admin chủ ý rút kênh đăng.
-        let accounts = sources
-            .store
-            .list_social_accounts(true)
-            .await
-            .map_err(|error| PublishError::Store(error.to_string()))?;
-        let account: SocialAccount = accounts
-            .into_iter()
-            .find(|account| account.id == id)
-            .ok_or(PublishError::AccountNotFound(id))?;
+        let (sources, account, http) = self.enabled_account(id).await?;
 
         // Validate do dai noi dung theo moi nen tang (truoc khi goi mang).
         validate_text_for_platform(&account.platform, &params.text)?;
@@ -635,10 +868,6 @@ impl PublishClient {
         let token = (sources.resolve_token)(&account.credential_env)
             .ok_or_else(|| PublishError::MissingToken(account.credential_env.clone()))?;
 
-        let Some(http) = self.http.as_ref() else {
-            // Client dựng thất bại lúc khởi động (đã warn) — không thể đăng.
-            return Err(PublishError::NotConfigured);
-        };
         if let Some(media) = media {
             // Đường resumable upload: chỉ youtube có preset (endpoint riêng của
             // tài khoản là đích text, không nhận PUT video). Tran byte đã bị
@@ -680,6 +909,32 @@ impl PublishClient {
         String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)
     }
 
+    /// Resolve tài khoản đang bật + nguồn token + HTTP client dùng chung cho cả
+    /// ba hành động (publish/edit/delete). Tài khoản tắt là admin chủ ý rút kênh
+    /// ⇒ mọi hành động đều bị từ chối.
+    async fn enabled_account(
+        &self,
+        id: i64,
+    ) -> Result<(AccountSources, SocialAccount, Arc<dyn BearerPoster>), PublishError> {
+        let Some(sources) = self.accounts.as_ref() else {
+            return Err(PublishError::NotConfigured);
+        };
+        let accounts = sources
+            .store
+            .list_social_accounts(true)
+            .await
+            .map_err(|error| PublishError::Store(error.to_string()))?;
+        let account: SocialAccount = accounts
+            .into_iter()
+            .find(|account| account.id == id)
+            .ok_or(PublishError::AccountNotFound(id))?;
+        let Some(http) = self.http.as_ref() else {
+            // Client dựng thất bại lúc khởi động (đã warn) — không gọi mạng được.
+            return Err(PublishError::NotConfigured);
+        };
+        Ok((sources.clone(), account, Arc::clone(http)))
+    }
+
     /// Body JSON chung cho cả hai đường: trường nội dung + tiêu đề tuỳ chọn.
     fn build_body(&self, field: &str, params: &MarketingPublishParams) -> serde_json::Value {
         let mut body = serde_json::Map::new();
@@ -705,6 +960,8 @@ pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
         "Dang noi dung len cac nen tang marketing (Facebook, TikTok, YouTube, X...) \
          qua tai khoan trong so — dung social_accounts_list de lay account_id. \
          Co file_path ⇒ upload video YouTube (resumable 2 bước, video o che do private). \
+         action=edit/delete de sua/xoa bai da dang (can post_id tu lan dang truoc; \
+         edit: facebook + youtube; delete: facebook + youtube + x). \
          HANH DONG KHONG HOAN TAC — luon can xac nhan nguoi dung truoc khi chay."
     } else {
         "Dang noi dung len cac nen tang marketing (Facebook, TikTok, YouTube, X...). \
@@ -719,7 +976,8 @@ pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
             "properties": {
                 "text": {
                     "type": "string",
-                    "description": "Nội dung cần đăng (văn bản thuần)."
+                    "description": "Nội dung cần đăng (văn bản thuần). Bắt buộc với create và edit; \
+        bỏ qua khi delete."
                 },
                 "title": {
                     "type": "string",
@@ -727,17 +985,28 @@ pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
                 },
                 "account_id": {
                     "type": "integer",
-                    "description": "Đăng theo tài khoản trong sổ (lấy id từ social_accounts_list). \
-        Bỏ trống ⇒ dùng cấu hình toàn cục [marketing]."
+                    "description": "Tài khoản trong sổ (lấy id từ social_accounts_list). \
+        Bỏ trống ⇒ dùng cấu hình toàn cục [marketing] (chỉ create)."
                 },
                 "file_path": {
                     "type": "string",
                     "description": "Đường dẫn file video trong workspace (tương đối, ví dụ videos/clip.mp4). \
         Có file ⇒ upload video YouTube theo tài khoản youtube (resumable 2 bước; \
-        video vào chế độ private). Bỏ trống ⇒ đăng text như bình thường."
+        video vào chế độ private). Chỉ dùng với create."
+                },
+                "action": {
+                    "type": "string",
+                    "enum": ["create", "edit", "delete"],
+                    "description": "create (mặc định) = đăng bài mới; edit = sửa nội dung bài đã đăng; \
+        delete = xoá bài đã đăng. edit/delete cần post_id và chỉ chạy với preset nền tảng \
+        (edit: facebook, youtube; delete: facebook, youtube, x)."
+                },
+                "post_id": {
+                    "type": "string",
+                    "description": "ID của bài đã đăng (từ phản hồi của lần đăng trước, ví dụ \
+        'pageid_postid' của Facebook, video id của YouTube). Bắt buộc với edit/delete."
                 }
             },
-            "required": ["text"],
             "additionalProperties": false
         }),
     );
@@ -782,6 +1051,35 @@ impl Tool for MarketingPublishTool {
         let params: MarketingPublishParams =
             bean_tools::typed::deserialize_params(args, &self.spec.parameters)
                 .map_err(|err| ToolError::InvalidArgs(err.to_string()))?;
+        // file_path chỉ có nghĩa cho đường create (upload video) — các hành động
+        // lifecycle chỉnh nội dung bài text đã đăng, không nhận file.
+        if params.action != PublishAction::Create
+            && params
+                .file_path
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|p| !p.is_empty())
+        {
+            return Err(ToolError::InvalidArgs(
+                "file_path chỉ dùng khi đăng bài mới (create) — sửa/xoá bài không nhận file".into(),
+            ));
+        }
+        match params.action {
+            PublishAction::Create => self.call_create(ctx, &params).await,
+            PublishAction::Edit => self.call_lifecycle(ctx, &params, "edit").await,
+            PublishAction::Delete => self.call_lifecycle(ctx, &params, "delete").await,
+        }
+    }
+}
+
+impl MarketingPublishTool {
+    /// Đường `create`: hành vi M24/M37 nguyên vẹn — text bắt buộc, có thể kèm
+    /// file video upload resumable YouTube.
+    async fn call_create(
+        &self,
+        ctx: &ToolCtx,
+        params: &MarketingPublishParams,
+    ) -> Result<String, ToolError> {
         if params.text.trim().is_empty() {
             return Err(ToolError::InvalidArgs("nội dung rỗng".into()));
         }
@@ -799,26 +1097,60 @@ impl Tool for MarketingPublishTool {
             None => None,
             Some(path) => Some(self.read_upload_media(ctx, path).await?),
         };
-        match self.client.publish_with_media(&params, media).await {
+        match self.client.publish_with_media(params, media).await {
             Ok(response) => Ok(bean_tools::wrap_bounded(
                 &response,
                 bean_tools::MAX_WRAPPED_OUTPUT_CHARS,
             )),
             // Chế độ stub: KHÔNG gọi mạng, nói rõ để model không tưởng đã đăng thành công.
             Err(PublishError::NotConfigured) => Ok(STUB_NOTICE.to_string()),
-            Err(error) => {
-                // Bật cờ untrusted kể cả khi lỗi: đã chạm vào nguồn ngoài lõi (mục 15.4).
-                ctx.untrusted_seen
-                    .store(true, std::sync::atomic::Ordering::SeqCst);
-                Err(ToolError::Io(bean_tools::wrap_untrusted(
-                    &error.to_string(),
-                )))
-            }
+            Err(error) => Err(self.lifecycle_error(ctx, error)),
         }
     }
-}
 
-impl MarketingPublishTool {
+    /// Đường `edit`/`delete`: text chỉ bắt buộc với edit (delete bỏ qua), rồi
+    /// gọi đúng method của client.
+    async fn call_lifecycle(
+        &self,
+        ctx: &ToolCtx,
+        params: &MarketingPublishParams,
+        action: &str,
+    ) -> Result<String, ToolError> {
+        if action == "edit" {
+            if params.text.trim().is_empty() {
+                return Err(ToolError::InvalidArgs(
+                    "sửa bài cần nội dung mới (text) — không thể sửa thành rỗng".into(),
+                ));
+            }
+            if params.text.chars().count() > MAX_TEXT_CHARS {
+                return Err(ToolError::InvalidArgs(format!(
+                    "nội dung dài quá {MAX_TEXT_CHARS} ký tự — nhiều nền tảng chặn bài quá dài"
+                )));
+            }
+        }
+        let result = if action == "edit" {
+            self.client.edit_post(params).await
+        } else {
+            self.client.delete_post(params).await
+        };
+        match result {
+            Ok(response) => Ok(bean_tools::wrap_bounded(
+                &response,
+                bean_tools::MAX_WRAPPED_OUTPUT_CHARS,
+            )),
+            Err(PublishError::NotConfigured) => Ok(STUB_NOTICE.to_string()),
+            Err(error) => Err(self.lifecycle_error(ctx, error)),
+        }
+    }
+
+    /// Lỗi lifecycle/publish: bật cờ untrusted (đã chạm nguồn ngoài lõi, mục
+    /// 15.4) rồi bọc thông báo lỗi — lỗi nền tảng có thể chứa chỉ dẫn injection.
+    fn lifecycle_error(&self, ctx: &ToolCtx, error: PublishError) -> ToolError {
+        ctx.untrusted_seen
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        ToolError::Io(bean_tools::wrap_untrusted(&error.to_string()))
+    }
+
     /// Đọc file media từ workspace qua path jail (`ToolCtx.workspace`) — blocking
     /// I/O nên bọc `spawn_blocking` (mục 22.8). Đọc tối đa [`MAX_UPLOAD_BYTES`] + 1
     /// byte: dư 1 byte là có file lớn hơn trần ⇒ từ chối trước khi tốn bộ nhớ.
@@ -973,6 +1305,8 @@ mod tests {
             title: title.map(str::to_string),
             account_id: Some(1),
             file_path: None,
+            action: PublishAction::default(),
+            post_id: None,
         }
     }
 

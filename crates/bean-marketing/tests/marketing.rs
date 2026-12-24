@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bean_marketing::{
-    BearerPoster, MAX_UPLOAD_BYTES, MarketingPublishParams, PublishClient, PublishError,
-    TokenResolver, UploadMedia, marketing_draft, marketing_publish,
+    BearerPoster, MAX_UPLOAD_BYTES, MarketingPublishParams, PublishAction, PublishClient,
+    PublishError, TokenResolver, UploadMedia, marketing_draft, marketing_publish,
 };
 use bean_memory::traits::SocialStore as _;
 use bean_memory::{MemoryStore, NewSocialAccount, SocialAccountPatch, Store};
@@ -373,6 +373,7 @@ fn example_marketing_role_validates() {
 
 #[derive(Clone)]
 struct RecordedCall {
+    method: &'static str,
     url: String,
     payload: serde_json::Value,
     token: String,
@@ -395,6 +396,29 @@ impl FakePoster {
     fn recorded(&self) -> Vec<RecordedCall> {
         self.calls.lock().unwrap().clone()
     }
+
+    fn record(
+        &self,
+        method: &'static str,
+        url: &str,
+        payload: serde_json::Value,
+        token: &SecretString,
+    ) {
+        self.calls.lock().unwrap().push(RecordedCall {
+            method,
+            url: url.to_string(),
+            payload,
+            token: token.expose_secret().to_string(),
+        });
+    }
+
+    fn respond(&self, url: &str) -> FetchedPage {
+        FetchedPage {
+            url: url.to_string(),
+            content_type: Some("application/json".into()),
+            body: self.body.as_bytes().to_vec(),
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -405,16 +429,27 @@ impl BearerPoster for FakePoster {
         payload: &serde_json::Value,
         token: &SecretString,
     ) -> Result<FetchedPage, bean_security::SsrfError> {
-        self.calls.lock().unwrap().push(RecordedCall {
-            url: url.to_string(),
-            payload: payload.clone(),
-            token: token.expose_secret().to_string(),
-        });
-        Ok(FetchedPage {
-            url: url.to_string(),
-            content_type: Some("application/json".into()),
-            body: self.body.as_bytes().to_vec(),
-        })
+        self.record("POST", url, payload.clone(), token);
+        Ok(self.respond(url))
+    }
+
+    async fn put_bearer_json(
+        &self,
+        url: &str,
+        payload: &serde_json::Value,
+        token: &SecretString,
+    ) -> Result<FetchedPage, bean_security::SsrfError> {
+        self.record("PUT", url, payload.clone(), token);
+        Ok(self.respond(url))
+    }
+
+    async fn delete_bearer(
+        &self,
+        url: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, bean_security::SsrfError> {
+        self.record("DELETE", url, serde_json::Value::Null, token);
+        Ok(self.respond(url))
     }
 }
 
@@ -537,6 +572,8 @@ fn account_params(id: i64) -> MarketingPublishParams {
         title: None,
         account_id: Some(id),
         file_path: None,
+        action: PublishAction::default(),
+        post_id: None,
     }
 }
 
@@ -604,6 +641,8 @@ async fn account_publish_x_uses_preset_url_and_field() {
             title: Some("Tiêu đề".into()),
             account_id: Some(1),
             file_path: None,
+            action: PublishAction::default(),
+            post_id: None,
         })
         .await
         .expect("đăng qua preset X phải chạy được");
@@ -737,6 +776,8 @@ async fn legacy_path_unchanged_when_registry_attached() {
             title: None,
             account_id: None,
             file_path: None,
+            action: PublishAction::default(),
+            post_id: None,
         })
         .await
         .expect_err("legacy chưa cấu hình phải NotConfigured");
@@ -875,6 +916,8 @@ async fn youtube_upload_uses_two_step_resumable_flow() {
                 title: Some("Video mới".into()),
                 account_id: Some(1),
                 file_path: Some("videos/clip.mp4".into()),
+                action: PublishAction::default(),
+                post_id: None,
             },
             Some(UploadMedia {
                 path: "videos/clip.mp4".into(),
@@ -913,6 +956,8 @@ async fn upload_with_account_id_none_is_unsupported() {
                 title: None,
                 account_id: None,
                 file_path: Some("clip.mp4".into()),
+                action: PublishAction::default(),
+                post_id: None,
             },
             Some(UploadMedia {
                 path: "clip.mp4".into(),
@@ -993,4 +1038,309 @@ async fn tool_upload_rejects_path_outside_workspace() {
         err.to_string().contains("workspace") || err.to_string().contains("đường dẫn"),
         "{err}"
     );
+}
+
+// ==========================================================================
+// M37.7 — Lifecycle edit/delete qua `marketing_publish` (action + post_id)
+// ==========================================================================
+
+fn edit_params(id: i64, post_id: &str) -> MarketingPublishParams {
+    MarketingPublishParams {
+        text: "nội dung mới".into(),
+        title: None,
+        account_id: Some(id),
+        file_path: None,
+        action: PublishAction::Edit,
+        post_id: Some(post_id.into()),
+    }
+}
+
+fn delete_params(id: i64, post_id: &str) -> MarketingPublishParams {
+    MarketingPublishParams {
+        text: String::new(),
+        title: None,
+        account_id: Some(id),
+        file_path: None,
+        action: PublishAction::Delete,
+        post_id: Some(post_id.into()),
+    }
+}
+
+/// Facebook edit: POST `/v21.0/{post_id}` với body `message` — đúng chuẩn Graph API.
+#[tokio::test]
+async fn facebook_edit_posts_new_message_to_post_url() {
+    let poster = Arc::new(FakePoster::new(r#"{"success":true}"#));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB", "", "12345")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-fb"), poster.clone());
+    let out = client
+        .edit_post(&edit_params(1, "12345_98765"))
+        .await
+        .expect("sửa bài Facebook phải chạy được");
+    assert!(out.contains("success"), "{out}");
+    let calls = poster.recorded();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].method, "POST");
+    assert_eq!(calls[0].url, "https://graph.facebook.com/v21.0/12345_98765");
+    assert_eq!(calls[0].payload["message"], "nội dung mới");
+    assert_eq!(calls[0].token, "tok-fb");
+}
+
+/// Facebook delete: DELETE trên cùng URL chi tiết bài.
+#[tokio::test]
+async fn facebook_delete_sends_delete_to_post_url() {
+    let poster = Arc::new(FakePoster::new(r#"{"success":true}"#));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB", "", "12345")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-fb"), poster.clone());
+    let out = client
+        .delete_post(&delete_params(1, "12345_98765"))
+        .await
+        .expect("xoá bài Facebook phải chạy được");
+    assert!(out.contains("success"), "{out}");
+    let calls = poster.recorded();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].method, "DELETE");
+    assert_eq!(calls[0].url, "https://graph.facebook.com/v21.0/12345_98765");
+}
+
+/// YouTube edit: PUT `/videos?part=snippet` với `id` trong body (không nằm ở URL).
+#[tokio::test]
+async fn youtube_edit_puts_snippet_with_id_in_body() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("youtube", "BEAN_T_YT", "", "")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-yt"), poster.clone());
+    let mut params = edit_params(1, "dQw4w9WgXcQ");
+    params.title = Some("Tiêu đề mới".into());
+    client
+        .edit_post(&params)
+        .await
+        .expect("sửa video YouTube phải chạy được");
+    let calls = poster.recorded();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].method, "PUT");
+    assert_eq!(
+        calls[0].url,
+        "https://youtube.googleapis.com/youtube/v3/videos?part=snippet"
+    );
+    assert_eq!(calls[0].payload["id"], "dQw4w9WgXcQ");
+    assert_eq!(calls[0].payload["snippet"]["title"], "Tiêu đề mới");
+    assert_eq!(calls[0].payload["snippet"]["description"], "nội dung mới");
+    // PUT edit KHÔNG được đổi privacyStatus — edit content, không đổi chế độ công khai.
+    assert!(calls[0].payload.get("status").is_none());
+}
+
+/// YouTube delete: DELETE `/videos?id=…`; nền tảng trả 204 body rỗng ⇒ tool
+/// phải trả thông báo rõ, không phải chuỗi rỗng khiến model tưởng thất bại.
+#[tokio::test]
+async fn youtube_delete_empty_body_becomes_explicit_confirmation() {
+    let poster = Arc::new(FakePoster::new(""));
+    let store = store_with(&[social_input("youtube", "BEAN_T_YT", "", "")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-yt"), poster);
+    let out = client
+        .delete_post(&delete_params(1, "dQw4w9WgXcQ"))
+        .await
+        .expect("xoá video YouTube phải chạy được");
+    assert!(
+        out.contains("dQw4w9WgXcQ") && out.contains("Đã xoá"),
+        "{out}"
+    );
+}
+
+/// X: edit không có API công khai ⇒ từ chối rõ ràng; delete đi đúng `/2/tweets/{id}`.
+#[tokio::test]
+async fn x_edit_unsupported_but_delete_uses_tweets_url() {
+    let poster = Arc::new(FakePoster::new(r#"{"data":{"deleted":true}}"#));
+    let store = store_with(&[social_input("x", "BEAN_T_X", "", "@bean")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-x"), poster.clone());
+    let err = client
+        .edit_post(&edit_params(1, "1234"))
+        .await
+        .expect_err("X không có API edit");
+    assert!(matches!(err, PublishError::EditUnsupported { .. }), "{err}");
+    assert!(
+        poster.recorded().is_empty(),
+        "bị từ chối trước khi gọi mạng"
+    );
+
+    client
+        .delete_post(&delete_params(1, "1234"))
+        .await
+        .expect("xoá tweet phải chạy được");
+    let calls = poster.recorded();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].method, "DELETE");
+    assert_eq!(calls[0].url, "https://api.x.com/2/tweets/1234");
+}
+
+/// TikTok: cả edit lẫn delete đều không có API — từ chối trước khi gọi mạng.
+#[tokio::test]
+async fn tiktok_edit_and_delete_are_unsupported() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("tiktok", "BEAN_T_TT", "", "")]).await;
+    let client = client_with_accounts(store, resolver_with("tok-tt"), poster);
+    let err = client
+        .edit_post(&edit_params(1, "v1"))
+        .await
+        .expect_err("TikTok không có API edit");
+    assert!(matches!(err, PublishError::EditUnsupported { .. }), "{err}");
+    let err = client
+        .delete_post(&delete_params(1, "v1"))
+        .await
+        .expect_err("TikTok không có API delete");
+    assert!(
+        matches!(err, PublishError::DeleteUnsupported { .. }),
+        "{err}"
+    );
+}
+
+/// Thiếu `post_id` cho edit/delete ⇒ `PostIdRequired`, không gọi mạng.
+#[tokio::test]
+async fn lifecycle_without_post_id_is_post_id_required() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB", "", "12345")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster);
+    let mut params = edit_params(1, "");
+    params.post_id = None;
+    let err = client
+        .edit_post(&params)
+        .await
+        .expect_err("thiếu post_id phải bị từ chối");
+    assert!(matches!(err, PublishError::PostIdRequired), "{err}");
+}
+
+/// `post_id` chứa ký tự lạ (URL injection, path traversal) ⇒ `PostIdInvalid`.
+#[tokio::test]
+async fn lifecycle_rejects_post_id_with_illegal_characters() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB", "", "12345")]).await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster);
+    for bad in ["123?fields=access_token", "../other", "a/b", "x y", "a+b"] {
+        let err = client
+            .delete_post(&delete_params(1, bad))
+            .await
+            .expect_err("post_id lạ phải bị từ chối");
+        assert!(
+            matches!(err, PublishError::PostIdInvalid(_)),
+            "{bad}: {err}"
+        );
+    }
+}
+
+/// Đường legacy (`account_id = None`) không có lifecycle — edit/delete bị từ chối.
+#[tokio::test]
+async fn legacy_path_rejects_edit_and_delete() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let client = PublishClient::for_tests(&MarketingConfig::default(), poster);
+    let mut edit = edit_params(1, "123");
+    edit.account_id = None;
+    let err = client
+        .edit_post(&edit)
+        .await
+        .expect_err("legacy không có edit");
+    assert!(matches!(err, PublishError::EditUnsupported { .. }), "{err}");
+    let mut delete = delete_params(1, "123");
+    delete.account_id = None;
+    let err = client
+        .delete_post(&delete)
+        .await
+        .expect_err("legacy không có delete");
+    assert!(
+        matches!(err, PublishError::DeleteUnsupported { .. }),
+        "{err}"
+    );
+}
+
+/// Tài khoản endpoint tuỳ chỉnh (proxy text) không biết lifecycle ⇒ từ chối.
+#[tokio::test]
+async fn custom_endpoint_account_rejects_lifecycle() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input(
+        "facebook",
+        "BEAN_T_FB",
+        "https://proxy.example/post",
+        "12345",
+    )])
+    .await;
+    let client = client_with_accounts(store, resolver_with("tok"), poster);
+    let err = client
+        .edit_post(&edit_params(1, "123_456"))
+        .await
+        .expect_err("endpoint tuỳ chỉnh không nhận lifecycle");
+    assert!(matches!(err, PublishError::EditUnsupported { .. }), "{err}");
+}
+
+/// Qua tool: `action = delete` không cần `text`, output bọc untrusted.
+#[tokio::test]
+async fn tool_delete_without_text_works_and_wraps_untrusted() {
+    let poster = Arc::new(FakePoster::new(r#"{"success":true}"#));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB", "", "12345")]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), poster)
+        .with_accounts(store, resolver_with("tok-fb"));
+    let tool = marketing_publish(client);
+
+    let dir = tempfile::tempdir().unwrap();
+    let untrusted = Arc::new(AtomicBool::new(false));
+    let c = ToolCtx::for_project(
+        Arc::new(CapWorkspace::open(dir.path().to_path_buf()).unwrap()),
+        SessionId::new(1),
+        CancellationToken::new(),
+        Arc::clone(&untrusted),
+    );
+    let out = tool
+        .call(
+            &c,
+            serde_json::json!({
+                "action": "delete",
+                "account_id": 1,
+                "post_id": "12345_98765"
+            }),
+        )
+        .await
+        .expect("delete qua tool phải chạy được");
+    assert!(out.contains("success"), "{out}");
+    assert!(out.contains("<untrusted_content>"), "{out}");
+}
+
+/// Qua tool: `action = edit` thiếu text ⇒ InvalidArgs; kèm `file_path` ⇒ bị chặn.
+#[tokio::test]
+async fn tool_edit_requires_text_and_rejects_file_path() {
+    let poster = Arc::new(FakePoster::new("{}"));
+    let store = store_with(&[social_input("facebook", "BEAN_T_FB", "", "12345")]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), poster)
+        .with_accounts(store, resolver_with("tok"));
+    let tool = marketing_publish(client);
+    let dir = tempfile::tempdir().unwrap();
+    let c = ToolCtx::for_project(
+        Arc::new(CapWorkspace::open(dir.path().to_path_buf()).unwrap()),
+        SessionId::new(1),
+        CancellationToken::new(),
+        Arc::new(AtomicBool::new(false)),
+    );
+
+    let err = tool
+        .call(
+            &c,
+            serde_json::json!({
+                "action": "edit",
+                "account_id": 1,
+                "post_id": "123_456",
+                "text": "   "
+            }),
+        )
+        .await
+        .expect_err("edit thiếu nội dung mới phải bị từ chối");
+    assert!(err.to_string().contains("nội dung"), "{err}");
+
+    let err = tool
+        .call(
+            &c,
+            serde_json::json!({
+                "action": "delete",
+                "account_id": 1,
+                "post_id": "123_456",
+                "file_path": "clip.mp4"
+            }),
+        )
+        .await
+        .expect_err("lifecycle không nhận file");
+    assert!(err.to_string().contains("file_path"), "{err}");
 }
