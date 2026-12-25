@@ -43,6 +43,9 @@ pub(super) struct OauthProfile {
     client_auth: ClientAuth,
     /// Bật PKCE S256 (verifier giữ ở server, chỉ challenge đi qua browser).
     pub(super) pkce: bool,
+    /// Tên tham số client id trên URL authorize — TikTok dùng `client_key`,
+    /// các nền tảng khác dùng `client_id` (chuẩn OAuth 2.0).
+    pub(super) authorize_id_param: &'static str,
     /// Tham số authorize bổ sung (YouTube cần `access_type=offline` để có refresh token).
     pub(super) extra_authorize: &'static [(&'static str, &'static str)],
 }
@@ -57,6 +60,7 @@ pub(super) fn oauth_profile(platform: &str) -> Option<OauthProfile> {
             scope: "tweet.read tweet.write users.read offline.access",
             client_auth: ClientAuth::Basic,
             pkce: true,
+            authorize_id_param: "client_id",
             extra_authorize: &[],
         }),
         "facebook" => Some(OauthProfile {
@@ -67,6 +71,7 @@ pub(super) fn oauth_profile(platform: &str) -> Option<OauthProfile> {
                 id_param: "client_id",
             },
             pkce: false,
+            authorize_id_param: "client_id",
             extra_authorize: &[],
         }),
         "tiktok" => Some(OauthProfile {
@@ -77,6 +82,7 @@ pub(super) fn oauth_profile(platform: &str) -> Option<OauthProfile> {
                 id_param: "client_key",
             },
             pkce: true,
+            authorize_id_param: "client_key",
             extra_authorize: &[],
         }),
         "youtube" => Some(OauthProfile {
@@ -87,6 +93,7 @@ pub(super) fn oauth_profile(platform: &str) -> Option<OauthProfile> {
                     https://www.googleapis.com/auth/youtube.force-ssl",
             client_auth: ClientAuth::Basic,
             pkce: true,
+            authorize_id_param: "client_id",
             extra_authorize: &[("access_type", "offline"), ("prompt", "consent")],
         }),
         _ => None,
@@ -120,7 +127,7 @@ pub(super) fn build_authorize_url(
 ) -> String {
     let mut pairs: Vec<(&str, String)> = vec![
         ("response_type", "code".into()),
-        ("client_id", client_id.to_string()),
+        (profile.authorize_id_param, client_id.to_string()),
         ("redirect_uri", redirect_uri.to_string()),
         ("scope", profile.scope.to_string()),
         ("state", state.to_string()),
@@ -352,6 +359,23 @@ mod tests {
     }
 
     #[test]
+    fn tiktok_authorize_uses_client_key_param() {
+        let profile = oauth_profile("tiktok").expect("tiktok profile");
+        let url = build_authorize_url(
+            &profile,
+            "sb-client-key",
+            "https://example.com/callback",
+            "s3",
+            Some("ch3"),
+        );
+        assert!(url.starts_with("https://www.tiktok.com/v2/auth/authorize/?"));
+        assert!(url.contains("client_key=sb-client-key"));
+        assert!(!url.contains("client_id="));
+        assert!(url.contains("code_challenge=ch3"));
+        assert!(!url.contains("secret"));
+    }
+
+    #[test]
     fn profiles_cover_all_social_platforms() {
         for platform in bean_types::rbac::SOCIAL_PLATFORMS {
             assert!(
@@ -404,6 +428,7 @@ mod tests {
             scope: "tweet.read",
             client_auth: ClientAuth::Basic,
             pkce: true,
+            authorize_id_param: "client_id",
             extra_authorize: &[],
         };
         let payload = exchange_code(
@@ -446,6 +471,7 @@ mod tests {
             scope: "s",
             client_auth: ClientAuth::Basic,
             pkce: false,
+            authorize_id_param: "client_id",
             extra_authorize: &[],
         };
         let error = exchange_code(
@@ -495,6 +521,7 @@ mod tests {
             scope: "tweet.read",
             client_auth: ClientAuth::Basic,
             pkce: true,
+            authorize_id_param: "client_id",
             extra_authorize: &[],
         };
         let payload = refresh_access_token(
@@ -539,6 +566,7 @@ mod tests {
             scope: "yt",
             client_auth: ClientAuth::Basic,
             pkce: true,
+            authorize_id_param: "client_id",
             extra_authorize: &[],
         };
         let payload = refresh_access_token(&Client::new(), &profile, "id", "secret", "rt-old")
@@ -567,6 +595,7 @@ mod tests {
             scope: "yt",
             client_auth: ClientAuth::Basic,
             pkce: true,
+            authorize_id_param: "client_id",
             extra_authorize: &[],
         };
         let error = refresh_access_token(&Client::new(), &profile, "id", "secret", "rt-old")
