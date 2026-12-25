@@ -28,10 +28,20 @@ use webrtc::peer_connection::RTCPeerConnection;
 use webrtc::peer_connection::configuration::RTCConfiguration;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
+use webrtc::rtcp::payload_feedbacks::receiver_estimated_maximum_bitrate::ReceiverEstimatedMaximumBitrate;
 use webrtc::rtp_transceiver::rtp_codec::RTPCodecType;
 
 use crate::h264::H264Depacketizer;
 use crate::rtp_h264::RtpHeader;
+
+/// SSRC ảo của bean-streamer khi gửi RTCP REMB — Chrome chỉ đọc `bitrate` +
+/// `ssrcs`, sender_ssrc chỉ cần khác 0 và không trùng media SSRC.
+const REMB_SENDER_SSRC: u32 = 0x4245_414E; // "BEAN"
+
+/// Mức băng thông bean-streamer báo cho Chrome (REMB) — 2,5 Mbps là mức
+/// YouTube khuyến nghị cho 1080p. Không có REMB thì Chrome mãi giữ bitrate
+/// khởi đầu (~300 Kbps) và co độ phân giải xuống vài trăm pixel.
+const REMB_TARGET_BITRATE_BPS: f32 = 2_500_000.0;
 
 /// Trạng thái một livestream (một peer tại một thời điểm).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -447,6 +457,9 @@ async fn handle_reserved_offer(
     // ffmpeg + pump task: đọc H.264 từ track, ghi Annex B vào ffmpeg stdin.
     let push_timeout = cfg.push_timeout;
     let stop_rx = closed_rx;
+    // Clone riêng cho callback on_track — không được move `pc` vào closure vì
+    // `pc.on_track(...)` đang borrow nó.
+    let pc_for_remb = Arc::clone(&pc);
     // `on_track` nhận TrackRemote từ browser khi browser gửi track.
     let mgr_on_track = manager.clone();
     let rtmp_on_track = cfg.rtmp_url.clone();
@@ -456,6 +469,7 @@ async fn handle_reserved_offer(
             let mgr = mgr_on_track.clone();
             let rtmp = rtmp_on_track.clone();
             let mut stop_rx = stop_rx.clone();
+            let remb_pc = Arc::clone(&pc_for_remb);
             let claimed = Arc::clone(&track_claimed);
             Box::pin(async move {
                 info!(
@@ -481,6 +495,34 @@ async fn handle_reserved_offer(
                 if !mgr.session_is_active(reservation).await {
                     return;
                 }
+
+                // REMB: answer đã negotiate `goog-remb` nên Chrome ở chế độ
+                // receiver-estimated bitrate — không nhận REMB thì Chrome mãi giữ
+                // bitrate khởi đầu (~300 Kbps) và co độ phân giải. Gửi ngay + định
+                // kỳ 1 giây để Chrome dám encode tới 2,5 Mbps.
+                let remb_ssrc = remote.ssrc();
+                let mut remb_stop = stop_rx.clone();
+                tokio::spawn(async move {
+                    let mut ticker = tokio::time::interval(std::time::Duration::from_millis(1000));
+                    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        tokio::select! {
+                            _ = remb_stop.changed() => {
+                                if *remb_stop.borrow() {
+                                    break;
+                                }
+                            }
+                            _ = ticker.tick() => {
+                                let remb = ReceiverEstimatedMaximumBitrate {
+                                    sender_ssrc: REMB_SENDER_SSRC,
+                                    bitrate: REMB_TARGET_BITRATE_BPS,
+                                    ssrcs: vec![remb_ssrc],
+                                };
+                                let _ = remb_pc.write_rtcp(&[Box::new(remb)]).await;
+                            }
+                        }
+                    }
+                });
 
                 // Spawn ffmpeg + pump. Chỉ đánh dấu Streaming sau khi frame đầu tiên
                 // thực sự được ghi vào stdin ffmpeg — tránh trạng thái "streaming" ảo
