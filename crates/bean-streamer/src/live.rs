@@ -302,6 +302,47 @@ fn write_audio_sdp(path: &Path, port: u16, payload_type: u8) -> std::io::Result<
     std::fs::write(path, sdp)
 }
 
+/// Trần kích thước stderr ffmpeg giữ lại để chẩn đoán (lỗi nằm ở cuối, giữ tail).
+const STDERR_TAIL_LIMIT: usize = 4096;
+
+/// Thời gian tối đa chờ task drain stderr sau khi ffmpeg thoát (EOF thường ngay).
+const STDERR_DRAIN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Ghép thông điệp lỗi của pump với stderr ffmpeg (nếu có) thành một chuỗi.
+fn compose_ffmpeg_error(detail: &str, stderr: &str) -> String {
+    if stderr.is_empty() {
+        detail.to_owned()
+    } else {
+        format!("{detail} — stderr: {stderr}")
+    }
+}
+
+/// Thêm một dòng stderr (đã redact) vào bộ đệm tail, cắt từ đầu nếu vượt trần
+/// (cắt đúng ranh giới UTF-8, không panic với tiếng Việt/emoji).
+async fn append_stderr_tail(buf: &Mutex<String>, line: &str) {
+    let mut tail = buf.lock().await;
+    if !tail.is_empty() {
+        tail.push('\n');
+    }
+    tail.push_str(line);
+    let excess = tail.len().saturating_sub(STDERR_TAIL_LIMIT);
+    if excess > 0 {
+        let mut cut = excess;
+        while !tail.is_char_boundary(cut) {
+            cut += 1;
+        }
+        tail.drain(..cut);
+        tail.insert(0, '…');
+    }
+}
+
+/// Đợi task drain stderr kết thúc (ffmpeg đã thoát thì EOF gần như ngay) rồi
+/// trả stderr đã redact. Timeout phòng hờ drain treo.
+async fn collect_stderr(task: &mut tokio::task::JoinHandle<()>, buf: &Mutex<String>) -> String {
+    let _ = tokio::time::timeout(STDERR_DRAIN_WAIT, &mut *task).await;
+    buf.lock().await.trim().to_owned()
+}
+
 /// Redact URL RTMPS (có thể chứa stream key) khỏi văn bản lỗi ffmpeg trước
 /// khi lưu vào trạng thái, để không rò rỉ key qua API/UI.
 fn redact_rtmp_url(text: &str, rtmp_url: &str) -> String {
@@ -319,13 +360,16 @@ fn redact_rtmp_url(text: &str, rtmp_url: &str) -> String {
 /// * `Some(sdp)` — micro trình duyệt (Opus RTP qua UDP loopback, đọc theo SDP).
 /// * `None` — `anullsrc` silence stereo 44.1kHz.
 ///
-/// Trả `(mut stdin, child)` — caller đụng stdin của child để ghi video.
-async fn spawn_ffmpeg(
-    rtmp_url: &str,
-    manager: &LiveManager,
-    reservation: u64,
-    audio_sdp: Option<&Path>,
-) -> anyhow::Result<(tokio::process::ChildStdin, tokio::process::Child)> {
+/// Kết quả spawn ffmpeg: stdin/child cho caller + handle task drain stderr
+/// (stderr chỉ do pump đọc, tránh đua khi ghi thông điệp lỗi vào trạng thái).
+struct FfmpegPush {
+    stdin: tokio::process::ChildStdin,
+    child: tokio::process::Child,
+    stderr_task: tokio::task::JoinHandle<()>,
+    stderr_tail: Arc<Mutex<String>>,
+}
+
+async fn spawn_ffmpeg(rtmp_url: &str, audio_sdp: Option<&Path>) -> anyhow::Result<FfmpegPush> {
     let mut child = Command::new("ffmpeg")
         .arg("-y")
         .arg("-hide_banner")
@@ -380,32 +424,50 @@ async fn spawn_ffmpeg(
         .context("không spawn được ffmpeg — cần cài ffmpeg trên máy host")?;
 
     let stdin = child.stdin.take().context("ffmpeg không có stdin")?;
-    let pump_mgr = manager.clone();
     let rtmp_for_redact = rtmp_url.to_owned();
-    // Drain stderr nhưng tuyệt đối không log thẳng: ffmpeg có thể in URL RTMPS
-    // kèm stream key khi gặp lỗi. Chỉ giữ thông điệp cuối cùng (đã redact) vào
-    // trạng thái để người dùng/xem qua API có thể chẩn đoán.
+    // Drain stderr nhưng tuyệt đối không log/redact: ffmpeg có thể in URL RTMPS
+    // kèm stream key khi gặp lỗi. Gom vào bộ đệm tail (trần 4KB) và log từng
+    // dòng đã redact vào journal; pump là nơi duy nhất ghi lỗi vào trạng thái
+    // (đua cũ làm mất stderr thật — chỉ còn "thoát sớm (mã ...)" dùng đoán mò).
+    let stderr_tail = Arc::new(Mutex::new(String::new()));
     let mut stderr = child.stderr.take().context("ffmpeg không có stderr")?;
-    tokio::spawn(async move {
-        let mut buffer = [0_u8; 1024];
-        let mut last_error: Option<String> = None;
-        loop {
-            match stderr.read(&mut buffer).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    let text = String::from_utf8_lossy(&buffer[..n]);
-                    let redacted = redact_rtmp_url(&text, &rtmp_for_redact);
-                    if !redacted.trim().is_empty() {
-                        last_error = Some(redacted.trim().to_owned());
+    let stderr_task = {
+        let stderr_tail = Arc::clone(&stderr_tail);
+        tokio::spawn(async move {
+            let mut buffer = [0_u8; 1024];
+            let mut pending = String::new();
+            loop {
+                match stderr.read(&mut buffer).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        pending.push_str(&redact_rtmp_url(
+                            &String::from_utf8_lossy(&buffer[..n]),
+                            &rtmp_for_redact,
+                        ));
+                        while let Some(pos) = pending.find('\n') {
+                            let line: String = pending.drain(..=pos).collect();
+                            let line = line.trim();
+                            if !line.is_empty() {
+                                warn!("livestream ffmpeg stderr: {line}");
+                                append_stderr_tail(&stderr_tail, line).await;
+                            }
+                        }
                     }
                 }
             }
-        }
-        if let Some(msg) = last_error {
-            let _ = pump_mgr.set_ffmpeg_error(reservation, Some(msg)).await;
-        }
-    });
-    Ok((stdin, child))
+            let rest = pending.trim();
+            if !rest.is_empty() {
+                warn!("livestream ffmpeg stderr: {rest}");
+                append_stderr_tail(&stderr_tail, rest).await;
+            }
+        })
+    };
+    Ok(FfmpegPush {
+        stdin,
+        child,
+        stderr_task,
+        stderr_tail,
+    })
 }
 
 /// Negotiate WebRTC offer từ browser (sendonly), trả answer + spawn ffmpeg +
@@ -678,8 +740,13 @@ async fn handle_reserved_offer(
                 .await
                 .unwrap_or(false);
                 let audio_sdp = if audio_ready { Some(audio_sdp_path) } else { None };
-                match spawn_ffmpeg(&rtmp, &mgr, reservation, audio_sdp.as_deref()).await {
-                    Ok((mut stdin, mut child)) => {
+                match spawn_ffmpeg(&rtmp, audio_sdp.as_deref()).await {
+                    Ok(FfmpegPush {
+                        mut stdin,
+                        mut child,
+                        mut stderr_task,
+                        stderr_tail,
+                    }) => {
                         let pump_mgr = mgr.clone();
                         tokio::spawn(async move {
                             let mut depacketizer = H264Depacketizer::new();
@@ -699,15 +766,26 @@ async fn handle_reserved_offer(
                                         }
                                     }
                                     process = child.wait() => {
-                                        pump_error = Some(match process {
+                                        // Ghép stderr thật (đã redact) — mã thoát một mình
+                                        // không đủ chẩn đoán (183 = EBADFD, vô nghĩa nếu
+                                        // không có dòng lỗi ffmpeg đi kèm).
+                                        let detail = match process {
                                             Ok(status) => format!("ffmpeg đã thoát sớm (mã {:?})", status.code()),
-                                            Err(_) => "không theo dõi được tiến trình ffmpeg".to_owned(),
-                                        });
+                                            Err(e) => format!("không theo dõi được tiến trình ffmpeg: {e}"),
+                                        };
+                                        let stderr = collect_stderr(&mut stderr_task, &stderr_tail).await;
+                                        pump_error = Some(compose_ffmpeg_error(&detail, &stderr));
                                         break;
                                     }
                                     _ = tokio::time::sleep_until(first_frame_deadline), if !first_frame_seen => {
-                                        pump_error = Some(format!(
-                                            "không nhận được video từ trình duyệt trong {push_timeout:?} — kiểm tra nguồn capture"
+                                        // ffmpeg còn sống, không đợi task drain — đọc phần
+                                        // stderr đã về tới lúc này để chẩn đoán thêm.
+                                        let stderr = stderr_tail.lock().await.trim().to_owned();
+                                        pump_error = Some(compose_ffmpeg_error(
+                                            &format!(
+                                                "không nhận được video từ trình duyệt trong {push_timeout:?} — kiểm tra nguồn capture"
+                                            ),
+                                            &stderr,
                                         ));
                                         break;
                                     }
