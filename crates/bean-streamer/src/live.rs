@@ -6,8 +6,9 @@
 //!
 //! * **Video**: H.264 pass-through (không encode lại — browser đã mã hóa phần
 //!   cứng), depacketize Single NAL Unit + FU-A + STAP-A, ghi Annex B vào stdin ffmpeg.
-//! * **Audio**: ffmpeg thêm `anullsrc` stereo 44.1kHz encode AAC (YouTube bắt
-//!   buộc phải có audio track). Không có âm thanh thật từ micro.
+//! * **Audio**: micro trình duyệt (Opus RTP qua UDP loopback theo SDP, M36.2) khi
+//!   có track audio; không có thì ffmpeg thêm `anullsrc` stereo 44.1kHz (YouTube
+//!   bắt buộc phải có audio track).
 //! * Một stream tại một thời điểm (một peer WebRTC), trạng thái `LiveState`.
 //! * `rtmp_url` + stream key truyền từ ngoài (bean-web đọc secret `secrets.env`,
 //!   không bao giờ vào log/response/audit).
@@ -608,6 +609,7 @@ async fn handle_reserved_offer(
                     let sdp_path = audio_sdp_path;
                     let mut fwd_stop = stop_rx.clone();
                     tokio::spawn(async move {
+                        // Socket nguồn của forwarder (port riêng, không liên quan SDP).
                         let socket = match UdpSocket::bind("127.0.0.1:0").await {
                             Ok(socket) => socket,
                             Err(e) => {
@@ -615,19 +617,31 @@ async fn handle_reserved_offer(
                                 return;
                             }
                         };
-                        let port = match socket.local_addr() {
-                            Ok(addr) => addr.port(),
+                        // Port ffmpeg nghe phải TRỐNG lúc ffmpeg bind: dò bằng socket
+                        // tạm rồi nhả ngay trước khi ghi SDP. Bug cũ ghi port của
+                        // chính socket forwarder vào SDP → ffmpeg luôn bind fail
+                        // EADDRINUSE → AVERROR_INVALIDDATA → exit 183 (chỉ nổ khi
+                        // bật micro; nhánh anullsrc không đụng tới).
+                        let port = match UdpSocket::bind("127.0.0.1:0").await {
+                            Ok(probe) => match probe.local_addr() {
+                                Ok(addr) => addr.port(),
+                                Err(e) => {
+                                    warn!("livestream không lấy được cổng UDP audio: {e}");
+                                    return;
+                                }
+                            },
                             Err(e) => {
-                                warn!("livestream không lấy được cổng UDP audio: {e}");
+                                warn!("livestream không dò được cổng UDP cho ffmpeg: {e}");
                                 return;
                             }
                         };
+                        // probe đã được nhả khi ra khỏi match — port trống cho ffmpeg.
                         if let Err(e) = write_audio_sdp(&sdp_path, port, payload_type) {
                             warn!("livestream không ghi được SDP audio: {e}");
                             return;
                         }
                         info!(
-                            "livestream audio: opus pt={payload_type} ssrc={ssrc} udp=127.0.0.1:{port}"
+                            "livestream audio: opus pt={payload_type} ssrc={ssrc} ffmpeg_udp=127.0.0.1:{port}"
                         );
                         // Báo handler video: có audio — ffmpeg mở input từ SDP.
                         let _ = audio_ready_tx.send(true);
