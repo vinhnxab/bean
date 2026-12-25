@@ -4,8 +4,11 @@
 //!
 //! # Ranh giới v1 (M36)
 //!
-//! * **Video**: H.264 pass-through (không encode lại — browser đã mã hóa phần
-//!   cứng), depacketize Single NAL Unit + FU-A + STAP-A, ghi Annex B vào stdin ffmpeg.
+//! * **Video**: depacketize Single NAL Unit + FU-A + STAP-A, ghi Annex B vào stdin
+//!   ffmpeg, **re-encode libx264** (phương án B, 2026-12-25): gửi PLI mỗi 2s bị
+//!   Chrome bỏ qua → keyframe đầu vào thưa ~40s, YouTube cảnh báo buffering.
+//!   ffmpeg tự chốt đầu ra: GOP 2s (`-g 60`), 30fps, 2,5 Mbps — đầu vào chỉ là
+//!   nguồn, không kiểm soát được GOP khi pass-through.
 //! * **Audio**: micro trình duyệt (Opus RTP qua UDP loopback theo SDP, M36.2) khi
 //!   có track audio; không có thì ffmpeg thêm `anullsrc` stereo 44.1kHz (YouTube
 //!   bắt buộc phải có audio track).
@@ -77,6 +80,9 @@ struct LiveManagerState {
     reservation: Option<u64>,
     next_id: u64,
     frames_sent: u64,
+    /// Số IDR đầu vào từ Chrome. Từ phương án B (re-encode libx264), đây
+    /// KHÔNG còn là keyframe đẩy lên YouTube — GOP đầu ra do ffmpeg chốt (2s);
+    /// đánh giá keyframe YouTube bằng thông báo Studio, đừng dùng số này.
     keyframes_sent: u64,
 }
 
@@ -409,8 +415,25 @@ async fn spawn_ffmpeg(rtmp_url: &str, audio_sdp: Option<&Path>) -> anyhow::Resul
         .arg("0:v:0") // video từ input 0 (stdin)
         .arg("-map")
         .arg("1:a:0") // âm thanh từ input 1 (audio RTP hoặc anullsrc)
+        // Re-encode video (phương án B): Chrome bỏ qua PLI nên keyframe đầu vào
+        // thưa (~1/40s, gây cảnh báo keyframe 44s trên YouTube). libx264 tự chốt
+        // GOP đầu ra 2s (60 frame @30fps) — YouTube yêu cầu keyframe ≤ 4s.
         .arg("-c:v")
-        .arg("copy") // pass-through video, không encode lại
+        .arg("libx264")
+        .arg("-preset")
+        .arg("veryfast")
+        .arg("-g")
+        .arg("60")
+        .arg("-r")
+        .arg("30") // Chrome capture vượt 30fps dù constraint; ép CFR 30
+        .arg("-b:v")
+        .arg("2500k")
+        .arg("-maxrate")
+        .arg("2500k")
+        .arg("-bufsize")
+        .arg("5000k")
+        .arg("-pix_fmt")
+        .arg("yuv420p") // một số nguồn capture là yuv444/rgb — YouTube cần 420
         .arg("-c:a")
         .arg("aac") // encode âm thanh AAC (YouTube yêu cầu)
         .arg("-b:a")
@@ -699,9 +722,11 @@ async fn handle_reserved_offer(
                 // receiver-estimated bitrate — không nhận REMB thì Chrome mãi giữ
                 // bitrate khởi đầu (~300 Kbps) và co độ phân giải. Gửi ngay + định
                 // kỳ 1 giây để Chrome dám encode tới 2,5 Mbps.
-                // PLI 2 giây/lần: YouTube yêu cầu keyframe cách nhau tối đa 4 giây;
-                // Chrome chỉ gửi IDR khi được yêu cầu (PLI) hoặc đổi cảnh — screen
-                // share tĩnh thì gần như không bao giờ. PLI ép Chrome sinh IDR đều.
+                // PLI 2 giây/lần: YouTube yêu cầu keyframe cách nhau tối đa 4 giây.
+
+                // Đo thực tế (2026-12-25): Chrome BỎ QUA PLI — vẫn chỉ 1 IDR/~40s
+                // với screen share tĩnh; giữ lại vì vô hại với camera, nhưng GOP
+                // đầu ra lên YouTube được đảm bảo bằng re-encode ffmpeg (phương án B).
                 let remb_ssrc = remote.ssrc();
                 let mut remb_stop = stop_rx.clone();
                 tokio::spawn(async move {
