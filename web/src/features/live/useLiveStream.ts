@@ -74,8 +74,17 @@ export function useLiveStream(videoRef: RefObject<HTMLVideoElement | null>) {
       try {
         stream =
           source === "screen"
-            ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+            ? await navigator.mediaDevices.getDisplayMedia({
+                video: { frameRate: { ideal: 30, max: 30 } },
+                audio: false,
+              })
             : await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        // "motion" bảo encoder ưu tiên frame rate thay vì chi tiết nét từng chữ —
+        // mặc định Chrome encode màn hình tĩnh gần như ngừng gửi frame (0–1 fps)
+        // khiến YouTube tính là thiếu dữ liệu.
+        stream.getVideoTracks().forEach((track) => {
+          track.contentHint = "motion";
+        });
       } catch (error) {
         if (peerRef.current === peer) {
           closePeer();
@@ -137,6 +146,20 @@ export function useLiveStream(videoRef: RefObject<HTMLVideoElement | null>) {
           throw new ApiRequestError(502, "live_invalid_response", "bean-streamer trả answer sai loại SDP");
         }
         await peer.setRemoteDescription({ type: answer.type, sdp: answer.sdp });
+        // Ép encoder của Chrome cho phép băng thông tới 2500 Kbps sau khi negotiate
+        // xong — mặc định screen share của Chrome chỉ dùng ~200 Kbps (màn tĩnh),
+        // thấp hơn nhiều so với 2500 Kbps YouTube khuyến nghị.
+        const sender = peer.getSenders().find((item) => item.track === videoTrack);
+        if (sender) {
+          try {
+            const params = sender.getParameters();
+            if (params.encodings.length === 0) params.encodings = [{}];
+            params.encodings[0].maxBitrate = 2_500_000;
+            await sender.setParameters(params);
+          } catch {
+            // Trình duyệt không nhận setParameters — vẫn stream được, chỉ thấp hơn.
+          }
+        }
         // Giữ "connecting" tới khi `connectionState === connected` — sự kiện
         // onconnectionstatechange sẽ chuyển status, đừng hứa trước qua sớm.
       } catch (error) {
