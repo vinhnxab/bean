@@ -361,6 +361,9 @@ async fn live_status(State(state): State<AppState>) -> Response {
             },
             last_error: last_err,
             rtmp_configured: state.live_rtmp_url.is_some(),
+            frames_sent: state.live.frames_sent().await,
+            keyframes_sent: state.live.keyframes_sent().await,
+            ffmpeg_error: state.live.ffmpeg_error().await,
         }),
     )
         .into_response()
@@ -410,6 +413,10 @@ struct LiveStatusResponse {
     state: String,
     last_error: Option<String>,
     rtmp_configured: bool,
+    frames_sent: u64,
+    keyframes_sent: u64,
+    /// Lỗi ffmpeg (đã redact, không chứa stream key/URL).
+    ffmpeg_error: Option<String>,
 }
 
 /// Yêu cầu điều khiển livestream.

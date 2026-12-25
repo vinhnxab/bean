@@ -17,7 +17,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
-use bytes::Bytes;
 use log::{error, info, warn};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
@@ -30,6 +29,9 @@ use webrtc::peer_connection::configuration::RTCConfiguration;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
 use webrtc::rtp_transceiver::rtp_codec::RTPCodecType;
+
+use crate::h264::H264Depacketizer;
+use crate::rtp_h264::RtpHeader;
 
 /// Trạng thái một livestream (một peer tại một thời điểm).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -50,9 +52,13 @@ pub struct LiveManager {
 struct LiveManagerState {
     state: LiveState,
     last_error: Option<String>,
+    /// Lỗi liên quan đến ffmpeg (đã redact, không chứa stream key/URL).
+    ffmpeg_error: Option<String>,
     active: Option<LiveSession>,
     reservation: Option<u64>,
     next_id: u64,
+    frames_sent: u64,
+    keyframes_sent: u64,
 }
 
 struct LiveSession {
@@ -143,7 +149,8 @@ impl LiveManager {
             {
                 let session = inner.active.take();
                 inner.reservation = None;
-                inner.last_error = Some(message);
+                inner.last_error = Some(message.clone());
+                inner.ffmpeg_error = Some(message);
                 inner.state = LiveState::Error;
                 session
             } else {
@@ -153,6 +160,31 @@ impl LiveManager {
         if let Some(session) = session {
             let _ = session.stop.send(true);
             let _ = session.pc.close().await;
+        }
+    }
+
+    /// Ghi nhận số frame/keyframe đã đẩy vào ffmpeg (dùng cho chẩn đoán trạng thái).
+    async fn record_frames(&self, id: u64, frames: u64, keyframes: u64) {
+        let mut inner = self.inner.lock().await;
+        if inner
+            .active
+            .as_ref()
+            .is_some_and(|session| session.id == id)
+        {
+            inner.frames_sent = frames;
+            inner.keyframes_sent = keyframes;
+        }
+    }
+
+    /// Ghi lỗi ffmpeg (đã redact) mà không nhất thiết chuyển trạng thái.
+    async fn set_ffmpeg_error(&self, id: u64, error: Option<String>) {
+        let mut inner = self.inner.lock().await;
+        if inner
+            .active
+            .as_ref()
+            .is_some_and(|session| session.id == id)
+        {
+            inner.ffmpeg_error = error;
         }
     }
 
@@ -193,6 +225,18 @@ impl LiveManager {
     pub async fn last_error(&self) -> Option<String> {
         self.inner.lock().await.last_error.clone()
     }
+
+    pub async fn frames_sent(&self) -> u64 {
+        self.inner.lock().await.frames_sent
+    }
+
+    pub async fn keyframes_sent(&self) -> u64 {
+        self.inner.lock().await.keyframes_sent
+    }
+
+    pub async fn ffmpeg_error(&self) -> Option<String> {
+        self.inner.lock().await.ffmpeg_error.clone()
+    }
 }
 
 /// Cấu hình một phiên ingest.
@@ -207,78 +251,21 @@ pub struct LiveConfig {
     pub push_timeout: std::time::Duration,
 }
 
-/// Ghép các gói RTP H.264 liên tiếp thành NAL unit Annex B. FU-A có thể trải
-/// qua nhiều packet; mất packet/sequence sẽ huỷ fragment để tránh gửi frame hỏng.
-#[derive(Default)]
-struct H264Depacketizer {
-    fragment: Option<Vec<u8>>,
-    last_sequence: Option<u16>,
-}
-
-impl H264Depacketizer {
-    fn push(&mut self, payload: &[u8], sequence: u16) -> Vec<Bytes> {
-        if let Some(last) = self.last_sequence
-            && sequence != last.wrapping_add(1)
-        {
-            self.fragment = None;
+/// Kiểm tra một khung Annex-B có chứa NAL IDR (loại 5, khung hình khấu) hay không.
+/// Dùng để đếm keyframe gửi lên nền tảng livestream.
+fn has_idr(annexb: &[u8]) -> bool {
+    let mut i = 0;
+    while i + 4 <= annexb.len() {
+        if annexb[i..i + 4] != [0, 0, 0, 1] {
+            i += 1;
+            continue;
         }
-        self.last_sequence = Some(sequence);
-        if payload.is_empty() {
-            self.fragment = None;
-            return Vec::new();
+        if i + 5 <= annexb.len() && annexb[i + 4] & 0x1f == 5 {
+            return true;
         }
-
-        let mut out = Vec::new();
-        match payload[0] & 0x1f {
-            1..=23 => {
-                let mut nal = Vec::with_capacity(payload.len() + 4);
-                nal.extend_from_slice(&[0, 0, 0, 1]);
-                nal.extend_from_slice(payload);
-                out.push(Bytes::from(nal));
-            }
-            24 => {
-                let mut rest = &payload[1..];
-                while rest.len() >= 2 {
-                    let len = usize::from(u16::from_be_bytes([rest[0], rest[1]]));
-                    rest = &rest[2..];
-                    if len == 0 || rest.len() < len {
-                        out.clear();
-                        break;
-                    }
-                    let mut nal = Vec::with_capacity(len + 4);
-                    nal.extend_from_slice(&[0, 0, 0, 1]);
-                    nal.extend_from_slice(&rest[..len]);
-                    out.push(Bytes::from(nal));
-                    rest = &rest[len..];
-                }
-                if !rest.is_empty() {
-                    out.clear();
-                }
-            }
-            28 if payload.len() >= 3 => {
-                let indicator = payload[0];
-                let header = payload[1];
-                let start = header & 0x80 != 0;
-                let end = header & 0x40 != 0;
-                if start {
-                    let mut fragment = Vec::with_capacity(payload.len() + 16);
-                    fragment.push((indicator & 0xe0) | (header & 0x1f));
-                    fragment.extend_from_slice(&payload[2..]);
-                    self.fragment = Some(fragment);
-                } else if let Some(fragment) = self.fragment.as_mut() {
-                    fragment.extend_from_slice(&payload[2..]);
-                }
-                if end && let Some(fragment) = self.fragment.take() {
-                    let mut nal = Vec::with_capacity(fragment.len() + 4);
-                    nal.extend_from_slice(&[0, 0, 0, 1]);
-                    nal.extend_from_slice(&fragment);
-                    out.push(Bytes::from(nal));
-                }
-            }
-            _ => self.fragment = None,
-        }
-        out
+        i += 4;
     }
+    false
 }
 
 /// Chạy ffmpeg push Annex B H.264 từ stdin lên RTMPS.
@@ -454,14 +441,17 @@ async fn handle_reserved_offer(
                     return;
                 }
 
-                // Spawn ffmpeg + pump.
+                // Spawn ffmpeg + pump. Chỉ đánh dấu Streaming sau khi frame đầu tiên
+                // thực sự được ghi vào stdin ffmpeg — tránh trạng thái "streaming" ảo
+                // khi trình duyệt không gửi video (YouTube sẽ hiển thị "No data").
                 match spawn_ffmpeg(&rtmp).await {
                     Ok((mut stdin, mut child)) => {
-                        mgr.set_session_state(reservation, LiveState::Streaming).await;
                         let pump_mgr = mgr.clone();
                         tokio::spawn(async move {
-                            let mut depacketizer = H264Depacketizer::default();
+                            let mut depacketizer = H264Depacketizer::new();
                             let mut pump_error = None;
+                            let mut frames_sent: u64 = 0;
+                            let mut keyframes_sent: u64 = 0;
                             // Trần chờ frame đầu (mục doc `LiveConfig`): chỉ áp dụng tới
                             // khi gói RTP video đầu tiên về, sau đó tắt nhánh sleep.
                             let first_frame_deadline =
@@ -489,27 +479,60 @@ async fn handle_reserved_offer(
                                     }
                                     packet = remote.read_rtp() => match packet {
                                         Ok((packet, _attrs)) => {
-                                            first_frame_seen = true;
-                                            let nals = depacketizer.push(
-                                                &packet.payload,
-                                                packet.header.sequence_number,
-                                            );
-                                            for nal in nals {
-                                                if stdin.write_all(&nal).await.is_err() {
-                                                    pump_error = Some("ffmpeg không nhận được dữ liệu video".to_owned());
-                                                    break;
+                                            // Nếu peer đã bị ngắt (stop đã gửi), thoát sạch,
+                                            // không coi như lỗi media track.
+                                            if *stop_rx.borrow() {
+                                                break;
+                                            }
+                                            let rtp = RtpHeader {
+                                                marker: packet.header.marker,
+                                                payload_type: packet.header.payload_type,
+                                                sequence_number: packet.header.sequence_number,
+                                                timestamp: packet.header.timestamp,
+                                                ssrc: packet.header.ssrc,
+                                                payload: &packet.payload,
+                                            };
+                                            match depacketizer.push(&rtp) {
+                                                Ok(nals) => {
+                                                    for (_timestamp, annexb) in nals {
+                                                        let is_key = has_idr(&annexb);
+                                                        if stdin.write_all(&annexb).await.is_err() {
+                                                            pump_error = Some("ffmpeg không nhận được dữ liệu video".to_owned());
+                                                            break;
+                                                        }
+                                                        frames_sent += 1;
+                                                        if is_key {
+                                                            keyframes_sent += 1;
+                                                        }
+                                                    }
+                                                    if pump_error.is_some() {
+                                                        break;
+                                                    }
+                                                    if stdin.flush().await.is_err() {
+                                                        pump_error = Some("không ghi được video vào ffmpeg".to_owned());
+                                                        break;
+                                                    }
+                                                    if !first_frame_seen && frames_sent > 0 {
+                                                        first_frame_seen = true;
+                                                        pump_mgr
+                                                            .set_session_state(reservation, LiveState::Streaming)
+                                                            .await;
+                                                    }
+                                                    pump_mgr
+                                                        .record_frames(reservation, frames_sent, keyframes_sent)
+                                                        .await;
                                                 }
-                                            }
-                                            if pump_error.is_some() {
-                                                break;
-                                            }
-                                            if stdin.flush().await.is_err() {
-                                                pump_error = Some("không ghi được video vào ffmpeg".to_owned());
-                                                break;
+                                                Err(_) => {
+                                                    // Gói bị hỏng, bỏ qua và tiếp tục gói kế tiếp.
+                                                    warn!("livestream depacketize lỗi, bỏ gói");
+                                                }
                                             }
                                         }
                                         Err(error) => {
                                             warn!("livestream read_rtp failed: {error}");
+                                            if *stop_rx.borrow() {
+                                                break;
+                                            }
                                             pump_error = Some("không đọc được media track".to_owned());
                                             break;
                                         }
@@ -519,7 +542,13 @@ async fn handle_reserved_offer(
                             let _ = stdin.shutdown().await;
                             let _ = child.kill().await;
                             let _ = child.wait().await;
+                            pump_mgr
+                                .record_frames(reservation, frames_sent, keyframes_sent)
+                                .await;
                             if let Some(message) = pump_error {
+                                pump_mgr
+                                    .set_ffmpeg_error(reservation, Some(message.clone()))
+                                    .await;
                                 pump_mgr.fail_session(reservation, message).await;
                             } else {
                                 pump_mgr.peer_ended(reservation).await;
@@ -528,8 +557,9 @@ async fn handle_reserved_offer(
                     }
                     Err(e) => {
                         error!("livestream spawn ffmpeg thất bại: {e}");
-                        mgr.fail_session(reservation, format!("ffmpeg không khởi động được: {e}"))
-                            .await;
+                        let reason = format!("ffmpeg không khởi động được: {e}");
+                        mgr.set_ffmpeg_error(reservation, Some(reason.clone())).await;
+                        mgr.fail_session(reservation, reason).await;
                     }
                 }
             })
@@ -544,42 +574,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn depacketize_single_nal() {
-        let payload = [0x67, 0x42, 0x00, 0x1e];
-        let nals = H264Depacketizer::default().push(&payload, 7);
-        assert_eq!(nals.len(), 1);
-        assert_eq!(&nals[0][..4], &[0, 0, 0, 1]);
-        assert_eq!(&nals[0][4..], &payload[..]);
+    fn has_idr_detects_idr_nal() {
+        // Annex-B: SPS + PPS + IDR (nal_type 5).
+        let frame = [
+            0, 0, 0, 1, 0x67, 0x42, 0x00, 0x1e, // SPS
+            0, 0, 0, 1, 0x68, 0xeb, // PPS
+            0, 0, 0, 1, 0x65, 0x11, // IDR
+        ];
+        assert!(has_idr(&frame));
     }
 
     #[test]
-    fn depacketize_fu_a_fragments_across_packets() {
-        let mut depacketizer = H264Depacketizer::default();
-        assert!(depacketizer.push(&[0x7c, 0x87, 0x42, 0x00], 10).is_empty());
-        let nals = depacketizer.push(&[0x7c, 0x47, 0x1e], 11);
-        assert_eq!(nals.len(), 1);
-        assert_eq!(&nals[0][..4], &[0, 0, 0, 1]);
-        assert_eq!(&nals[0][4..], &[0x67, 0x42, 0x00, 0x1e]);
+    fn has_idr_non_idr_frame() {
+        // Chỉ SPS + PPS, không có IDR.
+        let frame = [0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 0, 1, 0x68, 0xeb];
+        assert!(!has_idr(&frame));
     }
 
     #[test]
-    fn depacketize_fu_a_discards_lost_fragment() {
-        let mut depacketizer = H264Depacketizer::default();
-        assert!(depacketizer.push(&[0x7c, 0x87, 0x42], 1).is_empty());
-        assert!(depacketizer.push(&[0x7c, 0x47, 0x00], 3).is_empty());
-    }
-
-    #[test]
-    fn depacketize_empty() {
-        assert!(H264Depacketizer::default().push(&[], 1).is_empty());
-    }
-
-    #[test]
-    fn depacketize_stap_a() {
-        let payload = [0x78, 0x00, 0x04, 0x67, 0x42, 0x00, 0x1e];
-        let nals = H264Depacketizer::default().push(&payload, 1);
-        assert_eq!(nals.len(), 1);
-        assert_eq!(&nals[0][4..], &[0x67, 0x42, 0x00, 0x1e]);
+    fn has_idr_trailing_garbage_ignored() {
+        // IDR ở giữa dữ liệu khác.
+        let frame = [
+            0, 0, 0, 1, 0x41, 0x01, // slice non-IDR
+            0, 0, 0, 1, 0x65, 0x11, // IDR
+            0, 0, 0, 1, 0x41, 0x02,
+        ];
+        assert!(has_idr(&frame));
     }
 
     #[tokio::test]
