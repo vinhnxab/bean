@@ -85,6 +85,19 @@ export function useLiveStream(videoRef: RefObject<HTMLVideoElement | null>) {
         stream.getVideoTracks().forEach((track) => {
           track.contentHint = "motion";
         });
+        // Micro (M36.2): track audio xin riêng — getUserMedia ở trên cố ý
+        // audio:false. Không có micro hoặc bị từ chối thì phiên vẫn chạy,
+        // chỉ video-only (ffmpeg bồi silence).
+        try {
+          const mic = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+          for (const audioTrack of mic.getAudioTracks()) {
+            stream.addTrack(audioTrack);
+          }
+        } catch {
+          // Không micro — tiếp tục video-only.
+        }
       } catch (error) {
         if (peerRef.current === peer) {
           closePeer();
@@ -112,6 +125,11 @@ export function useLiveStream(videoRef: RefObject<HTMLVideoElement | null>) {
       if (preview) preview.srcObject = stream;
       videoTrack.onended = stop;
       peer.addTrack(videoTrack, stream);
+      // Track audio phải được add trước createOffer để SDP mang m-line Opus —
+      // bean-streamer dựa vào đó nhận track audio (RTP UDP loopback cho ffmpeg).
+      for (const audioTrack of stream.getAudioTracks()) {
+        peer.addTrack(audioTrack, stream);
+      }
       const transceiver = peer.getTransceivers().find((item) => item.sender.track === videoTrack);
       const capabilities = RTCRtpSender.getCapabilities("video");
       const h264 =
@@ -155,6 +173,9 @@ export function useLiveStream(videoRef: RefObject<HTMLVideoElement | null>) {
             const params = sender.getParameters();
             if (params.encodings.length === 0) params.encodings = [{}];
             params.encodings[0].maxBitrate = 2_500_000;
+            // "maintain-resolution": mặc định Chrome ưu tiên fps và co độ phân
+            // giải xuống 240px khi bitrate thấp. Giữ nguyên kích thước màn hình.
+            params.degradationPreference = "maintain-resolution";
             await sender.setParameters(params);
           } catch {
             // Trình duyệt không nhận setParameters — vẫn stream được, chỉ thấp hơn.

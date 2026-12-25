@@ -12,6 +12,7 @@
 //! * `rtmp_url` + stream key truyền từ ngoài (bean-web đọc secret `secrets.env`,
 //!   không bao giờ vào log/response/audit).
 
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::Context;
 use log::{error, info, warn};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UdpSocket;
 use tokio::process::Command;
 use tokio::sync::{Mutex, watch};
 use webrtc::api::APIBuilder;
@@ -28,8 +30,10 @@ use webrtc::peer_connection::RTCPeerConnection;
 use webrtc::peer_connection::configuration::RTCConfiguration;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
+use webrtc::rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication;
 use webrtc::rtcp::payload_feedbacks::receiver_estimated_maximum_bitrate::ReceiverEstimatedMaximumBitrate;
 use webrtc::rtp_transceiver::rtp_codec::RTPCodecType;
+use webrtc::util::marshal::{Marshal, MarshalSize};
 
 use crate::h264::H264Depacketizer;
 use crate::rtp_h264::RtpHeader;
@@ -42,6 +46,10 @@ const REMB_SENDER_SSRC: u32 = 0x4245_414E; // "BEAN"
 /// YouTube khuyến nghị cho 1080p. Không có REMB thì Chrome mãi giữ bitrate
 /// khởi đầu (~300 Kbps) và co độ phân giải xuống vài trăm pixel.
 const REMB_TARGET_BITRATE_BPS: f32 = 2_500_000.0;
+
+/// Thời gian đợi track audio (micro) về sau track video trước khi spawn ffmpeg
+/// — ffmpeg phải biết sẵn input lúc khởi động, không thêm được lúc đang chạy.
+const AUDIO_GRACE_WAIT: std::time::Duration = std::time::Duration::from_millis(750);
 
 /// Trạng thái một livestream (một peer tại một thời điểm).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -278,6 +286,22 @@ fn has_idr(annexb: &[u8]) -> bool {
     false
 }
 
+/// Ghi SDP RTP thuần mô tả luồng Opus mà ffmpeg đọc qua UDP loopback (M36.2:
+/// âm thanh micro — ffmpeg tự decode Opus, bean-streamer chỉ chuyển tiếp gói
+/// RTP nguyên trạng từ trình duyệt).
+fn write_audio_sdp(path: &Path, port: u16, payload_type: u8) -> std::io::Result<()> {
+    let sdp = format!(
+        "v=0\r\n\
+         o=- 0 0 IN IP4 127.0.0.1\r\n\
+         s=bean-live-audio\r\n\
+         c=IN IP4 127.0.0.1\r\n\
+         t=0 0\r\n\
+         m=audio {port} RTP/AVP {payload_type}\r\n\
+         a=rtpmap:{payload_type} opus/48000/2\r\n"
+    );
+    std::fs::write(path, sdp)
+}
+
 /// Redact URL RTMPS (có thể chứa stream key) khỏi văn bản lỗi ffmpeg trước
 /// khi lưu vào trạng thái, để không rò rỉ key qua API/UI.
 fn redact_rtmp_url(text: &str, rtmp_url: &str) -> String {
@@ -290,15 +314,17 @@ fn redact_rtmp_url(text: &str, rtmp_url: &str) -> String {
     )
 }
 
-/// Chạy ffmpeg push Annex B H.264 (từ stdin) + âm thanh im lặng (anullsrc)
-/// lên RTMPS. YouTube bắt buộc phải có audio track, nên thêm anullsrc stereo
-/// 44.1kHz encode AAC để stream bị từ chối do thiếu âm thanh.
+/// Chạy ffmpeg push Annex B H.264 (từ stdin) + âm thanh lên RTMPS. YouTube
+/// bắt buộc phải có audio track:
+/// * `Some(sdp)` — micro trình duyệt (Opus RTP qua UDP loopback, đọc theo SDP).
+/// * `None` — `anullsrc` silence stereo 44.1kHz.
 ///
-/// Trả `(mut stdin, child)` — caller đụng stderr/stdout của child để không block.
+/// Trả `(mut stdin, child)` — caller đụng stdin của child để ghi video.
 async fn spawn_ffmpeg(
     rtmp_url: &str,
     manager: &LiveManager,
     reservation: u64,
+    audio_sdp: Option<&Path>,
 ) -> anyhow::Result<(tokio::process::ChildStdin, tokio::process::Child)> {
     let mut child = Command::new("ffmpeg")
         .arg("-y")
@@ -314,14 +340,30 @@ async fn spawn_ffmpeg(
         .arg("h264")
         .arg("-i")
         .arg("-") // đọc Annex B H.264 từ stdin (video)
-        .arg("-f")
-        .arg("lavfi")
-        .arg("-i")
-        .arg("anullsrc=channel_layout=stereo:sample_rate=44100") // âm thanh im lặng
+        .args(match audio_sdp {
+            // Micro (M36.2): ffmpeg nhận Opus RTP qua UDP loopback theo SDP.
+            // `-use_wallclock_as_timestamps` cho input audio để cùng trục thời
+            // gian wallclock với video, không lệch A/V.
+            Some(sdp) => vec![
+                "-use_wallclock_as_timestamps".to_owned(),
+                "1".to_owned(),
+                "-protocol_whitelist".to_owned(),
+                "file,udp,rtp".to_owned(),
+                "-i".to_owned(),
+                sdp.display().to_string(),
+            ],
+            // Không có micro: âm thanh im lặng (YouTube bắt buộc audio track).
+            None => vec![
+                "-f".to_owned(),
+                "lavfi".to_owned(),
+                "-i".to_owned(),
+                "anullsrc=channel_layout=stereo:sample_rate=44100".to_owned(),
+            ],
+        })
         .arg("-map")
         .arg("0:v:0") // video từ input 0 (stdin)
         .arg("-map")
-        .arg("1:a:0") // âm thanh từ input 1 (anullsrc)
+        .arg("1:a:0") // âm thanh từ input 1 (audio RTP hoặc anullsrc)
         .arg("-c:v")
         .arg("copy") // pass-through video, không encode lại
         .arg("-c:a")
@@ -457,6 +499,13 @@ async fn handle_reserved_offer(
     // ffmpeg + pump task: đọc H.264 từ track, ghi Annex B vào ffmpeg stdin.
     let push_timeout = cfg.push_timeout;
     let stop_rx = closed_rx;
+    // Âm thanh micro (M36.2): track audio (Opus) từ trình duyệt được chuyển tiếp
+    // RTP nguyên trạng qua UDP loopback cho ffmpeg. Handler video đợi ngắn
+    // AUDIO_GRACE_WAIT để biết có audio trước khi spawn ffmpeg.
+    let (audio_ready_tx, audio_ready_rx) = watch::channel(false);
+    let audio_sdp_path: PathBuf =
+        std::env::temp_dir().join(format!("bean-live-audio-{reservation}.sdp"));
+    let audio_claimed = Arc::new(AtomicBool::new(false));
     // Clone riêng cho callback on_track — không được move `pc` vào closure vì
     // `pc.on_track(...)` đang borrow nó.
     let pc_for_remb = Arc::clone(&pc);
@@ -471,12 +520,86 @@ async fn handle_reserved_offer(
             let mut stop_rx = stop_rx.clone();
             let remb_pc = Arc::clone(&pc_for_remb);
             let claimed = Arc::clone(&track_claimed);
+            let audio_ready_tx = audio_ready_tx.clone();
+            let audio_sdp_path = audio_sdp_path.clone();
+            let audio_claimed = Arc::clone(&audio_claimed);
+            // Clone trong closure (không phải ngoài) vì on_track là FnMut —
+            // mỗi track đến phải còn nguyên bản gốc để lần sau dùng tiếp.
+            let audio_ready_rx = audio_ready_rx.clone();
             Box::pin(async move {
                 info!(
                     "livestream on_track: kind={:?} ssrc={}",
                     remote.kind(),
                     remote.ssrc()
                 );
+                if remote.kind() == RTPCodecType::Audio {
+                    // Micro (M36.2): bind UDP loopback, ghi SDP, chuyển tiếp gói
+                    // RTP Opus nguyên trạng — ffmpeg tự decode. Một track thôi.
+                    if audio_claimed
+                        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                        .is_err()
+                    {
+                        return;
+                    }
+                    let payload_type = remote.payload_type();
+                    let ssrc = remote.ssrc();
+                    let sdp_path = audio_sdp_path;
+                    let mut fwd_stop = stop_rx.clone();
+                    tokio::spawn(async move {
+                        let socket = match UdpSocket::bind("127.0.0.1:0").await {
+                            Ok(socket) => socket,
+                            Err(e) => {
+                                warn!("livestream không mở được UDP cho audio: {e}");
+                                return;
+                            }
+                        };
+                        let port = match socket.local_addr() {
+                            Ok(addr) => addr.port(),
+                            Err(e) => {
+                                warn!("livestream không lấy được cổng UDP audio: {e}");
+                                return;
+                            }
+                        };
+                        if let Err(e) = write_audio_sdp(&sdp_path, port, payload_type) {
+                            warn!("livestream không ghi được SDP audio: {e}");
+                            return;
+                        }
+                        info!(
+                            "livestream audio: opus pt={payload_type} ssrc={ssrc} udp=127.0.0.1:{port}"
+                        );
+                        // Báo handler video: có audio — ffmpeg mở input từ SDP.
+                        let _ = audio_ready_tx.send(true);
+                        loop {
+                            tokio::select! {
+                                _ = fwd_stop.changed() => {
+                                    if *fwd_stop.borrow() {
+                                        break;
+                                    }
+                                }
+                                packet = remote.read_rtp() => match packet {
+                                    Ok((packet, _attrs)) => {
+                                        if *fwd_stop.borrow() {
+                                            break;
+                                        }
+                                        let mut buf = vec![0_u8; packet.header.marshal_size()];
+                                        if packet.header.marshal_to(&mut buf).is_err() {
+                                            continue;
+                                        }
+                                        buf.extend_from_slice(&packet.payload);
+                                        let _ = socket
+                                            .send_to(
+                                                &buf,
+                                                std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+                                            )
+                                            .await;
+                                    }
+                                    Err(_) => break,
+                                },
+                            }
+                        }
+                    });
+                    return;
+                }
                 if remote.kind() != RTPCodecType::Video {
                     warn!(
                         "livestream track không phải video (kind={:?}), bỏ qua",
@@ -500,11 +623,15 @@ async fn handle_reserved_offer(
                 // receiver-estimated bitrate — không nhận REMB thì Chrome mãi giữ
                 // bitrate khởi đầu (~300 Kbps) và co độ phân giải. Gửi ngay + định
                 // kỳ 1 giây để Chrome dám encode tới 2,5 Mbps.
+                // PLI 2 giây/lần: YouTube yêu cầu keyframe cách nhau tối đa 4 giây;
+                // Chrome chỉ gửi IDR khi được yêu cầu (PLI) hoặc đổi cảnh — screen
+                // share tĩnh thì gần như không bao giờ. PLI ép Chrome sinh IDR đều.
                 let remb_ssrc = remote.ssrc();
                 let mut remb_stop = stop_rx.clone();
                 tokio::spawn(async move {
                     let mut ticker = tokio::time::interval(std::time::Duration::from_millis(1000));
                     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    let mut tick_no: u64 = 0;
                     loop {
                         tokio::select! {
                             _ = remb_stop.changed() => {
@@ -513,12 +640,20 @@ async fn handle_reserved_offer(
                                 }
                             }
                             _ = ticker.tick() => {
+                                tick_no += 1;
                                 let remb = ReceiverEstimatedMaximumBitrate {
                                     sender_ssrc: REMB_SENDER_SSRC,
                                     bitrate: REMB_TARGET_BITRATE_BPS,
                                     ssrcs: vec![remb_ssrc],
                                 };
                                 let _ = remb_pc.write_rtcp(&[Box::new(remb)]).await;
+                                if tick_no.is_multiple_of(2) {
+                                    let pli = PictureLossIndication {
+                                        sender_ssrc: REMB_SENDER_SSRC,
+                                        media_ssrc: remb_ssrc,
+                                    };
+                                    let _ = remb_pc.write_rtcp(&[Box::new(pli)]).await;
+                                }
                             }
                         }
                     }
@@ -527,7 +662,23 @@ async fn handle_reserved_offer(
                 // Spawn ffmpeg + pump. Chỉ đánh dấu Streaming sau khi frame đầu tiên
                 // thực sự được ghi vào stdin ffmpeg — tránh trạng thái "streaming" ảo
                 // khi trình duyệt không gửi video (YouTube sẽ hiển thị "No data").
-                match spawn_ffmpeg(&rtmp, &mgr, reservation).await {
+                // Đợi ngắn track audio (micro) — ffmpeg phải biết sẵn input lúc
+                // spawn. Quá hạn thì phiên này chạy video + silence.
+                let audio_ready = tokio::time::timeout(AUDIO_GRACE_WAIT, async {
+                    let mut rx = audio_ready_rx.clone();
+                    loop {
+                        if *rx.borrow_and_update() {
+                            break true;
+                        }
+                        if rx.changed().await.is_err() {
+                            break false;
+                        }
+                    }
+                })
+                .await
+                .unwrap_or(false);
+                let audio_sdp = if audio_ready { Some(audio_sdp_path) } else { None };
+                match spawn_ffmpeg(&rtmp, &mgr, reservation, audio_sdp.as_deref()).await {
                     Ok((mut stdin, mut child)) => {
                         let pump_mgr = mgr.clone();
                         tokio::spawn(async move {
@@ -625,6 +776,10 @@ async fn handle_reserved_offer(
                             let _ = stdin.shutdown().await;
                             let _ = child.kill().await;
                             let _ = child.wait().await;
+                            // SDP audio chỉ dùng cho phiên này — dọn ngay.
+                            if let Some(path) = &audio_sdp {
+                                let _ = std::fs::remove_file(path);
+                            }
                             pump_mgr
                                 .record_frames(reservation, frames_sent, keyframes_sent)
                                 .await;
