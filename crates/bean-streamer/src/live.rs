@@ -268,6 +268,18 @@ fn has_idr(annexb: &[u8]) -> bool {
     false
 }
 
+/// Redact URL RTMPS (có thể chứa stream key) khỏi văn bản lỗi ffmpeg trước
+/// khi lưu vào trạng thái, để không rò rỉ key qua API/UI.
+fn redact_rtmp_url(text: &str, rtmp_url: &str) -> String {
+    if rtmp_url.is_empty() {
+        return text.to_owned();
+    }
+    text.replace(rtmp_url, "RTMP_URL_REDACTED").replace(
+        &rtmp_url[rtmp_url.rfind('/').map(|i| i + 1).unwrap_or(0)..],
+        "KEY_REDACTED",
+    )
+}
+
 /// Chạy ffmpeg push Annex B H.264 (từ stdin) + âm thanh im lặng (anullsrc)
 /// lên RTMPS. YouTube bắt buộc phải có audio track, nên thêm anullsrc stereo
 /// 44.1kHz encode AAC để stream bị từ chối do thiếu âm thanh.
@@ -275,6 +287,8 @@ fn has_idr(annexb: &[u8]) -> bool {
 /// Trả `(mut stdin, child)` — caller đụng stderr/stdout của child để không block.
 async fn spawn_ffmpeg(
     rtmp_url: &str,
+    manager: &LiveManager,
+    reservation: u64,
 ) -> anyhow::Result<(tokio::process::ChildStdin, tokio::process::Child)> {
     let mut child = Command::new("ffmpeg")
         .arg("-y")
@@ -314,16 +328,29 @@ async fn spawn_ffmpeg(
         .context("không spawn được ffmpeg — cần cài ffmpeg trên máy host")?;
 
     let stdin = child.stdin.take().context("ffmpeg không có stdin")?;
-    // Luôn drain stderr, nhưng tuyệt đối không log nội dung vì ffmpeg có thể in
-    // URL RTMPS kèm stream key khi gặp lỗi.
+    let pump_mgr = manager.clone();
+    let rtmp_for_redact = rtmp_url.to_owned();
+    // Drain stderr nhưng tuyệt đối không log thẳng: ffmpeg có thể in URL RTMPS
+    // kèm stream key khi gặp lỗi. Chỉ giữ thông điệp cuối cùng (đã redact) vào
+    // trạng thái để người dùng/xem qua API có thể chẩn đoán.
     let mut stderr = child.stderr.take().context("ffmpeg không có stderr")?;
     tokio::spawn(async move {
         let mut buffer = [0_u8; 1024];
+        let mut last_error: Option<String> = None;
         loop {
             match stderr.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
-                Ok(_) => {}
+                Ok(n) => {
+                    let text = String::from_utf8_lossy(&buffer[..n]);
+                    let redacted = redact_rtmp_url(&text, &rtmp_for_redact);
+                    if !redacted.trim().is_empty() {
+                        last_error = Some(redacted.trim().to_owned());
+                    }
+                }
             }
+        }
+        if let Some(msg) = last_error {
+            let _ = pump_mgr.set_ffmpeg_error(reservation, Some(msg)).await;
         }
     });
     Ok((stdin, child))
@@ -458,7 +485,7 @@ async fn handle_reserved_offer(
                 // Spawn ffmpeg + pump. Chỉ đánh dấu Streaming sau khi frame đầu tiên
                 // thực sự được ghi vào stdin ffmpeg — tránh trạng thái "streaming" ảo
                 // khi trình duyệt không gửi video (YouTube sẽ hiển thị "No data").
-                match spawn_ffmpeg(&rtmp).await {
+                match spawn_ffmpeg(&rtmp, &mgr, reservation).await {
                     Ok((mut stdin, mut child)) => {
                         let pump_mgr = mgr.clone();
                         tokio::spawn(async move {

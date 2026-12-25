@@ -86,11 +86,14 @@ export function LivePage() {
 
         {status === "error" && errorCode !== null ? (
           <div
-            className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive flex flex-col gap-3"
             role="alert"
           >
             <p>{t(LIVE_ERROR_KEY[errorCode])}</p>
             {detail !== null && detail !== "" ? <p className="mt-1 text-xs opacity-80">{detail}</p> : null}
+            <Button onClick={() => void start("screen")} size="sm">
+              {t("live.retry")}
+            </Button>
           </div>
         ) : null}
 
