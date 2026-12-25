@@ -45,7 +45,36 @@ impl H264Depacketizer {
     /// `(rtp_timestamp, annexb_bytes)`; at most two per packet (one flushed by a
     /// timestamp change, one by the marker bit).
     pub fn push(&mut self, rtp: &RtpHeader<'_>) -> Result<Vec<(u32, Vec<u8>)>, &'static str> {
-        let kind = classify_h264_payload(rtp.payload)?;
+        let payload = rtp.payload;
+        if payload.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // STAP-A: NAL type 24 — aggregation of multiple NAL units, each prefixed
+        // by a 2-byte big-endian length. Common from WebRTC browsers.
+        if payload[0] & 0x1f == 24 {
+            let mut completed = Vec::new();
+            let mut i = 1usize;
+            while i + 2 <= payload.len() {
+                let len = u16::from_be_bytes([payload[i], payload[i + 1]]) as usize;
+                i += 2;
+                if len == 0 || i + len > payload.len() {
+                    break;
+                }
+                let nal_bytes = &payload[i..i + len];
+                let nal_type = nal_bytes[0] & 0x1f;
+                self.append_nal(nal_type, nal_bytes);
+                i += len;
+            }
+            if rtp.marker
+                && let Some(frame) = self.flush_frame()
+            {
+                completed.push((rtp.timestamp, frame));
+            }
+            return Ok(completed);
+        }
+
+        let kind = classify_h264_payload(payload)?;
 
         let contiguous = self
             .next_seq
@@ -250,5 +279,54 @@ mod tests {
         let mut d = H264Depacketizer::new();
         let out = push(&mut d, &packet(0, 3000, true, &[0x7c, 0x45, 0xcc]));
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn stap_a_aggregates_multiple_nals() {
+        let mut d = H264Depacketizer::new();
+        // STAP-A: type 24, then [len][SPS][len][PPS], marker ends access unit.
+        let sps = [0x67, 0x42, 0x00, 0x1e];
+        let pps = [0x68, 0xeb];
+        let mut payload = Vec::new();
+        payload.push(0x18); // STAP-A
+        payload.extend_from_slice(&(sps.len() as u16).to_be_bytes());
+        payload.extend_from_slice(&sps);
+        payload.extend_from_slice(&(pps.len() as u16).to_be_bytes());
+        payload.extend_from_slice(&pps);
+
+        let mut rtp = Vec::with_capacity(12 + payload.len());
+        rtp.push(0x80);
+        rtp.push(0xE0); // marker
+        rtp.extend_from_slice(&0u16.to_be_bytes());
+        rtp.extend_from_slice(&1000u32.to_be_bytes());
+        rtp.extend_from_slice(&0u32.to_be_bytes());
+        rtp.extend_from_slice(&payload);
+
+        let rtp_hdr = parse_rtp(&rtp).expect("valid rtp");
+        let out = d.push(&rtp_hdr).expect("depacketize");
+        // SPS+PPS only, no slice → parameter-set-only, not emitted.
+        assert!(out.is_empty());
+
+        // IDR in new packet, same timestamp, marker flushes with cached SPS/PPS.
+        let idr = [0x65, 0x11];
+        let mut idr_rtp = Vec::with_capacity(12 + idr.len());
+        idr_rtp.push(0x80);
+        idr_rtp.push(0xE0);
+        idr_rtp.extend_from_slice(&1u16.to_be_bytes());
+        idr_rtp.extend_from_slice(&1000u32.to_be_bytes());
+        idr_rtp.extend_from_slice(&0u32.to_be_bytes());
+        idr_rtp.extend_from_slice(&idr);
+
+        let idr_hdr = parse_rtp(&idr_rtp).expect("valid rtp");
+        let out = d.push(&idr_hdr).expect("depacketize");
+        assert_eq!(out.len(), 1);
+        assert_eq!(
+            out[0].1,
+            [
+                0, 0, 0, 1, 0x67, 0x42, 0x00, 0x1e, // cached SPS
+                0, 0, 0, 1, 0x68, 0xeb, // cached PPS
+                0, 0, 0, 1, 0x65, 0x11, // IDR
+            ]
+        );
     }
 }

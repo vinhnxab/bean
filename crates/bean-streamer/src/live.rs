@@ -5,9 +5,9 @@
 //! # Ranh giới v1 (M36)
 //!
 //! * **Video**: H.264 pass-through (không encode lại — browser đã mã hóa phần
-//!   cứng), depacketize Single NAL Unit + FU-A, ghi Annex B vào stdin ffmpeg.
-//! * **Audio**: chưa hỗ trợ. UI không xin quyền micro và chỉ gửi video; không
-//!   được quảng bá stream có âm thanh cho đến khi pipeline Opus→AAC/FLV hoàn chỉnh.
+//!   cứng), depacketize Single NAL Unit + FU-A + STAP-A, ghi Annex B vào stdin ffmpeg.
+//! * **Audio**: ffmpeg thêm `anullsrc` stereo 44.1kHz encode AAC (YouTube bắt
+//!   buộc phải có audio track). Không có âm thanh thật từ micro.
 //! * Một stream tại một thời điểm (một peer WebRTC), trạng thái `LiveState`.
 //! * `rtmp_url` + stream key truyền từ ngoài (bean-web đọc secret `secrets.env`,
 //!   không bao giờ vào log/response/audit).
@@ -242,7 +242,7 @@ impl LiveManager {
 /// Cấu hình một phiên ingest.
 ///
 /// * `rtmp_url`: URL RTMPS đích (kèm stream key, đọc từ env `BEAN_LIVE_TIKTOK_RTMP_URL`).
-/// * `push_timeout`: trần chờ **gói video đầu tiên** sau khi ffmpeg được spawn —
+/// * `push_timeout`: trần chờ **gói video đầu tiên** sau khi ffmpeg được spawned —
 ///   quá hạn coi phiên lỗi (peer kết nối được nhưng không gửi frame nào thường
 ///   là trình duyệt treo/bị chặn capture). Sau khi frame đầu tới thì hết trần:
 ///   chia sẻ màn hình tĩnh hợp lệ có thể nghỉ gửi RTP hàng chục giây.
@@ -268,7 +268,9 @@ fn has_idr(annexb: &[u8]) -> bool {
     false
 }
 
-/// Chạy ffmpeg push Annex B H.264 từ stdin lên RTMPS.
+/// Chạy ffmpeg push Annex B H.264 (từ stdin) + âm thanh im lặng (anullsrc)
+/// lên RTMPS. YouTube bắt buộc phải có audio track, nên thêm anullsrc stereo
+/// 44.1kHz encode AAC để stream bị từ chối do thiếu âm thanh.
 ///
 /// Trả `(mut stdin, child)` — caller đụng stderr/stdout của child để không block.
 async fn spawn_ffmpeg(
@@ -287,9 +289,21 @@ async fn spawn_ffmpeg(
         .arg("-f")
         .arg("h264")
         .arg("-i")
-        .arg("-") // đọc Annex B H.264 từ stdin
+        .arg("-") // đọc Annex B H.264 từ stdin (video)
+        .arg("-f")
+        .arg("lavfi")
+        .arg("-i")
+        .arg("anullsrc=channel_layout=stereo:sample_rate=44100") // âm thanh im lặng
+        .arg("-map")
+        .arg("0:v:0") // video từ input 0 (stdin)
+        .arg("-map")
+        .arg("1:a:0") // âm thanh từ input 1 (anullsrc)
         .arg("-c:v")
-        .arg("copy") // pass-through, không encode lại
+        .arg("copy") // pass-through video, không encode lại
+        .arg("-c:a")
+        .arg("aac") // encode âm thanh AAC (YouTube yêu cầu)
+        .arg("-b:a")
+        .arg("128k")
         .arg("-f")
         .arg("flv")
         .arg(rtmp_url)
@@ -522,9 +536,9 @@ async fn handle_reserved_offer(
                                                         .record_frames(reservation, frames_sent, keyframes_sent)
                                                         .await;
                                                 }
-                                                Err(_) => {
+                                                Err(e) => {
                                                     // Gói bị hỏng, bỏ qua và tiếp tục gói kế tiếp.
-                                                    warn!("livestream depacketize lỗi, bỏ gói");
+                                                    warn!("livestream depacketize lỗi: {e}, bỏ gói");
                                                 }
                                             }
                                         }
