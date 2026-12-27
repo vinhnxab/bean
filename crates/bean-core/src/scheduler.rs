@@ -1,7 +1,7 @@
 //! M13 scheduler: cron theo múi giờ người dùng, chạy nền qua Router và outbox bền vững.
 
 use std::str::FromStr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use bean_memory::{NewScheduledTask, ScheduledTask, Store, StoreError};
@@ -39,63 +39,9 @@ pub enum SchedulerError {
     EventStreamClosed,
 }
 
-/// Nguồn thời gian để test deterministic; production dùng [`SystemClock`].
-pub trait Clock: Send + Sync {
-    /// Thời điểm UTC hiện tại.
-    fn now(&self) -> DateTime<Utc>;
-}
-
-/// Clock production, lấy UTC từ hệ điều hành.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct SystemClock;
-
-impl Clock for SystemClock {
-    fn now(&self) -> DateTime<Utc> {
-        Utc::now()
-    }
-}
-
-/// Clock giả có thể đặt/đẩy thời gian trong test M13.
-#[derive(Debug)]
-pub struct FixedClock {
-    now: Mutex<DateTime<Utc>>,
-}
-
-impl FixedClock {
-    /// Tạo clock tại một thời điểm UTC cụ thể.
-    #[must_use]
-    pub fn new(now: DateTime<Utc>) -> Self {
-        Self {
-            now: Mutex::new(now),
-        }
-    }
-
-    /// Đặt thời điểm hiện tại.
-    pub fn set(&self, now: DateTime<Utc>) {
-        match self.now.lock() {
-            Ok(mut current) => *current = now,
-            Err(poisoned) => *poisoned.into_inner() = now,
-        }
-    }
-
-    /// Đẩy clock thêm một khoảng thời gian.
-    pub fn advance(&self, amount: Duration) {
-        let delta = chrono::Duration::from_std(amount).unwrap_or(chrono::Duration::MAX);
-        match self.now.lock() {
-            Ok(mut current) => *current += delta,
-            Err(poisoned) => *poisoned.into_inner() += delta,
-        }
-    }
-}
-
-impl Clock for FixedClock {
-    fn now(&self) -> DateTime<Utc> {
-        match self.now.lock() {
-            Ok(current) => *current,
-            Err(poisoned) => *poisoned.into_inner(),
-        }
-    }
-}
+// (M47) `Clock`/`SystemClock`/`FixedClock` chuyển sang [`crate::clock`] để Router,
+// MCP server auth và learning gate cùng dùng chung; re-export giữ nguyên call site cũ.
+pub use crate::clock::{Clock, FixedClock, SystemClock};
 
 /// Parse cron theo timezone IANA rồi trả occurrence kế tiếp ở UTC.
 pub fn next_run_after(

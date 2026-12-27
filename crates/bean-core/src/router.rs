@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent::subagent::SubagentDispatcher;
 use crate::agent::{RunOutcome, RunTurnArgs, run_turn_outcome};
+use crate::clock::Clock;
 use crate::learning::{ReflectionArgs, looks_like_complaint, reflect};
 use crate::run_io::Decision;
 use crate::store::{Store, StoreError};
@@ -144,6 +145,9 @@ struct Admission<'a> {
 struct RouterInner {
     /// Cấu hình có thể đổi lúc chạy (`/model`, hot-swap provider).
     config: RwLock<Config>,
+    /// Nguồn thời gian inject được (M47): confirm `requested_at`/`resolved_at`, outbox
+    /// retry, learning cooldown đều đi qua đây — test dùng [`FixedClock`] không cần sleep.
+    clock: Arc<dyn Clock>,
     store: Arc<dyn Store>,
     registry: Arc<ToolRegistry>,
     /// Provider LLM hiện tại — bọc `RwLock` để hot-swap provider không cần dựng lại
@@ -238,8 +242,4 @@ fn read_lock<T>(lock: &RwLock<T>) -> Result<RwLockReadGuard<'_, T>, RouterError>
 
 fn write_lock<T>(lock: &RwLock<T>) -> Result<RwLockWriteGuard<'_, T>, RouterError> {
     lock.write().map_err(|_| RouterError::StatePoisoned)
-}
-
-fn now_rfc3339() -> String {
-    bean_types::time::now_rfc3339()
 }

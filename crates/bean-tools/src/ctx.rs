@@ -54,6 +54,10 @@ pub struct ToolCtx {
     pub project: String,
     /// Kênh gửi cảnh báo chủ động (M23); `None` ⇒ tool chỉ trả cảnh báo trong kết quả.
     pub alerts: Option<Arc<dyn AlertSink>>,
+    /// Múi giờ IANA của người dùng (`agent.timezone`, M47) — mọi mốc "hôm nay" phía
+    /// người dùng trong tool (hạn hoá đơn, hạn kê khai…) phải theo ngày **của người
+    /// dùng**, không phải UTC. Chuỗi không parse được ⇒ helper rơi về UTC (fail-open).
+    pub timezone: String,
     /// Checkpoint workspace của lượt hiện tại (D26); `None` khi chưa chụp —
     /// chỉ được chụp trước tool đầu tiên có mức rủi ro cao hơn `Safe`. Tool
     /// `rollback_workspace` đọc trường này để khôi phục; `None` ⇒ tool trả lỗi
@@ -80,6 +84,7 @@ impl ToolCtx {
             untrusted_seen,
             project: DEFAULT_PROJECT.to_string(),
             alerts: None,
+            timezone: "UTC".to_string(),
             checkpoint: None,
             subagents: None,
         }
@@ -104,6 +109,13 @@ impl ToolCtx {
     #[must_use]
     pub fn with_project_name(mut self, project: impl Into<String>) -> Self {
         self.project = project.into();
+        self
+    }
+
+    /// Gắn múi giờ người dùng (`agent.timezone`, M47).
+    #[must_use]
+    pub fn with_timezone(mut self, timezone: impl Into<String>) -> Self {
+        self.timezone = timezone.into();
         self
     }
 

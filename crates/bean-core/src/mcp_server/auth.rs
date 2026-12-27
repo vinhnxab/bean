@@ -18,6 +18,9 @@
 
 use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
+
+use crate::clock::{Clock, SystemClock};
 
 // Glob re-export facade (mục đích: đưa cả các sub-trait ISP vào scope cho method resolution
 // trên struct cụ thể trong test; `unused_imports` có false-positive với trait method resolution
@@ -90,13 +93,22 @@ pub enum McpAuthError {
 /// Bộ xác thực token MCP: băm token rồi tra trong bảng `mcp_clients`.
 pub struct McpAuth {
     store: std::sync::Arc<dyn Store>,
+    /// (M47) Nguồn thời gian inject được — so hết hạn token không phụ thuộc đồng hồ hệ
+    /// điều hành, test dùng `FixedClock` không cần sleep.
+    clock: Arc<dyn Clock>,
 }
 
 impl McpAuth {
     /// Dựng từ store (đi qua **một** worker SQLite duy nhất — ràng buộc M21.2).
     #[must_use]
     pub fn new(store: std::sync::Arc<dyn Store>) -> Self {
-        Self { store }
+        Self::with_clock(store, Arc::new(SystemClock))
+    }
+
+    /// Dựng từ store với clock tường minh (M47) — test dùng `FixedClock`.
+    #[must_use]
+    pub fn with_clock(store: std::sync::Arc<dyn Store>, clock: Arc<dyn Clock>) -> Self {
+        Self { store, clock }
     }
 
     /// Tra token thô ⇒ danh tính client.
@@ -116,7 +128,7 @@ impl McpAuth {
         if token.len() != MCP_TOKEN_BYTES * 2 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(McpAuthError::InvalidToken);
         }
-        let now = bean_types::time::now_rfc3339();
+        let now = bean_types::time::rfc3339(self.clock.now());
         let client = self
             .store
             .get_mcp_client(&hash_token(token), &now)
@@ -134,13 +146,13 @@ impl McpAuth {
     }
 }
 
-/// Thời điểm hết hạn của token mới theo TTL cấu hình (giờ). `0` ⇒ không hết hạn.
+/// Thời điểm hết hạn của token mới theo TTL cấu hình (giờ), tính từ `now` do caller
+/// cấp (M47 — dùng `Clock`, không gọi `Utc::now()` trực tiếp). `0` ⇒ không hết hạn.
 #[must_use]
-pub fn expiry_from(ttl_hours: u32) -> String {
+pub fn expiry_from(ttl_hours: u32, now: DateTime<Utc>) -> String {
     if ttl_hours == 0 {
         return String::new();
     }
-    let now: DateTime<Utc> = Utc::now();
     bean_types::time::rfc3339(now + Duration::hours(i64::from(ttl_hours)))
 }
 
@@ -149,9 +161,11 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+    use crate::clock::FixedClock;
     use crate::store::MemoryStore;
     use bean_types::Config;
     use bean_types::config::{AgentConfig, McpClientConfig, RoleConfig};
+    use chrono::TimeZone;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -236,6 +250,36 @@ mod tests {
         assert!(matches!(
             auth.authenticate(&config, &token).await,
             Err(McpAuthError::ClientNotConfigured(name)) if name == "da-go"
+        ));
+    }
+
+    /// (M47) Hết hạn token đi qua clock inject — đẩy `FixedClock` qua mốc hết hạn
+    /// mà không sleep.
+    #[tokio::test]
+    async fn token_expiry_follows_injected_clock_without_sleep() {
+        let store = Arc::new(MemoryStore::default());
+        let config = config_with_client();
+        let token = new_token().unwrap();
+        let start = Utc.with_ymd_and_hms(2026, 12, 27, 8, 0, 0).unwrap();
+        let expires = expiry_from(1, start);
+        store
+            .create_mcp_client(
+                &hash_token(&token),
+                "cline",
+                "finance-readonly",
+                &bean_types::time::rfc3339(start),
+                &expires,
+            )
+            .await
+            .unwrap();
+        let clock = Arc::new(FixedClock::new(start));
+        let auth = McpAuth::with_clock(store, clock.clone());
+
+        assert!(auth.authenticate(&config, &token).await.is_ok());
+        clock.advance(std::time::Duration::from_secs(3601));
+        assert!(matches!(
+            auth.authenticate(&config, &token).await,
+            Err(McpAuthError::InvalidToken)
         ));
     }
 

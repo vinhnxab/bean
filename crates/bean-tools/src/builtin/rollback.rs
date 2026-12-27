@@ -176,6 +176,7 @@ mod tests {
             untrusted_seen: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             project: "default".into(),
             alerts: None,
+            timezone: "UTC".into(),
             checkpoint,
             subagents: None,
         }

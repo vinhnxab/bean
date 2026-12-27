@@ -13,6 +13,23 @@ impl Router {
     /// Tạo Router với options tường minh (test có thể rút ngắn thời gian).
     #[must_use]
     pub fn with_options(deps: RouterDeps, options: RouterOptions) -> Self {
+        Self::with_options_clock(deps, options, Arc::new(crate::clock::SystemClock))
+    }
+
+    /// Tạo Router với clock inject được (M47) — test dùng [`FixedClock`] để kiểm
+    /// chứng timestamp/expire/cooldown không cần sleep.
+    #[must_use]
+    pub fn with_clock(deps: RouterDeps, clock: Arc<dyn Clock>) -> Self {
+        Self::with_options_clock(deps, RouterOptions::default(), clock)
+    }
+
+    /// Tạo Router với cả options lẫn clock tường minh.
+    #[must_use]
+    pub fn with_options_clock(
+        deps: RouterDeps,
+        options: RouterOptions,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         let RouterDeps {
             config,
             store,
@@ -31,6 +48,7 @@ impl Router {
         Self {
             inner: Arc::new(RouterInner {
                 config: RwLock::new(config),
+                clock,
                 store,
                 registry,
                 llm: RwLock::new(llm),

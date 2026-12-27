@@ -10,7 +10,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
-use super::{OUTBOX_BATCH_SIZE, RouterError, RouterInner, now_rfc3339, read_lock};
+use super::{OUTBOX_BATCH_SIZE, RouterError, RouterInner, read_lock};
 
 /// Trách nhiệm duy nhất: gửi lại các `Outbound` đã lưu trong bảng `outbox`.
 ///
@@ -83,10 +83,8 @@ impl OutboxWorker {
         let Some(inner) = self.inner.upgrade() else {
             return Ok(0);
         };
-        let entries = inner
-            .store
-            .due_outbox(&now_rfc3339(), OUTBOX_BATCH_SIZE)
-            .await?;
+        let now = bean_types::time::rfc3339(inner.clock.now());
+        let entries = inner.store.due_outbox(&now, OUTBOX_BATCH_SIZE).await?;
         let count = entries.len();
         for entry in entries {
             let adapter = read_lock(&inner.channels)?.get(&entry.channel).cloned();
@@ -118,5 +116,5 @@ fn next_outbox_attempt(inner: &RouterInner, attempts: u32) -> String {
         .saturating_mul(factor)
         .min(inner.options.outbox_max_delay);
     let delay = chrono::Duration::from_std(delay).unwrap_or(chrono::Duration::MAX);
-    bean_types::time::rfc3339(chrono::Utc::now() + delay)
+    bean_types::time::rfc3339(inner.clock.now() + delay)
 }

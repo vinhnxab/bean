@@ -198,6 +198,8 @@ impl<'a> Agent<'a> {
             untrusted_seen: state.untrusted_seen.clone(),
             project: project.to_string(),
             alerts: alerts.clone(),
+            // (M47) Tool tính "hôm nay" theo ngày của người dùng, không phải UTC.
+            timezone: config.agent.timezone.clone(),
             checkpoint: state.checkpoint.lock().await.clone().map(|handle| {
                 let handle: Arc<dyn bean_tools::WorkspaceCheckpoint> = handle;
                 handle

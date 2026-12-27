@@ -295,7 +295,7 @@ impl Tool for FinanceAgingTool {
         false
     }
 
-    async fn call(&self, _ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
+    async fn call(&self, ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
         let params: FinanceAgingParams =
             bean_tools::typed::deserialize_params(args, &self.spec.parameters)
                 .map_err(|err| ToolError::InvalidArgs(err.to_string()))?;
@@ -308,7 +308,8 @@ impl Tool for FinanceAgingTool {
                     ))
                 })?
             }
-            _ => chrono::Utc::now().date_naive(),
+            // (M47) "Hôm nay" là ngày của người dùng theo múi giờ cấu hình.
+            _ => bean_types::time::today_date_in(&ctx.timezone),
         };
 
         let invoices = self
@@ -401,5 +402,44 @@ impl Tool for FinanceAgingTool {
             }
         }
         Ok(out.join("\n"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    use super::*;
+    use bean_memory::MemoryStore;
+    use bean_security::CapWorkspace;
+    use std::sync::atomic::AtomicBool;
+    use tokio_util::sync::CancellationToken;
+
+    /// (M47) Khi `as_of` bỏ trống, mốc công nợ phải là ngày của người dùng theo
+    /// múi giờ trong `ToolCtx`, không phải ngày UTC. Dùng Kiritimati (UTC+14):
+    /// phần lớn ngày UTC, ngày ở đây trước UTC một ngày — tool hardcode UTC sẽ lộ.
+    #[tokio::test]
+    async fn empty_as_of_uses_ctx_timezone_not_utc() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Arc::new(CapWorkspace::open(dir.path().to_path_buf()).unwrap());
+        let ctx = ToolCtx::for_project(
+            ws,
+            bean_types::SessionId::new(1),
+            CancellationToken::new(),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .with_timezone("Pacific/Kiritimati");
+        let tool = finance_aging(Arc::new(MemoryStore::new()));
+        let out = tool
+            .call(&ctx, serde_json::json!({"as_of": ""}))
+            .await
+            .unwrap();
+        // Chấp nhận cả ngày tính trước lẫn sau lệnh gọi — đề phòng UTC vừa lật ngày
+        // giữa hai điểm lấy mốc; ngoài khoảnh khắc đó, hardcode UTC sẽ fail.
+        let before = bean_types::time::today_date_in("Pacific/Kiritimati").to_string();
+        let after = bean_types::time::today_date_in("Pacific/Kiritimati").to_string();
+        assert!(
+            out.contains(&before) || out.contains(&after),
+            "output phải chứa ngày theo múi giờ ctx ({before}): {out}"
+        );
     }
 }

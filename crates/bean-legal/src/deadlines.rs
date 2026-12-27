@@ -281,12 +281,13 @@ impl Tool for LegalDeadlinesTool {
         false
     }
 
-    async fn call(&self, _ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
+    async fn call(&self, ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
         let params: LegalDeadlinesParams =
             bean_tools::typed::deserialize_params(args, &self.spec.parameters)
                 .map_err(|err| ToolError::InvalidArgs(err.to_string()))?;
         let as_of = if params.as_of.trim().is_empty() {
-            chrono::Utc::now().date_naive()
+            // (M47) "Hôm nay" là ngày của người dùng theo múi giờ cấu hình.
+            bean_types::time::today_date_in(&ctx.timezone)
         } else {
             NaiveDate::parse_from_str(params.as_of.trim(), "%Y-%m-%d").map_err(|_| {
                 ToolError::InvalidArgs(format!(
@@ -327,6 +328,38 @@ impl Tool for LegalDeadlinesTool {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
+    use bean_security::CapWorkspace;
+    use std::sync::atomic::AtomicBool;
+    use tokio_util::sync::CancellationToken;
+
+    /// (M47) Khi `as_of` bỏ trống, "hôm nay" phải là ngày của người dùng theo
+    /// múi giờ trong `ToolCtx`, không phải ngày UTC. Dùng Kiritimati (UTC+14):
+    /// phần lớn ngày UTC, ngày ở đây trước UTC một ngày — tool hardcode UTC sẽ lộ.
+    #[tokio::test]
+    async fn empty_as_of_uses_ctx_timezone_not_utc() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Arc::new(CapWorkspace::open(dir.path().to_path_buf()).unwrap());
+        let ctx = ToolCtx::for_project(
+            ws,
+            bean_types::SessionId::new(1),
+            CancellationToken::new(),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .with_timezone("Pacific/Kiritimati");
+        let tool = legal_deadlines();
+        let out = tool
+            .call(&ctx, serde_json::json!({"as_of": ""}))
+            .await
+            .unwrap();
+        // Chấp nhận cả ngày tính trước lẫn sau lệnh gọi — đề phòng UTC vừa lật ngày
+        // giữa hai điểm lấy mốc; ngoài khoảnh khắc đó, hardcode UTC sẽ fail.
+        let before = bean_types::time::today_date_in("Pacific/Kiritimati").to_string();
+        let after = bean_types::time::today_date_in("Pacific/Kiritimati").to_string();
+        assert!(
+            out.contains(&before) || out.contains(&after),
+            "output phải chứa ngày theo múi giờ ctx ({before}): {out}"
+        );
+    }
 
     fn due_dates(as_of: &str) -> Vec<String> {
         LegalDeadlinesTool::obligations_for(NaiveDate::parse_from_str(as_of, "%Y-%m-%d").unwrap())

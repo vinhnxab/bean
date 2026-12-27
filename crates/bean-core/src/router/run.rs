@@ -258,8 +258,11 @@ impl Router {
                 });
                 if should_reflect {
                     let catalog = self.inner.skills.catalog().ok();
+                    let now = self.inner.clock.now();
                     if let Some(reservation) =
-                        self.inner.learning_gate.reserve(&config, catalog.as_ref())
+                        self.inner
+                            .learning_gate
+                            .reserve(&config, catalog.as_ref(), now)
                     {
                         self.spawn_reflection(queued, config, outcome, reservation);
                     } else {
@@ -550,7 +553,7 @@ impl Router {
                 decided_by: String::new(),
                 role: closed.role.unwrap_or_default(),
                 created_at: closed.requested_at,
-                resolved_at: bean_types::time::now_rfc3339(),
+                resolved_at: bean_types::time::rfc3339(self.inner.clock.now()),
             };
             if let Err(error) = self.inner.store.record_confirm(&entry).await {
                 tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log (run kết thúc)");

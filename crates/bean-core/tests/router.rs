@@ -10,7 +10,7 @@ use anyhow::Result as AnyResult;
 use async_trait::async_trait;
 use bean_core::router::{Channel, Router, RouterDeps, RouterOptions};
 use bean_core::store::MemoryStore;
-use bean_core::{Decision, Incoming, RouterError};
+use bean_core::{Decision, FixedClock, Incoming, RouterError};
 use bean_llm::{ChatRequest, FakeProvider, LlmError, LlmProvider};
 use bean_memory::traits::*;
 use bean_scan::{ScanScope, ScannerCmd, security_scan};
@@ -21,6 +21,7 @@ use bean_types::{
     Alert, AlertSeverity, Config, ConfirmOutcome, LlmDelta, LlmResponse, Outbound, OutboundKind,
     Risk, RunEvent, RunId, SessionId, ToolCall, ToolSpec,
 };
+use chrono::TimeZone;
 use tokio::sync::{Notify, Semaphore, broadcast};
 use tokio_util::sync::CancellationToken;
 
@@ -607,6 +608,81 @@ async fn confirm_actor_is_written_to_audit_log() {
     let entry: serde_json::Value = serde_json::from_str(content.lines().next().unwrap()).unwrap();
     assert_eq!(entry["decided_by"], "cli:local");
     assert_eq!(entry["decision"], "allow");
+}
+
+/// (M47) `requested_at`/`resolved_at` của confirm đi qua clock inject của Router —
+/// đẩy `FixedClock` giữa lúc xin duyệt và lúc duyệt, không cần sleep.
+#[tokio::test]
+async fn confirm_timestamps_follow_injected_clock() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Arc::new(MemoryStore::new());
+    let workspace_path = temp.path().join("workspace");
+    std::fs::create_dir_all(&workspace_path).unwrap();
+    let workspace = Arc::new(CapWorkspace::open(workspace_path).unwrap());
+    let mut registry = ToolRegistry::with_workspace(workspace);
+    registry
+        .register(Arc::new(Probe {
+            risk: Risk::Confirm,
+            delay: Duration::ZERO,
+            calls: AtomicUsize::new(0),
+        }))
+        .unwrap();
+    let provider = Arc::new(FakeProvider::new(vec![
+        tool_calls(vec![probe_call("c1")]),
+        LlmResponse::text_only("xong"),
+    ]));
+    let start = chrono::Utc.with_ymd_and_hms(2026, 12, 27, 9, 0, 0).unwrap();
+    let clock = Arc::new(FixedClock::new(start));
+    let router = Arc::new(Router::with_clock(
+        RouterDeps {
+            config_path: None,
+            speech: None,
+            default_profile: config().llm.as_profile(),
+            config: config(),
+            store: store.clone(),
+            registry: Arc::new(registry),
+            llm: provider,
+            audit: None,
+            skills_index: String::new(),
+            skills: None,
+            llm_state_path: None,
+            checkpoints: None,
+        },
+        clock.clone(),
+    ));
+    let mut events = router.events();
+    let run = router
+        .submit(Incoming::new("cli", "local", "cli:local", "duyệt"))
+        .await
+        .unwrap();
+    let confirm_id = loop {
+        if let RunEvent::ConfirmRequest { confirm_id, .. } = next_event(&mut events, &run).await {
+            break confirm_id;
+        }
+    };
+    clock.advance(Duration::from_secs(90));
+    router
+        .resolve_confirm(confirm_id.as_str(), Decision::Allow, "cli:local")
+        .await
+        .unwrap();
+    wait_final(&mut events, &run).await;
+
+    let session = store
+        .ensure_session_for_user("cli", "local", "cli:local", "")
+        .await
+        .unwrap();
+    let rows = store.list_session_confirms(session).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].created_at,
+        bean_types::time::rfc3339(start),
+        "requested_at lấy từ clock của Router"
+    );
+    assert_eq!(
+        rows[0].resolved_at,
+        bean_types::time::rfc3339(start + chrono::Duration::seconds(90)),
+        "resolved_at lấy từ clock của Router sau khi advance"
+    );
 }
 
 /// S4: quyết định confirm được persist vào `confirm_log` — thẻ duyệt đã chốt

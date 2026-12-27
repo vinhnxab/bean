@@ -122,6 +122,7 @@ impl ConfirmRegistry {
     pub(super) fn begin(
         state: &mut RouterState,
         max_timeout: Duration,
+        requested_at: &str,
         request: ConfirmRequest,
     ) -> Result<(oneshot::Receiver<Confirmation>, Announce), RouterError> {
         let ConfirmRequest {
@@ -140,7 +141,7 @@ impl ConfirmRegistry {
         let (sender, receiver) = oneshot::channel();
         let timeout = requested_timeout.min(max_timeout);
         let timeout_seconds = u32::try_from(timeout.as_secs()).unwrap_or(u32::MAX);
-        let requested_at = bean_types::time::now_rfc3339();
+        // (M47) Mốc này do caller tính từ `Clock` của Router — test FixedClock không sleep.
         // Tra role của chính run đang chờ duyệt (không phải role resolve lại từ
         // `actor`): `actor` là người sẽ *trả lời*, còn HUB cần biết *agent nào* đang
         // chờ. Ưu tiên role do Io khai báo (agent con — S5); rơi về hàng đợi cho run
@@ -160,7 +161,7 @@ impl ConfirmRegistry {
                 allow_project_option,
                 timeout_seconds,
                 role: role.clone(),
-                requested_at,
+                requested_at: requested_at.to_string(),
                 sender,
             },
         );

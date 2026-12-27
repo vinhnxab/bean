@@ -400,6 +400,9 @@ impl Router {
             .registry
             .workspace_opt()
             .ok_or_else(|| RouterError::Internal("registry chưa gắn workspace".into()))?;
+        let timezone = read_lock(&self.inner.config)
+            .map(|config| config.agent.timezone.clone())
+            .unwrap_or_else(|_| "UTC".to_string());
         let ctx = bean_tools::ToolCtx::for_project(
             workspace,
             // MCP không có hội thoại; dùng session 0 làm giá trị trung tính cho
@@ -408,6 +411,7 @@ impl Router {
             self.inner.shutdown.clone(),
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         )
+        .with_timezone(timezone)
         .with_alerts_opt(self.alert_sink());
         let result = tool.call(&ctx, args).await;
         if let Some(log) = &self.inner.audit {

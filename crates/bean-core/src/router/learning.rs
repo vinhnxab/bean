@@ -37,12 +37,12 @@ impl LearningGate {
         &self,
         config: &Config,
         catalog: Option<&SkillCatalog>,
+        now: chrono::DateTime<chrono::Utc>,
     ) -> Option<chrono::DateTime<chrono::Utc>> {
         if !config.learning.enabled {
             return None;
         }
         let catalog = catalog?;
-        let now = chrono::Utc::now();
         let cooldown = cooldown(config);
         match catalog.last_proposal_at() {
             // Đề xuất gần nhất của catalog chưa tới hạn ⇒ chờ.
@@ -92,4 +92,38 @@ fn cooldown(config: &Config) -> chrono::Duration {
         config.learning.proposal_interval_minutes.saturating_mul(60),
     ))
     .unwrap_or(chrono::Duration::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use chrono::TimeZone;
+
+    use super::*;
+
+    /// (M47) Cooldown đi qua mốc `now` do caller cấp — đẩy thời gian bằng tham số,
+    /// không cần sleep. Cửa sổ cooldown của chỗ đang giữ cũng dùng cùng mốc đó.
+    #[test]
+    fn reserve_uses_injected_now_for_cooldown() {
+        let mut config = Config::default();
+        config.learning.enabled = true;
+        config.learning.proposal_interval_minutes = 60;
+        let root = tempfile::tempdir().unwrap();
+        let catalog = bean_skills::SkillCatalog::load(&[root.path().to_path_buf()]);
+        let gate = LearningGate::default();
+        let t0 = chrono::Utc.with_ymd_and_hms(2026, 12, 27, 9, 0, 0).unwrap();
+
+        assert!(gate.reserve(&config, Some(&catalog), t0).is_some());
+        // Cùng cửa sổ cooldown (30 phút sau) ⇒ chờ.
+        assert!(
+            gate.reserve(&config, Some(&catalog), t0 + chrono::Duration::minutes(30))
+                .is_none()
+        );
+        // Quá cooldown (61 phút) ⇒ giữ chỗ mới thành công.
+        assert!(
+            gate.reserve(&config, Some(&catalog), t0 + chrono::Duration::minutes(61))
+                .is_some()
+        );
+    }
 }

@@ -22,9 +22,10 @@ impl Router {
             }
         }
         if !delivered {
+            let now = bean_types::time::rfc3339(self.inner.clock.now());
             self.inner
                 .store
-                .enqueue_outbound(channel, chat_id, &out, &now_rfc3339())
+                .enqueue_outbound(channel, chat_id, &out, &now)
                 .await?;
         }
         Ok(())

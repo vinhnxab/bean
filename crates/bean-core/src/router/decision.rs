@@ -128,7 +128,7 @@ impl Router {
             decided_by: actor.to_string(),
             role: resolved.closed.role.unwrap_or_default(),
             created_at: resolved.closed.requested_at,
-            resolved_at: bean_types::time::now_rfc3339(),
+            resolved_at: bean_types::time::rfc3339(self.inner.clock.now()),
         };
         if let Err(error) = self.inner.store.record_confirm(&entry).await {
             tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log");
@@ -161,7 +161,13 @@ impl Router {
     ) -> Result<(ConfirmId, oneshot::Receiver<Confirmation>), RouterError> {
         let (receiver, announce) = {
             let mut state = lock(&self.inner.state)?;
-            ConfirmRegistry::begin(&mut state, self.inner.options.confirm_timeout, request)?
+            let now = bean_types::time::rfc3339(self.inner.clock.now());
+            ConfirmRegistry::begin(
+                &mut state,
+                self.inner.options.confirm_timeout,
+                &now,
+                request,
+            )?
         };
         // Phát đúng những gì đã lưu trong sổ (`timeout`, `role`) — không tính lại,
         // nếu lệch thì UI đếm ngược và HUB gắn agent sẽ sai.
@@ -206,7 +212,7 @@ impl Router {
             decided_by: String::new(),
             role: closed.role.unwrap_or_default(),
             created_at: closed.requested_at,
-            resolved_at: bean_types::time::now_rfc3339(),
+            resolved_at: bean_types::time::rfc3339(self.inner.clock.now()),
         };
         if let Err(error) = self.inner.store.record_confirm(&entry).await {
             tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log (hết hạn)");

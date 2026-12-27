@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 pub mod agent;
+pub mod clock;
 pub mod context;
 mod learning;
 pub mod mcp_server;
@@ -30,6 +31,7 @@ pub mod scheduler;
 pub mod store;
 
 pub use agent::{EndReason, RunOutcome, RunTurnArgs, run_turn, run_turn_outcome};
+pub use clock::{Clock, FixedClock, SystemClock};
 pub use context::TurnContext;
 pub use prompt::system_prompt;
 pub use router::{
@@ -37,7 +39,5 @@ pub use router::{
     RouterDeps, RouterError, RouterOptions, RouterSnapshot, RunningInfo,
 };
 pub use run_io::{Decision, RunIo};
-pub use scheduler::{
-    Clock, FixedClock, Scheduler, SchedulerError, SystemClock, next_run_after, schedule_tools,
-};
+pub use scheduler::{Scheduler, SchedulerError, next_run_after, schedule_tools};
 pub use store::{MemoryStore, PostgresStore, Store, memory_tools, work_tools};

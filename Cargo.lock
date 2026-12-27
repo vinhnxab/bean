@@ -716,12 +716,14 @@ version = "0.2.0"
 dependencies = [
  "async-trait",
  "bean-memory",
+ "bean-security",
  "bean-tools",
  "bean-types",
  "chrono",
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
@@ -753,12 +755,16 @@ version = "0.2.0"
 dependencies = [
  "async-trait",
  "bean-memory",
+ "bean-security",
  "bean-tools",
  "bean-types",
  "chrono",
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

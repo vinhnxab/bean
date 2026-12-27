@@ -9,7 +9,7 @@ use anyhow::Result as AnyResult;
 use async_trait::async_trait;
 use bean_core::store::MemoryStore;
 use bean_core::{
-    Channel, FixedClock, Router, RouterDeps, RouterOptions, Scheduler, next_run_after,
+    Channel, Clock, FixedClock, Router, RouterDeps, RouterOptions, Scheduler, next_run_after,
 };
 use bean_llm::FakeProvider;
 use bean_memory::NewScheduledTask;
@@ -339,6 +339,86 @@ async fn outbox_keeps_failed_notification_and_delivers_on_retry() {
             .await
             .unwrap()
             .is_empty()
+    );
+}
+
+/// (M47) Delay retry của outbox tính từ clock của Router — đẩy `FixedClock` qua
+/// mốc thử lại thay vì sleep thật. Nếu `next_outbox_attempt` dùng `Utc::now()` thật
+/// (lệch `FixedClock` đang set ở quá khứ), mốc sẽ không bao giờ tới hạn ở assert 2.
+#[tokio::test]
+async fn outbox_retry_delay_follows_injected_router_clock() {
+    let now = at(2026, 9, 26, 0, 0);
+    let temp = tempfile::tempdir().unwrap();
+    let store = Arc::new(MemoryStore::new());
+    let workspace_path = temp.path().join("workspace");
+    std::fs::create_dir_all(&workspace_path).unwrap();
+    let workspace = Arc::new(CapWorkspace::open(workspace_path).unwrap());
+    let registry = ToolRegistry::with_workspace(workspace);
+    let clock = Arc::new(FixedClock::new(now));
+    let router = Arc::new(Router::with_options_clock(
+        RouterDeps {
+            config_path: None,
+            speech: None,
+            default_profile: config().llm.as_profile(),
+            config: config(),
+            store: store.clone(),
+            registry: Arc::new(registry),
+            llm: Arc::new(FakeProvider::new(vec![])),
+            audit: None,
+            skills_index: String::new(),
+            skills: None,
+            llm_state_path: None,
+            checkpoints: None,
+        },
+        RouterOptions {
+            outbox_base_delay: Duration::from_secs(60),
+            outbox_max_delay: Duration::from_secs(60),
+            ..RouterOptions::default()
+        },
+        clock.clone(),
+    ));
+    let channel = Arc::new(CaptureChannel {
+        fail_first: true,
+        calls: AtomicUsize::new(0),
+        sent: Mutex::new(Vec::new()),
+    });
+    router.register_channel(channel.clone()).unwrap();
+    let session = store
+        .ensure_session_for_user("test", "chat", "test:user", "")
+        .await
+        .unwrap();
+    let message_id = store
+        .append(
+            session,
+            bean_types::Message::assistant(Some("tin bù".into()), vec![]),
+        )
+        .await
+        .unwrap();
+    let out = Outbound {
+        session_id: session,
+        message_id,
+        text: "tin bù".into(),
+        kind: OutboundKind::Notification,
+        action: None,
+    };
+    // Gửi fail → vào outbox với mốc thử lại = clock.now() + 60s.
+    router.notify("test", "chat", out).await.unwrap();
+    assert_eq!(router.process_outbox_once().await.unwrap(), 1);
+    let before_retry = bean_types::time::rfc3339(clock.now());
+    assert!(
+        store
+            .due_outbox(&before_retry, 10)
+            .await
+            .unwrap()
+            .is_empty(),
+        "chưa tới hạn retry theo clock"
+    );
+    clock.advance(Duration::from_secs(61));
+    let after_retry = bean_types::time::rfc3339(clock.now());
+    assert_eq!(
+        store.due_outbox(&after_retry, 10).await.unwrap().len(),
+        1,
+        "đến hạn retry sau khi clock advance 61s"
     );
 }
 
