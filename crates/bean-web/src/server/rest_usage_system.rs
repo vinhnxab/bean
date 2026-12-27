@@ -35,7 +35,9 @@ pub(super) async fn usage_history(
     // Lùi từng ngày bằng `pred_opt`: project này không dùng API trừ `TimeDelta` nào,
     // và đây là cách duy nhất không chạm API đang bị chrono đánh dấu deprecated.
     let mut dates = Vec::with_capacity(usize::try_from(days).unwrap_or(1));
-    let mut cursor = Some(chrono::Utc::now().date_naive());
+    let mut cursor = Some(bean_types::time::today_date_in(
+        &state.config.agent.timezone,
+    ));
     for _ in 0..days {
         let Some(date) = cursor else { break };
         dates.push(date);

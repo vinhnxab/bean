@@ -27,6 +27,36 @@ pub fn today_utc() -> String {
     Utc::now().format("%Y-%m-%d").to_string()
 }
 
+/// Ngày hôm nay theo múi giờ người dùng (`agent.timezone`) dạng `YYYY-MM-DD`.
+///
+/// Ranh giới "một ngày" của ngân sách token, lịch sử usage và nhắc việc phải là
+/// ngày **của người dùng**, không phải UTC — nếu không hạn mức reset lúc 07:00
+/// sáng giờ Việt Nam. Múi giờ lạ/không parse được ⇒ warn + rơi về UTC
+/// (fail-open: sai múi giờ không được phép chặn chạy).
+#[must_use]
+pub fn today_in(timezone: &str) -> String {
+    match timezone.parse::<chrono_tz::Tz>() {
+        Ok(tz) => Utc::now().with_timezone(&tz).format("%Y-%m-%d").to_string(),
+        Err(_) => {
+            tracing::warn!(timezone, "múi giờ không hợp lệ — ngày chi tiêu theo UTC");
+            today_utc()
+        }
+    }
+}
+
+/// Như [`today_in`] nhưng trả [`chrono::NaiveDate`] — cho closure `today` của
+/// finance/CRM reminders (hạn hóa đơn/công nợ là ngày của người dùng).
+#[must_use]
+pub fn today_date_in(timezone: &str) -> chrono::NaiveDate {
+    match timezone.parse::<chrono_tz::Tz>() {
+        Ok(tz) => Utc::now().with_timezone(&tz).date_naive(),
+        Err(_) => {
+            tracing::warn!(timezone, "múi giờ không hợp lệ — ngày nhắc việc theo UTC");
+            Utc::now().date_naive()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -55,5 +85,23 @@ mod tests {
         assert_eq!(today.len(), 10, "{today}");
         assert_eq!(today.as_bytes()[4], b'-');
         assert_eq!(today.as_bytes()[7], b'-');
+    }
+
+    #[test]
+    fn today_in_valid_timezone_has_date_shape() {
+        let today = super::today_in("Asia/Ho_Chi_Minh");
+        assert_eq!(today.len(), 10, "{today}");
+        assert_eq!(today.as_bytes()[4], b'-');
+        assert_eq!(today.as_bytes()[7], b'-');
+        assert_eq!(super::today_date_in("Asia/Ho_Chi_Minh").to_string(), today);
+    }
+
+    #[test]
+    fn today_in_invalid_timezone_falls_back_to_utc() {
+        // Không được panic, phải trả cùng shape với today_utc (giá trị có thể lệch
+        // nhau khi ranh giới ngày — chỉ kiểm tra format).
+        let today = super::today_in("Khong-Phai-Mui-Gio");
+        assert_eq!(today.len(), 10, "{today}");
+        assert_eq!(super::today_date_in("/rug/gio").to_string(), today);
     }
 }

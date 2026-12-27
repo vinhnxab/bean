@@ -494,7 +494,7 @@ pub(super) async fn finance_aging(
     let fx_map = bean_finance::aging_fx_map(state.store.as_ref(), &invoices)
         .await
         .map_err(map_store_error)?;
-    let as_of_date = chrono::Utc::now().date_naive();
+    let as_of_date = bean_types::time::today_date_in(&state.config.agent.timezone);
     let report =
         bean_finance::compute_aging(&invoices, as_of_date, &|currency: &str, date: &str| {
             fx_map

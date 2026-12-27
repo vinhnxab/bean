@@ -164,7 +164,7 @@ pub(super) async fn crm_followups(
     let user_id = require_user(&state, &jar).await?;
     require_crm_tag(&state, &user_id, CRM_READ_TAG)?;
     let days = query.days.unwrap_or(7).clamp(0, 90);
-    let as_of = chrono::Utc::now().date_naive().to_string();
+    let as_of = bean_types::time::today_date_in(&state.config.agent.timezone).to_string();
     let pairs = state
         .store
         .crm_followups_due(&as_of, days, 100)

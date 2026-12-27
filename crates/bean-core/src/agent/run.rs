@@ -121,7 +121,7 @@ impl<'a> Agent<'a> {
                 });
             }
 
-            let usage_day = bean_types::time::today_utc();
+            let usage_day = bean_types::time::today_in(&config.agent.timezone);
             // (M21.7) Hai ngân sách độc lập: **tổng** toàn instance (mục 15.9) và **riêng role**
             // này. Nhờ vậy Developer chạy vòng lặp dài không ăn hết hạn mức khiến
             // Monitor/Security-scan không chạy được job định kỳ.

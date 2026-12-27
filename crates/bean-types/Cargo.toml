@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 chrono.workspace = true
+chrono-tz.workspace = true
 secrecy.workspace = true
 schemars.workspace = true
 serde.workspace = true

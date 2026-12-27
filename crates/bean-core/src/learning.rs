@@ -86,7 +86,7 @@ pub(crate) async fn reflect(
         tools: &[],
         max_tokens: args.config.llm.max_tokens,
     };
-    let usage_day = bean_types::time::today_utc();
+    let usage_day = bean_types::time::today_in(&args.config.agent.timezone);
     ensure_daily_budget(
         args.store,
         &usage_day,

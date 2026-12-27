@@ -232,7 +232,7 @@ pub(super) async fn legal_deadlines(
     let user_id = require_user(&state, &jar).await?;
     require_legal_tag(&state, &user_id, LEGAL_READ_TAG)?;
     let as_of = match query.as_of.as_deref() {
-        None | Some("") => chrono::Utc::now().date_naive(),
+        None | Some("") => bean_types::time::today_date_in(&state.config.agent.timezone),
         Some(raw) => chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
             ApiFailure::new(
                 StatusCode::UNPROCESSABLE_ENTITY,

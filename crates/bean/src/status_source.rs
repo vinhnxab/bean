@@ -38,7 +38,7 @@ struct LiveSource {
 #[async_trait]
 impl SystemStatusSource for LiveSource {
     async fn snapshot(&self) -> Result<SystemSnapshot, String> {
-        let today = bean_types::time::today_utc();
+        let today = bean_types::time::today_in(&self.config.agent.timezone);
         let usage = self
             .store
             .usage(&today)

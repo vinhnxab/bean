@@ -219,10 +219,11 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
             &config.finance.reminders.channel,
             &config.finance.reminders.chat_id,
         );
+        let today_tz = config.agent.timezone.clone();
         let _finance_reminders_task = bean_finance::finance_reminders(bean_finance::ReminderDeps {
             store: Arc::clone(&store_dyn),
             sink,
-            today: Arc::new(|| chrono::Utc::now().date_naive()),
+            today: Arc::new(move || bean_types::time::today_date_in(&today_tz)),
             interval: std::time::Duration::from_secs(24 * 60 * 60),
             days_ahead: config.finance.reminders.days_ahead,
             cancel: shutdown.clone(),
@@ -233,10 +234,11 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     if config.crm.reminders.enabled() {
         let sink =
             router.alert_sink_to(&config.crm.reminders.channel, &config.crm.reminders.chat_id);
+        let today_tz = config.agent.timezone.clone();
         let _crm_followup_task = bean_crm::crm_followup_reminders(bean_crm::FollowupDeps {
             store: Arc::clone(&store_dyn),
             sink,
-            today: Arc::new(|| chrono::Utc::now().date_naive()),
+            today: Arc::new(move || bean_types::time::today_date_in(&today_tz)),
             interval: std::time::Duration::from_secs(24 * 60 * 60),
             days_ahead: config.crm.reminders.days_ahead,
             cancel: shutdown.clone(),
