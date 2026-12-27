@@ -1,9 +1,20 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { VoiceUpdateRequest } from "@/api/bindings";
+import type { MessageListResponse, VoiceUpdateRequest } from "@/api/bindings";
 import { api } from "@/api/client";
 import { queryKeys } from "@/features/auth/queries";
 
 export const MESSAGE_PAGE_SIZE = 30;
+
+/**
+ * Cursor sang trang cũ hơn: REST trả tin **mới nhất trước** (seq DESC), nên `before`
+ * phải là seq của tin **cuối trang** (tin cũ nhất). Lấy `messages[0]` (tin mới nhất)
+ * sẽ khiến trang kế tiếp trùng 29/30 tin — dedupe lọc hết, mỗi lần bấm chỉ thêm ~1
+ * tin và nút không bao giờ biến mất (trang nào cũng đủ 30).
+ */
+export function olderCursor(lastPage: MessageListResponse): number | null | undefined {
+  if (lastPage.messages.length !== MESSAGE_PAGE_SIZE) return undefined;
+  return lastPage.messages.at(-1)?.seq ?? null;
+}
 
 /** Lịch sử message chỉ đến từ REST; query key theo session để invalidate an toàn. */
 export function useSessionMessages(sessionId: number) {
@@ -11,8 +22,7 @@ export function useSessionMessages(sessionId: number) {
     queryKey: queryKeys.messages(sessionId),
     queryFn: ({ pageParam, signal }) => api.listMessages(sessionId, pageParam, signal),
     initialPageParam: null as number | null,
-    getNextPageParam: (lastPage) =>
-      lastPage.messages.length === MESSAGE_PAGE_SIZE ? (lastPage.messages[0]?.seq ?? null) : undefined,
+    getNextPageParam: olderCursor,
   });
 }
 
