@@ -85,5 +85,5 @@ Lưu ý với model free (quan sát thật 2026-11-09):
    in lại cả run theo dòng (tool start/end kèm trạng thái, confirm kèm mức rủi ro,
    final/error) — dùng khi model chọn sai tool mà không biết vì sao.
 
-Nguyên tắc: task eval không đụng dữ liệu thật — runner dựng workspace/SQLite/
-skills trong thư mục tạm và xoá sau khi chạy.
+Nguyên tắc: task eval không đụng dữ liệu thật — runner dựng workspace/store in-memory
+(`MemoryStore`)/skills trong thư mục tạm và xoá sau khi chạy.

@@ -39,7 +39,8 @@ Cập nhật lần cuối: 2026-12-06 (M33 — xoá hẳn SQLite khỏi Bean, Po
 * **Ước lượng token = `chars/4`**; ngân sách ở `context_budget_tokens` tính **riêng cho lịch sử**
   (không trừ system prompt) và compaction dùng **cùng** công thức. Nếu đổi thì phải sửa cả hai
   chỗ cùng lúc, nếu không context và compaction lệch nhau (`D8.6`, `D8.9`).
-* **Query của model là dữ liệu không tin cậy** — luôn làm sạch trước khi đưa vào SQL/FTS5.
+* **Query của model là dữ liệu không tin cậy** — luôn làm sạch trước khi đưa vào SQL
+  (PostgreSQL: `plainto_tsquery` tự làm sạch, không bao giờ ghép chuỗi query vào SQL thô).
 
 ---
 
@@ -97,9 +98,12 @@ Mức độ: **cao** = có thể sai lệch về hành vi/an toàn · **trung b�
 
 ## 3. Môi trường kiểm thử — tiết kiệm thời gian cho người đọc sau
 
-* **FTS5 đã có sẵn** trong `libsqlite3-sys` ở chế độ `bundled` (cờ `-DSQLITE_ENABLE_FTS5` trong
+* ~~**FTS5 đã có sẵn** trong `libsqlite3-sys` ở chế độ `bundled` (cờ `-DSQLITE_ENABLE_FTS5` trong
   `build.rs`). **Đừng** thêm `SQLITE3_CFLAGS`, `LIBSQLITE3_FLAGS` hay feature FTS5 giả — nếu
-  migration báo "thiếu FTS5 trong SQLite?" thì đó là dấu hiệu bản build đã đổi, không phải thiếu cấu hình.
+  migration báo "thiếu FTS5 trong SQLite?" thì đó là dấu hiệu bản build đã đổi, không phải thiếu cấu hình.~~
+  **Hết hiệu lực M33 (2026-12-06): SQLite đã bị xoá khỏi Bean** — FTS hiện là full-text search
+  PostgreSQL (`to_tsvector` + GIN, `plainto_tsquery` tự làm sạch query); hybrid pgvector khi bật
+  `[embedding]` (M34). Không cần cờ build nào cho FTS nữa.
 * `schemars` đã bật `derive` trong **default features** ⇒ không cần khai `features = ["derive"]` ở workspace.
 * `/tmp` của môi trường dev đã từng bị dọn giữa hai lượt chạy ⇒ fixture kiểm thử E2E tạo lại mỗi lần, đừng cache.
 * Kiểm chứng nhanh M5 bằng CLI thật:

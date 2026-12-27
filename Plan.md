@@ -81,8 +81,8 @@ bắn thẳng cho bạn song song với báo Manager, không chỉ qua Manager l
 
 1. Giao tiếp Manager ↔ agent con qua kiểu dữ liệu tuần tự hoá được (serializable request/
    response) — không truyền tham chiếu Rust nội bộ qua lại giữa các role.
-2. Mọi truy cập SQLite tiếp tục qua đúng một lớp worker hiện có (D8.2) — không role nào tự mở
-   kết nối `rusqlite` riêng.
+2. Mọi truy cập DB tiếp tục qua đúng một store hiện có (`PostgresStore` + pool `bean_db::init_pool`) —
+   không role nào tự mở kết nối PostgreSQL riêng ngoài pool.
 3. RBAC check nằm ở đúng một điểm trong Router — không rải rác trong logic từng tool/role.
 
 Nếu một thiết kế buộc phải phá 1 trong 3 điều trên, coding agent phải dừng và hỏi trước khi làm.
@@ -142,8 +142,9 @@ Ràng buộc kiến trúc bắt buộc (giữ đường lui sang mô hình nhi�
    (struct derive Serialize/Deserialize) — KHÔNG truyền tham chiếu Rust nội bộ (&mut,
    Arc<RwLock<...>>) qua lại giữa Manager và agent con. Coi mỗi lời gọi như thể nó có thể là một
    HTTP/gRPC call trong tương lai, dù bây giờ là gọi hàm trực tiếp.
-2. MỌI truy cập SQLite tiếp tục đi qua đúng một lớp worker hiện có (D8.2) — không role/agent con
-   nào tự mở kết nối rusqlite riêng. Cần truy vấn mới thì thêm method vào lớp worker đó.
+2. MỌI truy cập DB tiếp tục đi qua đúng một store hiện có (`PostgresStore` + pool `bean_db::init_pool`) —
+   không role/agent con nào tự mở kết nối PostgreSQL riêng. Cần truy vấn mới thì thêm method vào store đó
+   (sampler phần cứng dùng chung pool).
 3. RBAC check (tag/role) nằm ở đúng một điểm trong Router, không rải rác trong logic từng tool.
 
 Nếu thấy phần nào bắt buộc phải phá 1 trong 3 ràng buộc trên để chạy được, DỪNG lại và hỏi tôi

@@ -39,7 +39,7 @@ Xây dựng **personal AI agent self-hosted, chạy lâu dài**, phát hành dư
 - Vòng lặp agent: LLM gọi công cụ nhiều bước để hoàn thành nhiệm vụ.
 - Nhiều LLM provider (Anthropic, OpenAI, mọi endpoint tương thích OpenAI, model local qua Ollama).
 - Công cụ mở rộng được (built-in + MCP).
-- Bộ nhớ bền vững (SQLite + FTS5), tự tóm tắt khi hội thoại dài.
+- Bộ nhớ bền vững (PostgreSQL + full-text search + pgvector), tự tóm tắt khi hội thoại dài.
 - Skills (hướng dẫn tái sử dụng, nạp theo nhu cầu).
 - Ba cách giao tiếp: **CLI**, **giao diện web (React)**, **Telegram**. Đây là bộ kênh cuối cùng — không thêm kênh chat khác (quyết định 2026-09-26, xem `Plan.md` mục 5.0).
 - Tác vụ định kỳ (cron).
@@ -90,7 +90,7 @@ Toolchain `stable`, Cargo workspace, `tokio`.
 | JSON Schema cho tool | `schemars` (derive từ struct; doc comment thành description) |
 | HTTP client | `reqwest` (rustls, không OpenSSL), `wiremock` (test) |
 | LLM | Tự viết trên `reqwest` + `serde` cho Anthropic Messages API và OpenAI-compatible Chat Completions (kèm SSE khi làm streaming). Không phụ thuộc SDK không chính thức |
-| SQLite | ~~`rusqlite` feature `bundled` (test xác nhận FTS5 hoạt động); thread ghi riêng hoặc `tokio-rusqlite`~~ **LỖI THỜI M33 (2026-12-06): SQLite đã bị xoá hoàn toàn — store duy nhất là PostgreSQL qua `sqlx` (pool `bean-db`); xem `docs/decisions.md` mục 30** |
+| PostgreSQL | `sqlx` (async, pool qua `bean_db::init_pool`, migration ở `crates/bean-db/migrations/`); full-text search `tsvector` + GIN, tìm hybrid bằng pgvector (M34) — store duy nhất từ M33 (D30) |
 | Vector search | pgvector (extension PG, M34): cột `memories.embedding` / `messages.embedding` `vector(2048)`, cosine exact (không ANN index — xem D31.5); bật qua section `[embedding]` |
 | Web server | `axum` (feature `ws`), `tower`, `tower-http` (trace, compression, set-header, limit), `axum-extra` (cookie) |
 | Nhúng UI | `rust-embed` (debug đọc từ đĩa, release nhúng vào binary), feature Cargo `ui` |
@@ -153,7 +153,8 @@ bean/
 │  ├─ bean-security/                # paths (cap-std), sandbox, ssrf, policy, audit, ratelimit
 │  │  └─ src/sandbox/               # SOLID: types, helpers, config, executor (P2 2026-12)
 │  ├─ bean-tools/                   # trait Tool, registry, builtin/*, mcp
-│  ├─ bean-memory/                  # SQLite store, FTS5, compaction
+│  ├─ bean-memory/                  # PostgresStore (sqlx), full-text search, compaction
+│  ├─ bean-db/                      # pool PostgreSQL + migrations (sqlx::migrate!)
 │  ├─ bean-skills/                  # loader, skill tools
 │  │  └─ src/drafts/                # SOLID: types, workflow, catalog (P3 2026-12)
 │  ├─ bean-core/                    # agent loop, context, router, scheduler, learning, mcp_server, trait Channel
@@ -199,7 +200,7 @@ bean/
 
 Tổng giảm 59% số dòng (3,476 → 1,436), tăng maintainability qua encapsulation và module độc lập theo trách nhiệm. Lý do từng lần tách nằm trong `docs/decisions.md`.
 
-Cấu hình: một file `bean.toml` (mục 18). Dữ liệu chạy (SQLite, audit log, auth) ở `data.dir` (mặc định `~/.bean`). Hai file trạng thái runtime nằm cạnh đó và **thắng `bean.toml` lúc khởi động**: `llm-state.json` (profile + model đang chọn trong UI) và `voice-state.json` (bật/tắt voice, ngôn ngữ, key nhập qua UI). Toàn bộ secret nằm ở `data.dir/secrets.env` (`0600`, thư mục `0700`) — **không** trong `bean.toml` hay `voice-state.json`. Muốn sửa model/voice mà `bean.toml` không có tác dụng: kiểm tra `llm-state.json` / `voice-state.json` trước. Muốn đổi key: dùng `bean secret set` (ghi `secrets.env`) hoặc UI màn Cài đặt.
+Cấu hình: một file `bean.toml` (mục 18). File chạy (audit log, auth, state) nằm ở `data.dir` (mặc định `~/.bean`); dữ liệu có cấu trúc (session, message, memory, task…) nằm trong PostgreSQL — kết nối qua `[data].postgres_url_env` (mặc định `BEAN_PG_URL`, resolve theo thứ tự secret chuẩn: env > `secrets.env`). Hai file trạng thái runtime nằm cạnh đó và **thắng `bean.toml` lúc khởi động**: `llm-state.json` (profile + model đang chọn trong UI) và `voice-state.json` (bật/tắt voice, ngôn ngữ, key nhập qua UI). Toàn bộ secret nằm ở `data.dir/secrets.env` (`0600`, thư mục `0700`) — **không** trong `bean.toml` hay `voice-state.json`. Muốn sửa model/voice mà `bean.toml` không có tác dụng: kiểm tra `llm-state.json` / `voice-state.json` trước. Muốn đổi key: dùng `bean secret set` (ghi `secrets.env`) hoặc UI màn Cài đặt.
 
 ---
 
@@ -336,67 +337,77 @@ pub trait Tool: Send + Sync {
 
 ## 8. Bộ nhớ
 
-### 8.1 Schema SQLite (`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`)
+### 8.1 Schema PostgreSQL (`crates/bean-db/migrations/`, `sqlx::migrate!`)
 
-> **⚠️ LỖI THỜI M33 (2026-12-06):** SQLite đã bị xoá hoàn toàn — schema thật nằm ở
-> `crates/bean-db/migrations/` (PostgreSQL, `sqlx::migrate!`). Schema dưới đây giữ lại
-> làm tham chiếu lịch sử; ngữ nghĩa bảng/tên cột tương đương trên PG. Xem
-> `docs/decisions.md` mục 30 (D30.x).
+> Store duy nhất từ M33 (D30, `docs/decisions.md` mục 30): PostgreSQL qua `sqlx` —
+> pool do `bean_db::init_pool` dựng, migration chạy tự động lúc khởi động. Bảng dưới
+> đây là tóm tắt; schema thật (nguồn chân lý) nằm trong `crates/bean-db/migrations/`.
+> Cần extension `pgvector` khi bật `[embedding]` (M34).
 
 ```sql
 CREATE TABLE sessions (
-  id INTEGER PRIMARY KEY,
+  id BIGSERIAL PRIMARY KEY,
   channel TEXT NOT NULL,              -- 'web' | 'telegram' | 'cli' | ...
   chat_id TEXT NOT NULL,              -- web: uuid mỗi hội thoại; telegram: id chat; cli: 'local'
+  user_id TEXT NOT NULL DEFAULT '',   -- M32: identity của người tạo phiên
   title TEXT NOT NULL DEFAULT '',     -- tiêu đề hiển thị trong UI (tự sinh từ tin đầu)
   archived INTEGER NOT NULL DEFAULT 0,
   summary TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,           -- RFC3339 UTC
   updated_at TEXT NOT NULL
 );
-CREATE INDEX sessions_chat ON sessions(channel, chat_id, archived);
--- Router chọn session chưa archived mới nhất của (channel, chat_id); `/new` archive session cũ và tạo mới.
+CREATE INDEX idx_sessions_chat ON sessions(channel, chat_id, archived);
+-- KHÔNG UNIQUE (channel, chat_id): /new archive phiên cũ rồi tạo phiên mới —
+-- nhiều hàng cùng (channel, chat_id) là hợp lệ. Router chọn phiên chưa archived mới nhất.
 
 CREATE TABLE messages (
-  id INTEGER PRIMARY KEY,
-  session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-  seq INTEGER NOT NULL,
+  id BIGSERIAL PRIMARY KEY,
+  session_id BIGINT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  seq BIGINT NOT NULL,
   role TEXT NOT NULL,
-  content_json TEXT NOT NULL,         -- Message serialize
+  content_json JSONB NOT NULL,        -- Message serialize
   text_for_search TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
-  UNIQUE(session_id, seq)
+  UNIQUE (session_id, seq)
 );
-CREATE VIRTUAL TABLE messages_fts USING fts5(text_for_search, content='messages', content_rowid='id');
--- kèm trigger insert/delete/update đồng bộ messages_fts
+CREATE INDEX idx_messages_fts ON messages USING gin(to_tsvector('english', text_for_search));
 
 CREATE TABLE memories (
-  id INTEGER PRIMARY KEY, text TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+  id BIGSERIAL PRIMARY KEY, text TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 );
-CREATE VIRTUAL TABLE memories_fts USING fts5(text, tags, content='memories', content_rowid='id');
+CREATE INDEX idx_memories_fts ON memories USING gin(to_tsvector('english', text || ' ' || tags));
 
 CREATE TABLE scheduled_tasks (
-  id INTEGER PRIMARY KEY,
+  id BIGSERIAL PRIMARY KEY,
   cron TEXT NOT NULL,
   prompt TEXT NOT NULL,
+  session_id BIGINT REFERENCES sessions(id),  -- ngữ cảnh phiên để scheduler chạy đúng nơi
   channel TEXT NOT NULL,
   chat_id TEXT NOT NULL,
-  allowed_tools TEXT NOT NULL DEFAULT '[]',   -- JSON array
+  allowed_tools JSONB NOT NULL DEFAULT '[]',  -- JSON array
   next_run TEXT NOT NULL,                     -- UTC
-  enabled INTEGER NOT NULL DEFAULT 1
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  last_status TEXT NOT NULL DEFAULT 'pending'
 );
 
 CREATE TABLE outbox (                          -- tin chủ động gửi lỗi, thử lại sau
-  id INTEGER PRIMARY KEY, channel TEXT NOT NULL, chat_id TEXT NOT NULL,
-  payload_json TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+  id BIGSERIAL PRIMARY KEY, channel TEXT NOT NULL, chat_id TEXT NOT NULL,
+  payload_json JSONB NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT NOT NULL, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 );
 
 CREATE TABLE web_sessions (                    -- phiên đăng nhập UI
-  token_hash BLOB PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_seen TEXT NOT NULL
+  token_hash BYTEA PRIMARY KEY, user_id TEXT NOT NULL DEFAULT 'web:admin',
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_seen TEXT NOT NULL
 );
 ```
 
-Migration đánh số bằng `user_version`, chạy tuần tự lúc khởi động.
+Các bảng khác (mcp_clients, tool_overrides, usage, confirm_log, work_*, social_*,
+hw_samples, finance/legal/crm…) thêm dần theo từng migration trong
+`crates/bean-db/migrations/` — xem file để biết cột đầy đủ. Khi bật `[embedding]`,
+cột `memories.embedding` / `messages.embedding` `vector(1536+)` do migration
+`20261207000001_pgvector_hybrid_search.sql` thêm vào.
 
 ### 8.2 Xây dựng context
 
@@ -702,7 +713,8 @@ timezone = "Asia/Ho_Chi_Minh"
 allowed_users = ["web:admin", "telegram:123456789"]   # lớp kiểm tra thứ hai ở lõi
 
 [data]
-dir = "~/.bean"                 # sqlite, audit log, auth.toml, secrets.env
+dir = "~/.bean"                 # secrets.env, auth.toml, audit log
+postgres_url_env = "BEAN_PG_URL" # URL PostgreSQL (resolve: env > secrets.env)
 
 [llm]
 provider = "anthropic"             # anthropic | openai_compat
@@ -782,7 +794,7 @@ tool_tags = ["*"]
 
 Lưu ý khi bật RBAC: mọi identity khác (`telegram:<id>`, `mcp-client:<tên>`) **phải** được liệt kê trong `user_roles`, nếu không sẽ là `no-access`. Tắt/bật tool và đổi cấu hình voice trên UI chỉ dành cho `admin`.
 
-Lệnh: `bean chat` (REPL, không cần web) · `bean serve [--fake-llm kichban.json]` (web + Telegram + scheduler) · `bean auth set-password` · `bean auth mcp-token add\|list\|revoke <tên>` · `bean secret set <NAME>` · `bean config set <key> <value>` · `bean setup` · `bean doctor [--online]` · `bean backup [dest] [--no-secrets]` (chụp `data.dir` nhất quán qua SQLite backup API, chạy được khi đang serve — README "Backup và phục hồi") · `bean mcp serve [--http]` · `bean update [--check] [--no-restart]` (M30: kiểm tra/cài bản mới từ GitHub Releases — D23 trong `docs/decisions.md`: check tay, chỉ bản stable, tự restart qua `scripts/beanctl` sau khi cài). Khởi động/dừng **dùng `scripts/beanctl`** (xem `docs/known-issues.md` K27) thay vì tự `kill` + `nohup`. File cấu hình được tìm theo thứ tự `--config` (hoặc env `BEAN_CONFIG`) → `./bean.toml` → `~/.config/bean/bean.toml` — chạy `bean` từ thư mục bất kỳ (máy production dùng symlink `~/.config/bean/bean.toml` về file repo để giữ 1 nguồn chân lý).
+Lệnh: `bean chat` (REPL, không cần web) · `bean serve [--fake-llm kichban.json]` (web + Telegram + scheduler) · `bean auth set-password` · `bean auth mcp-token add\|list\|revoke <tên>` · `bean secret set <NAME>` · `bean config set <key> <value>` · `bean setup` · `bean doctor [--online]` · `bean backup [dest] [--no-secrets]` (chụp `data.dir` + DB PostgreSQL nhất quán qua `pg_dump`, chạy được khi đang serve — README "Backup và phục hồi") · `bean mcp serve [--http]` · `bean update [--check] [--no-restart]` (M30: kiểm tra/cài bản mới từ GitHub Releases — D23 trong `docs/decisions.md`: check tay, chỉ bản stable, tự restart qua `scripts/beanctl` sau khi cài). Khởi động/dừng **dùng `scripts/beanctl`** (xem `docs/known-issues.md` K27) thay vì tự `kill` + `nohup`. File cấu hình được tìm theo thứ tự `--config` (hoặc env `BEAN_CONFIG`) → `./bean.toml` → `~/.config/bean/bean.toml` — chạy `bean` từ thư mục bất kỳ (máy production dùng symlink `~/.config/bean/bean.toml` về file repo để giữ 1 nguồn chân lý).
 
 ---
 
@@ -826,7 +838,7 @@ Workspace: {workspace}. Current time: {now} ({timezone}).
 
 **Rust**
 - Mọi test vòng lặp dùng `FakeProvider` (không mạng, không tốn tiền). Test HTTP của provider dùng `wiremock`.
-- Bắt buộc: vòng lặp kết thúc đúng / dừng ở `max_steps` / tool lỗi không làm crash / huỷ giữa chừng vẫn giữ cặp hợp lệ; registry sinh schema đúng và từ chối tham số thừa/sai; cắt output không panic với tiếng Việt và emoji; FTS5 hoạt động; compaction không tách cặp tool (kể cả `proptest`); khôi phục session sau khi khởi động lại.
+- Bắt buộc: vòng lặp kết thúc đúng / dừng ở `max_steps` / tool lỗi không làm crash / huỷ giữa chừng vẫn giữ cặp hợp lệ; registry sinh schema đúng và từ chối tham số thừa/sai; cắt output không panic với tiếng Việt và emoji; full-text search PostgreSQL hoạt động; compaction không tách cặp tool (kể cả `proptest`); khôi phục session sau khi khởi động lại.
 - Router: hàng đợi theo phiên, run không bị huỷ khi WS rớt, confirm hết hạn thành DENY, phản hồi confirm đầu tiên thắng, `/new` archive session cũ.
 - Bảo mật: path traversal, symlink thoát workspace, SSRF (127.0.0.1, `169.254.169.254`, 10.x/192.168.x, IPv6 loopback, domain trỏ IP nội bộ, redirect vào IP nội bộ, `file://`), sandbox không thấy file ngoài workspace và không có mạng khi `network=false`, timeout giết được container, audit log không lộ secret, tool `Confirm` bị từ chối khi chạy dưới scheduler, "cho phép trong phiên" bị vô hiệu sau khi đọc untrusted.
 - Web server (axum + `tower::ServiceExt::oneshot`, client `tokio-tungstenite`): chưa đăng nhập → 401; sai `Origin` → 403 (REST thay đổi dữ liệu và WS); WS thiếu cookie bị từ chối; giới hạn tần suất đăng nhập và lockout; cookie có đủ cờ; header bảo mật có mặt; `/api/*` không tồn tại trả 404 JSON (không rơi vào SPA fallback); token phiên lưu dạng hash; `Sync` đúng sau khi nối lại; sự kiện tới mọi kết nối.
@@ -853,7 +865,7 @@ Workspace: {workspace}. Current time: {now} ({timezone}).
 | M2 | Provider Anthropic + OpenAI-compat | Test wiremock pass; chat thật 1 lượt qua CLI |
 | M3 | Trait `Tool`, registry, tool file, agent loop | Agent đọc/ghi file trong workspace qua CLI |
 | M4 | Bảo mật: path jail, sandbox, policy/confirm, audit | Toàn bộ test bảo mật pass |
-| M5 | Bộ nhớ: SQLite, FTS5, compaction, MEMORY.md | Tắt bật lại vẫn nhớ; compaction đúng |
+| M5 | Bộ nhớ: PostgreSQL, full-text search, compaction, MEMORY.md | Tắt bật lại vẫn nhớ; compaction đúng |
 | M6 | Skills | Skill mẫu được model nạp và làm theo |
 | M7 | Web tools + chống SSRF | Test SSRF pass |
 | M8 | Router, trait `Channel`, slash command, outbox; CLI chuyển sang dùng Router | Test router pass (hàng đợi, huỷ, confirm) |
@@ -901,7 +913,7 @@ Trạng thái chi tiết, commit và phần còn thiếu của từng milestone:
 
 **Rust**
 7. **Giữ `std::sync::Mutex` qua `.await`** gây deadlock/không `Send`; dùng `tokio::sync::Mutex` hoặc thu hẹp phạm vi khoá.
-8. **Blocking trong async** (rusqlite, đọc file lớn): dùng `spawn_blocking`/thread riêng.
+8. **Blocking trong async** (truy vấn DB dài, đọc file lớn): dùng `spawn_blocking`/thread riêng.
 9. **Cắt `String` theo chỉ số byte** panic với UTF-8; dùng `char_indices`.
 10. **Cancel-safety của `select!`:** không huỷ giữa lúc ghi DB.
 11. **`unwrap` trên dữ liệu bên ngoài** (JSON của model, đầu ra tool) — đó là đầu vào không tin cậy.

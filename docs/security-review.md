@@ -290,7 +290,7 @@ Chín bề mặt theo checklist review; tám mục đạt, một mục có S1.
 |---|---|
 | `unwrap`/`expect`/`panic!` ngoài test | ✅ Không có. Workspace lint `deny` cả ba; quét toàn bộ `crates/` chỉ thấy trong thư mục `tests/`. |
 | `std::sync::Mutex` giữ qua `.await` | ✅ Không có. Các guard đều nằm trong block hoặc biểu thức kết thúc bằng `;` (`shutdown`, `enqueue`, `execute`, `resolve_confirm`). |
-| Blocking trong async | ✅ Đúng. `rusqlite` qua worker thread riêng; I/O file qua `spawn_blocking`; `run_shell` I/O chặn được bọc. |
+| Blocking trong async | ✅ Đúng. DB là PostgreSQL qua sqlx (async, pool `bean_db::init_pool` — không có driver blocking nào); I/O file qua `spawn_blocking`; `run_shell` I/O chặn được bọc. |
 | Cắt `String` theo byte | ✅ Đúng. `truncate_output` dùng `char_indices`; `cap_stream` cắt ở ranh giới UTF-8. |
 | `select!` cancel-safe | ✅ Đúng. Dùng `biased`; ghi DB diễn ra **sau** khi `select!` hoàn tất, không huỷ giữa lúc ghi. |
 | `broadcast::RecvError::Lagged` | ✅ Xử lý ở cả 3 nơi (`Router::recv_event`, `run_socket` × 2) → gửi `Sync` mới thay vì treo/panic. |

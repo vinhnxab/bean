@@ -174,7 +174,7 @@
 
 ### Bộ nhớ và skills
 
-- SQLite + FTS5, lịch sử bền vững.
+- PostgreSQL (sqlx) + full-text search, lịch sử bền vững. Store duy nhất từ M33 (D30); hybrid pgvector khi bật `[embedding]` (M34).
 - Context budget và compaction không cắt sai cặp tool.
 - Truy xuất: `memory_search` loại message của lượt đang chạy khỏi kết quả (K5); context builder đọc lịch sử **theo trang** từ mới nhất lùi về cũ, dừng khi đủ ngân sách — không đọc toàn bộ mỗi bước (K2) (lộ trình mục 6, 2026-11-11).
 - `MEMORY.md`, `USER.md`, memory entries.

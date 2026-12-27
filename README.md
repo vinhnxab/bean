@@ -521,9 +521,10 @@ reconnect; WebSocket client phải gửi `Sync` lại và nạp REST history.
 
 ### Backup và phục hồi
 
-`bean backup` chụp toàn bộ `data.dir` thành một file `.tar.gz` nhất quán qua SQLite
-backup API — chạy được ngay cả khi Bean đang serve, không cần dừng (khác `cp` thẳng:
-DB đang chạy `journal_mode=WAL`, copy từng file có thể cho bản chụp hỏng):
+`bean backup` chụp toàn bộ `data.dir` thành một file `.tar.gz` nhất quán: DB PostgreSQL
+được chụp bằng `pg_dump` (snapshot do server quản lý) — chạy được ngay cả khi Bean đang
+serve, không cần dừng (khác `cp` thẳng: PGDATA đang được ghi, copy từng file cho bản chụp
+hỏng):
 
 ```bash
 bean --config bean.toml backup                                # → bean-backup-<thời-gian>.tar.gz ở thư mục hiện tại
@@ -531,21 +532,24 @@ bean --config bean.toml backup /duong/dan/backup.tar.gz
 bean --config bean.toml backup out.tar.gz --no-secrets        # bỏ secrets.env khi archive mang ra khỏi máy
 ```
 
-Bên trong archive: `bean.db` (bản chụp nhất quán, không kèm `-wal`/`-shm`),
-`auth.toml`, `secrets.env` (trừ khi `--no-secrets`), `settings-state.json`,
-`audit/`, `checkpoints/`, `skills/`. Quyền file (`0600` cho auth/secrets) được giữ
-nguyên. `workspace/` KHÔNG nằm trong archive — dữ liệu người dùng tự quản, sao chép
-riêng bằng `rsync`/`tar` khi cần (checkpoint mỗi lượt đã nằm trong `checkpoints/`).
+Bên trong archive: `bean.pg-dump` (bản chụp DB nhất quán bằng `pg_dump` định dạng
+custom — PGDATA thô không vào archive), `auth.toml`, `secrets.env` (trừ khi
+`--no-secrets`), `settings-state.json`, `audit/`, `checkpoints/`, `skills/`. Quyền file
+(`0600` cho auth/secrets) được giữ nguyên. `workspace/` KHÔNG nằm trong archive —
+dữ liệu người dùng tự quản, sao chép riêng bằng `rsync`/`tar` khi cần (checkpoint mỗi
+lượt đã nằm trong `checkpoints/`).
 
-Phục hồi: giải nén vào một thư mục `data.dir` **mới** rồi trỏ cấu hình về đó:
+Phục hồi: giải nén vào một thư mục `data.dir` **mới**, restore `bean.pg-dump` vào
+cụm PostgreSQL rồi trỏ cấu hình về đó:
 
 ```bash
 mkdir -p /duong/dan/data-moi && tar -xzf bean-backup-….tar.gz -C /duong/dan/data-moi
+pg_restore --clean --if-exists --no-owner --dbname "$BEAN_PG_DB" /duong/dan/data-moi/bean.pg-dump
 # sửa [data].dir trong bean.toml (hoặc --config file mới), rồi:
 scripts/beanctl restart
 ```
 
-Không giải nén đè lên `data.dir` đang chạy: dừng Bean trước, hoặc restore vào thư mục
+Không restore đè lên DB đang chạy: dừng Bean trước, hoặc restore vào thư mục/DB
 mới (khuyến nghị — quay về bản cũ chỉ là đổi `data.dir` lại). Sau restore, `bean
 doctor` kiểm tra nhanh quyền file và key trước khi `beanctl start`.
 
