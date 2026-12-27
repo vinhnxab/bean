@@ -464,6 +464,46 @@ Việc cần làm:
 
 ### ✅ M46 — live chat YouTube cho trực bàn livestream — **ĐÃ LÀM (D46, 2026-12-24)**: `live_chat_read` (Safe, tag `marketing-read`) + `live_chat_reply` (Dangerous, tag `marketing-publish`) trên YouTube Data API v3; tự refresh access token khi 401 (cache RAM, không ghi secrets.env); output chat người xem bọc untrusted — chi tiết `docs/decisions.md` mục 46.
 
+### M47 — Inject Clock vào Router/MCP server + ToolCtx biết múi giờ (D47, duyệt 2026-12-27)
+
+> Nguồn gốc: audit graphify 2026-12-27 (tận gốc sau dọn timestamp/dead-code, commits
+> `7ba0cc0` + `83af884`). Trait `Clock` đã tồn tại ở `bean-core/src/scheduler.rs`
+> (Clock/SystemClock/FixedClock) nhưng **chỉ Scheduler dùng** — Router, McpAuth,
+> learning gate gọi `Utc::now()` trực tiếp nên muốn test expiry/cooldown phải sleep
+> hoặc không test được. Ranh giới ngày người dùng đã về `agent.timezone` qua
+> `bean_types::time::today_in` (M-2026-12-27), nhưng tool `aging`/`deadlines` vẫn
+> fallback `as_of` theo UTC vì `ToolCtx` không biết múi giờ.
+
+Mục tiêu: mọi logic phụ thuộc thời gian trong lõi đều **inject được đồng hồ giả**
+trong test, và mọi "hôm nay" nhìn từ phía người dùng đều theo `agent.timezone`.
+KHÔNG đổi hành vi runtime: giờ hệ thống vẫn `SystemClock`, format timestamp vẫn
+qua `bean_types::time` (RFC3339 Micros + `Z` — đã chốt).
+
+Việc cần làm:
+1. Tách trait `Clock` khỏi `scheduler.rs` thành `bean-core/src/clock.rs` (ISP —
+   trait hẹp `fn now(&self) -> DateTime<Utc>`); scheduler re-export để không vỡ call
+   sites. Bean-hardware giữ `HardwareClock` riêng (đã đúng ISP — không phụ thuộc
+   bean-core).
+2. `RouterInner` thêm `clock: Arc<dyn Clock>`; thay `Utc::now()` trong
+   `router/confirm.rs` (requested_at), `router/decision.rs` + `router/run.rs`
+   (resolved_at/created_at), `router/outbox.rs` (due/retry delay), learning gate
+   (cooldown) bằng clock. Builder Router nhận clock, mặc định `SystemClock`;
+   `serve.rs` inject SystemClock; test inject FixedClock.
+3. `McpAuth::new` nhận clock: `expiry_from` và so sánh hết hạn token qua clock —
+   test token hết hạn/không hết hạn không cần sleep.
+4. `ToolCtx` thêm `timezone: String` (`agent.timezone`); tool `aging`
+   (bean-finance) và `legal_deadlines` (bean-legal) dùng ctx thay cho
+   `Utc::now().date_naive()` khi `as_of` không được truyền. Mọi chỗ dựng ToolCtx
+   (serve, runtime, test) truyền tz theo.
+5. Ranh giới cứng: KHÔNG đổi semantics nghiệp vụ; KHÔNG đụng confirm timeout
+   (đã là `tokio::time::timeout` theo Duration — đúng sẵn); scheduler +
+   bean-hardware giữ pattern hiện có.
+
+Test bắt buộc: FixedClock chứng minh — confirm requested_at/resolved_at, outbox
+retry delay, learning cooldown, MCP token expiry — tất cả không sleep; aging/
+deadlines mặc định `as_of` đúng `agent.timezone` (kể cả múi giờ lạ fail về UTC);
+make check xanh.
+
 ---
 
 ## 6. Backlog — chưa có số milestone, chờ quyết định thêm
