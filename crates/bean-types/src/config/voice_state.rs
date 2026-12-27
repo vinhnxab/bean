@@ -1,15 +1,12 @@
-//! Trạng thái bật/tắt voice persist qua restart (toggle trong UI, M27).
+//! Định dạng file legacy `voice-state.json` (đã thay bởi [`super::settings_state`]).
 //!
-//! Giống [`super::llm_state`]: `bean.toml` là **tuyên bố** — `[voice].enabled` chỉ là
-//! giá trị seed lúc khởi động. Còn việc bật/tắt mic trong màn Cài đặt là trạng thái
-//! runtime: nếu chỉ nằm trong RAM thì restart âm thầm quay về giá trị file, làm mất
-//! lựa chọn của người dùng. Vì vậy nó được ghi ra `data.dir/voice-state.json` (tách
-//! khỏi `bean.toml` — ghi hỏng state chỉ là fallback về seed, không phải tai hoạ).
-//!
-//! Ý nghĩa "hành động mới nhất trên UI là ý cuối cùng" y hệt `tool_overrides`: file
-//! tồn tại ⇒ thắng seed; vắng mặt ⇒ theo `[voice].enabled`.
+//! `voice-state.json` từng lưu bật/tắt voice + lựa chọn provider/ngôn ngữ/key từ UI.
+//! Từ M29, các lựa chọn đó nằm trong `settings-state.json` (gộp LLM + voice), còn
+//! key ElevenLabs chuyển sang `secrets.env`. Struct [`VoiceState`] còn được giữ chỉ
+//! để [`SettingsState::migrate_from_legacy`] đọc file cũ và gộp vào file mới, và
+//! cho `bean secret remove` dọn key sót trong file cũ; sau migration file cũ bị xoá.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -110,68 +107,12 @@ impl VoiceState {
         std::fs::rename(&tmp, path)?;
         Ok(())
     }
-
-    /// Áp state vào config sau khi kiểm tra.
-    ///
-    /// Lựa chọn provider/ngôn ngữ/key từ UI được áp **trước** khi xét `enabled`:
-    /// `enabled = true` chỉ nhận khi `[voice]` sau khi gộp còn khai báo đủ
-    /// (`voice_configured`) — state của phiên cũ không "hồi sinh" một `[voice]`
-    /// đã bị xoá/thiếu model; khi đó trả `false` và giữ nguyên cờ `enabled` seed.
-    #[must_use]
-    pub fn apply_to_config(&self, config: &mut Config) -> bool {
-        if let Some(provider) = self.provider {
-            config.voice.provider = provider;
-        }
-        if let Some(language) = &self.language {
-            config.voice.language = language.clone();
-        }
-        if let Some(api_key) = &self.api_key {
-            config.voice.api_key = Some(SecretString::from(api_key.clone()));
-        }
-        if let Some(voice_id) = &self.tts_voice_id {
-            config.voice.tts_voice_id = voice_id.clone();
-        }
-        if let Some(voice_vi) = &self.tts_voice_vi {
-            config.voice.tts_voice_vi = Some(voice_vi.clone());
-        }
-        if self.enabled && !config.voice_configured() {
-            tracing::warn!(
-                "voice-state bật nhưng `[voice]` thiếu cấu hình — bỏ qua, dùng seed từ bean.toml"
-            );
-            return false;
-        }
-        config.voice.enabled = self.enabled;
-        true
-    }
 }
 
-/// Áp state đã persist (nếu có) vào config; `data_dir` phải đã mở rộng `~`.
-///
-/// Trả `true` khi state tồn tại và hợp lệ. Đường đọc/áp này **không bao giờ lỗi
-/// ngoài `false`** — startup không được phép phụ thuộc file state.
-#[must_use]
-pub fn apply_persisted_voice_state(config: &mut Config, data_dir: &Path) -> bool {
-    let Some(state) = VoiceState::load(&state_path(data_dir)) else {
-        return false;
-    };
-    state.apply_to_config(config)
-}
-
-/// Đường dẫn file state từ `data.dir` **đã mở rộng** `~`.
-#[must_use]
-pub fn state_path(data_dir: &Path) -> PathBuf {
+/// Đường dẫn file legacy từ `data.dir` (chỉ phục vụ test).
+#[cfg(test)]
+fn state_path(data_dir: &std::path::Path) -> std::path::PathBuf {
     data_dir.join(VOICE_STATE_FILE)
-}
-
-/// Đường state file cho config hiện tại; tự mở rộng `~` trong `data.dir`.
-///
-/// Dùng cho handler `PATCH /api/voice` — bean-web chỉ có `Config` thô.
-///
-/// # Errors
-/// [`ConfigError`] khi `data.dir` dạng `~` mà không xác định được `$HOME`.
-pub fn voice_state_path(config: &Config) -> Result<PathBuf, ConfigError> {
-    let data_dir = super::error::expand_tilde(&config.data.dir)?;
-    Ok(state_path(&data_dir))
 }
 
 #[cfg(test)]
@@ -286,77 +227,7 @@ mod tests {
         assert_eq!(VoiceState::load(&path), None);
     }
 
-    #[test]
-    fn apply_ignores_enable_when_voice_not_configured() {
-        // Config mặc định: `[voice]` không có model → chưa cấu hình đủ.
-        let mut config = Config::default();
-        assert!(!config.voice_configured());
-        let applied = state(true).apply_to_config(&mut config);
-        assert!(!applied);
-        assert!(!config.voice.enabled);
-
-        // Tắt thì luôn nhận được — không hồi sinh gì cả.
-        let applied = state(false).apply_to_config(&mut config);
-        assert!(applied);
-        assert!(!config.voice.enabled);
-    }
-
-    #[test]
-    fn apply_enable_when_voice_configured() {
-        let mut config = Config::default();
-        config.voice.enabled = false;
-        config.voice.whisper_model = "/tmp/whisper.bin".into();
-        config.voice.piper_model = "/tmp/piper.onnx".into();
-        assert!(config.voice_configured());
-
-        let applied = state(true).apply_to_config(&mut config);
-        assert!(applied);
-        assert!(config.voice.enabled);
-    }
-
-    #[test]
-    fn apply_overrides_provider_language_and_key() {
-        let mut config = Config::default();
-        let saved = VoiceState {
-            enabled: false,
-            provider: Some(SpeechProviderKind::Api),
-            language: Some("en".into()),
-            api_key: Some("sk-from-ui".into()),
-            tts_voice_id: Some("jessica-voice".into()),
-            tts_voice_vi: Some("kim-voice".into()),
-        };
-        assert!(saved.apply_to_config(&mut config));
-        assert_eq!(config.voice.provider, SpeechProviderKind::Api);
-        assert_eq!(config.voice.language, "en");
-        assert_eq!(
-            config
-                .voice
-                .api_key
-                .as_ref()
-                .map(secrecy::ExposeSecret::expose_secret),
-            Some("sk-from-ui")
-        );
-        assert_eq!(config.voice.tts_voice_id, "jessica-voice");
-        assert_eq!(config.voice.tts_voice_vi.as_deref(), Some("kim-voice"));
-        // `enabled = false` áp bình thường.
-        assert!(!config.voice.enabled);
-    }
-
-    #[test]
-    fn apply_stored_key_makes_api_configured() {
-        // Key nằm trong state file (đặt từ UI) phải đủ để `voice_configured` — người
-        // dùng không cần đặt biến môi trường khi đã nhập key từ UI.
-        let mut config = Config::default();
-        assert!(!config.voice_configured());
-        let saved = VoiceState {
-            enabled: false,
-            provider: Some(SpeechProviderKind::Api),
-            language: None,
-            api_key: Some("sk-from-ui".into()),
-            tts_voice_id: None,
-            tts_voice_vi: None,
-        };
-        assert!(saved.apply_to_config(&mut config));
-        assert!(config.voice_configured());
-    }
+    // Lưu ý: hành vi "áp state vào config" (apply_to_config) đã chuyển sang
+    // `SettingsState::apply_to_config` (gộp LLM + voice) — test nằm ở
+    // `settings_state.rs`, gồm cả case voice_enabled bị từ chối khi thiếu cấu hình.
 }

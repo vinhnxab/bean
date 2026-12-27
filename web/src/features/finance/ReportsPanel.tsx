@@ -6,14 +6,9 @@ import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState, LoadingState, Panel } from "@/components/ui/Page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
+import { currentPeriod } from "./dates";
 import { formatMoney } from "./money";
 import { FINANCE_REPORT_KINDS, type FinanceReportKind, useFinanceReport } from "./queries";
-
-/** Kỳ hiện tại dạng YYYY-MM — mặc định của bộ chọn kỳ báo cáo. */
-function currentPeriod(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
 
 /**
  * Tab ④ **Báo cáo**: chọn loại (cân đối số phát sinh / lãi-lỗ / ngân sách) và kỳ

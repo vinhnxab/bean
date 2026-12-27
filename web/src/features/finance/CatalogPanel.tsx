@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState, LoadingState, Panel } from "@/components/ui/Page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
+import { todayIso } from "./dates";
 import { formatRateScaled, parseRateScaled } from "./money";
 import {
   financeErrorMessage,
@@ -271,7 +272,7 @@ function AccountForm({
 /** Tỷ giá: tra một ngày + ghi tỷ giá mới (×10⁴, số nguyên — không float). */
 function FxPanel() {
   const { t } = useI18n();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   const [currency, setCurrency] = useState("USD");
   const [rateDate, setRateDate] = useState(today);
   const [rateInput, setRateInput] = useState("");

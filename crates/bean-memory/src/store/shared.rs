@@ -97,5 +97,5 @@ pub(crate) fn render_transcript(messages: &[Message]) -> String {
 /// phải ghi cùng một định dạng — nếu mỗi bản tự định nghĩa, một bản sẽ ghi timestamp
 /// lệch định dạng và so sánh chuỗi trong SQL (`>` cho `next_attempt_at`) sẽ hỏng.
 pub(crate) fn now_rfc3339() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
+    bean_types::time::now_rfc3339()
 }

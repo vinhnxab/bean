@@ -38,7 +38,7 @@ struct LiveSource {
 #[async_trait]
 impl SystemStatusSource for LiveSource {
     async fn snapshot(&self) -> Result<SystemSnapshot, String> {
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let today = bean_types::time::today_utc();
         let usage = self
             .store
             .usage(&today)

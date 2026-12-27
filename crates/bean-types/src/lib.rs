@@ -10,6 +10,7 @@ pub mod llm;
 pub mod message;
 pub mod rbac;
 pub mod router;
+pub mod time;
 pub mod tool;
 
 pub use config::{Config, ConfigError, ResolvedSecrets};

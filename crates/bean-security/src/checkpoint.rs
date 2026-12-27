@@ -143,7 +143,7 @@ impl CheckpointStore {
         capture?;
         prune_checkpoints(&root_for_prune, keep.max(1));
         let snapshot = root_for_prune.join(&id);
-        let created_at = chrono::Utc::now().to_rfc3339();
+        let created_at = bean_types::time::now_rfc3339();
         Ok(Arc::new(RunCheckpoint {
             id,
             snapshot,

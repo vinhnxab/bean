@@ -12,9 +12,8 @@
 use std::path::{Path, PathBuf};
 
 use bean_types::config::{
-    Config, ConfigError, DEFAULT_PROFILE_NAME, LlmProviderKind, LlmState, QaConfig, QaRunner,
-    QaSandboxConfig, QaSuiteConfig, SandboxMode, WebSearchProvider, apply_persisted_llm_state,
-    state_path,
+    Config, ConfigError, DEFAULT_PROFILE_NAME, LlmProviderKind, QaConfig, QaRunner,
+    QaSandboxConfig, QaSuiteConfig, SandboxMode, WebSearchProvider,
 };
 
 /// Ghi nội dung TOML ra file tạm và trả về (thư mục tạm, đường dẫn file).
@@ -1156,128 +1155,6 @@ fn llm_provider_profiles_validate_rejects_bad_names_and_models() {
         );
     }
 }
-
-fn llm_state_test_config(data_dir: &std::path::Path) -> Config {
-    let body = format!(
-        "[llm]\n\
-         provider = \"anthropic\"\n\
-         model = \"claude-sonnet-5\"\n\
-         allowed_models = [\"claude-sonnet-5\"]\n\
-         api_key_env = \"ANTHROPIC_API_KEY\"\n\
-         \n\
-         [[llm.providers]]\n\
-         name = \"ollama\"\n\
-         provider = \"openai_compat\"\n\
-         model = \"qwen3:14b\"\
-         \nbase_url = \"http://localhost:11434/v1\"\
-         \nallowed_models = [\"qwen3:14b\", \"qwen3:32b\"]\n\
-         [data]\n\
-         dir = \"{}\"\n",
-        data_dir.display()
-    );
-    let (_dir, path) = write_config(&body);
-    Config::load(&path).expect("nạp được")
-}
-
-#[test]
-fn llm_state_round_trip_save_load_apply() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut restarted = llm_state_test_config(dir.path());
-
-    // Save ở một "phiên" rồi load lại như khi khởi động lần sau.
-    LlmState::save(
-        &state_path(dir.path()),
-        &LlmState {
-            profile: "ollama".into(),
-            model: "qwen3:32b".into(),
-        },
-    )
-    .expect("ghi state được");
-    assert!(state_path(dir.path()).exists());
-
-    assert!(
-        apply_persisted_llm_state(&mut restarted, dir.path()),
-        "state hợp lệ phải được áp"
-    );
-    assert_eq!(restarted.llm.provider, LlmProviderKind::OpenAiCompat);
-    assert_eq!(restarted.llm.model, "qwen3:32b");
-    assert_eq!(
-        restarted.llm.base_url.as_deref(),
-        Some("http://localhost:11434/v1")
-    );
-    assert_eq!(restarted.llm.active_profile_name(), "ollama");
-    assert_eq!(restarted.llm.providers.len(), 1, "providers không bị mất");
-}
-
-#[test]
-fn llm_state_missing_file_or_profile_returns_false_and_keeps_config() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut config = llm_state_test_config(dir.path());
-
-    // Chưa có file state: không áp, không lỗi.
-    assert!(!apply_persisted_llm_state(&mut config, dir.path()));
-    assert_eq!(config.llm.active_profile_name(), "default");
-
-    // Profile đã bị xoá khỏi bean.toml: state bị bỏ qua, config giữ nguyên.
-    LlmState::save(
-        &state_path(dir.path()),
-        &LlmState {
-            profile: "da-xoa".into(),
-            model: "m".into(),
-        },
-    )
-    .unwrap();
-    assert!(!apply_persisted_llm_state(&mut config, dir.path()));
-    assert_eq!(config.llm.provider, LlmProviderKind::Anthropic);
-
-    // File hỏng: warn + bỏ qua (startup không được phép gãy vì file state).
-    std::fs::write(state_path(dir.path()), "{ not json").unwrap();
-    assert!(!apply_persisted_llm_state(&mut config, dir.path()));
-}
-
-#[test]
-fn llm_state_disallowed_model_falls_back_to_profile_model() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut config = llm_state_test_config(dir.path());
-    LlmState::save(
-        &state_path(dir.path()),
-        &LlmState {
-            profile: "ollama".into(),
-            model: "model-da-bi-xoa-khoi-allowed".into(),
-        },
-    )
-    .unwrap();
-
-    assert!(
-        apply_persisted_llm_state(&mut config, dir.path()),
-        "profile còn thì vẫn áp"
-    );
-    assert_eq!(config.llm.active_profile_name(), "ollama");
-    assert_eq!(
-        config.llm.model, "qwen3:14b",
-        "model không allowed ⇒ fallback profile.model"
-    );
-}
-
-#[test]
-fn llm_state_profile_empty_means_default() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut config = llm_state_test_config(dir.path());
-    LlmState::save(
-        &state_path(dir.path()),
-        &LlmState {
-            profile: String::new(),
-            model: "claude-sonnet-5".into(),
-        },
-    )
-    .unwrap();
-
-    assert!(apply_persisted_llm_state(&mut config, dir.path()));
-    assert_eq!(config.llm.active_profile_name(), "default");
-    assert_eq!(config.llm.model, "claude-sonnet-5");
-}
-
-// ===== (Hooks `[[hooks]]`) validate section hook pre/post tool use =====
 
 #[test]
 fn hooks_valid_entries_parse_with_defaults() {

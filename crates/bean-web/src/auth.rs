@@ -143,7 +143,7 @@ impl AuthService {
         let info = self
             .inner
             .store
-            .get_web_session(&hash, &Utc::now().to_rfc3339())
+            .get_web_session(&hash, &now_rfc3339())
             .await
             .map_err(|error| AuthError::Io(error.to_string()))?;
         let info = info.ok_or(AuthError::InvalidCredentials)?;
@@ -217,15 +217,15 @@ impl AuthService {
             .create_web_session(
                 hash_token(&token).to_vec(),
                 &self.inner.user_id,
-                &created.to_rfc3339(),
-                &expires.to_rfc3339(),
+                &rfc3339(created),
+                &rfc3339(expires),
             )
             .await
             .map_err(|error| AuthError::Io(error.to_string()))?;
         record_auth_event(audit, ip, "auth_login", true, None);
         Ok(LoginSession {
             token,
-            expires_at: expires.to_rfc3339(),
+            expires_at: rfc3339(expires),
         })
     }
 
@@ -338,8 +338,8 @@ impl AuthService {
             .create_web_session(
                 token_hash.to_vec(),
                 &self.inner.user_id,
-                &created.to_rfc3339(),
-                &expires.to_rfc3339(),
+                &rfc3339(created),
+                &rfc3339(expires),
             )
             .await
             .map_err(|error| AuthError::Io(error.to_string()))?;
@@ -347,7 +347,7 @@ impl AuthService {
         record_auth_event(audit, ip, "auth_change_password", true, None);
         Ok(LoginSession {
             token: token.to_string(),
-            expires_at: expires.to_rfc3339(),
+            expires_at: rfc3339(expires),
         })
     }
 
@@ -597,7 +597,12 @@ fn random_token() -> Result<String, AuthError> {
 }
 
 fn now_rfc3339() -> String {
-    Utc::now().to_rfc3339()
+    bean_types::time::now_rfc3339()
+}
+
+/// Định dạng mốc thời gian theo quy ước timestamp chung (RFC3339 UTC, `Z`).
+fn rfc3339(at: chrono::DateTime<Utc>) -> String {
+    bean_types::time::rfc3339(at)
 }
 
 fn record_auth_event(

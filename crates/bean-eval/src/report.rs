@@ -60,7 +60,7 @@ impl MetricsRecord {
             provider: result.provider.clone(),
             model: result.model.clone(),
             duration_ms: result.duration_ms,
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: bean_types::time::now_rfc3339(),
             error: result.error.clone(),
         }
     }

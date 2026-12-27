@@ -11,6 +11,7 @@ description = "Kiểu dữ liệu và cấu hình dùng chung của Bean"
 workspace = true
 
 [dependencies]
+chrono.workspace = true
 secrecy.workspace = true
 schemars.workspace = true
 serde.workspace = true

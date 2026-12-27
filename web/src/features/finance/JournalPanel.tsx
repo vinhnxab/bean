@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState, LoadingState, Panel } from "@/components/ui/Page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
+import { todayIso } from "./dates";
 import { JournalEntryCard } from "./JournalEntryCard";
 import { amountBaseMinor, parseMoney } from "./money";
 import {
@@ -46,14 +47,6 @@ type DraftLine = {
 /** Bút toán mới luôn có 2 dòng rỗng — người dùng xoá/thêm tùy sổ. */
 function emptyLine(key: string): DraftLine {
   return { key, accountCode: "", currency: "VND", side: "debit", amountInput: "" };
-}
-
-/** Ngày hôm nay dạng YYYY-MM-DD (múi giờ trình duyệt) — mặc định của form. */
-function todayIso(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
 }
 
 /**

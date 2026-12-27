@@ -116,7 +116,7 @@ impl McpAuth {
         if token.len() != MCP_TOKEN_BYTES * 2 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(McpAuthError::InvalidToken);
         }
-        let now = Utc::now().to_rfc3339();
+        let now = bean_types::time::now_rfc3339();
         let client = self
             .store
             .get_mcp_client(&hash_token(token), &now)
@@ -141,7 +141,7 @@ pub fn expiry_from(ttl_hours: u32) -> String {
         return String::new();
     }
     let now: DateTime<Utc> = Utc::now();
-    (now + Duration::hours(i64::from(ttl_hours))).to_rfc3339()
+    bean_types::time::rfc3339(now + Duration::hours(i64::from(ttl_hours)))
 }
 
 #[cfg(test)]

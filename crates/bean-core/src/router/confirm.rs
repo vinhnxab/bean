@@ -140,7 +140,7 @@ impl ConfirmRegistry {
         let (sender, receiver) = oneshot::channel();
         let timeout = requested_timeout.min(max_timeout);
         let timeout_seconds = u32::try_from(timeout.as_secs()).unwrap_or(u32::MAX);
-        let requested_at = chrono::Utc::now().to_rfc3339();
+        let requested_at = bean_types::time::now_rfc3339();
         // Tra role của chính run đang chờ duyệt (không phải role resolve lại từ
         // `actor`): `actor` là người sẽ *trả lời*, còn HUB cần biết *agent nào* đang
         // chờ. Ưu tiên role do Io khai báo (agent con — S5); rơi về hàng đợi cho run

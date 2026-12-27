@@ -5,7 +5,6 @@ use anyhow::{Context, Result, bail};
 use bean_core::mcp_server::auth::{hash_token, new_token};
 use bean_types::Config;
 use bean_web::auth::set_password as web_set_password;
-use chrono::Utc;
 
 use crate::cli::{AuthArgs, AuthCommand, McpTokenCommand};
 use crate::runtime::expand_tilde;
@@ -16,7 +15,7 @@ pub fn set_password(data_dir: &Path, password: &str) -> Result<()> {
     if password.len() < 12 {
         bail!("mật khẩu phải có ít nhất 12 ký tự");
     }
-    let changed_at = Utc::now().to_rfc3339();
+    let changed_at = bean_types::time::now_rfc3339();
     web_set_password(data_dir, password, Some(&changed_at))
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     println!(
@@ -69,7 +68,7 @@ async fn run_mcp_token(args: &crate::cli::McpTokenArgs, config_path: Option<&Pat
             }
             let token = new_token().map_err(|e| anyhow::anyhow!(e))?;
             let token_hash = hash_token(&token);
-            let now = chrono::Utc::now().to_rfc3339();
+            let now = bean_types::time::now_rfc3339();
             // Không hạn (expires_at rỗng) — client quản lý lượt vòng đời của chính mình.
             store
                 .create_mcp_client(&token_hash, name, "mcp-client", &now, "")

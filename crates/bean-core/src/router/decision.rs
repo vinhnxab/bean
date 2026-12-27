@@ -128,7 +128,7 @@ impl Router {
             decided_by: actor.to_string(),
             role: resolved.closed.role.unwrap_or_default(),
             created_at: resolved.closed.requested_at,
-            resolved_at: chrono::Utc::now().to_rfc3339(),
+            resolved_at: bean_types::time::now_rfc3339(),
         };
         if let Err(error) = self.inner.store.record_confirm(&entry).await {
             tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log");
@@ -206,7 +206,7 @@ impl Router {
             decided_by: String::new(),
             role: closed.role.unwrap_or_default(),
             created_at: closed.requested_at,
-            resolved_at: chrono::Utc::now().to_rfc3339(),
+            resolved_at: bean_types::time::now_rfc3339(),
         };
         if let Err(error) = self.inner.store.record_confirm(&entry).await {
             tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log (hết hạn)");

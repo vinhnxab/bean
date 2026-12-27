@@ -118,5 +118,5 @@ fn next_outbox_attempt(inner: &RouterInner, attempts: u32) -> String {
         .saturating_mul(factor)
         .min(inner.options.outbox_max_delay);
     let delay = chrono::Duration::from_std(delay).unwrap_or(chrono::Duration::MAX);
-    (chrono::Utc::now() + delay).to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
+    bean_types::time::rfc3339(chrono::Utc::now() + delay)
 }

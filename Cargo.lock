@@ -1023,6 +1023,7 @@ dependencies = [
 name = "bean-types"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "schemars 1.2.3",
  "secrecy",
  "serde",

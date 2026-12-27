@@ -42,8 +42,9 @@ pub struct VoiceConfig {
     // ---- Chế độ `api` (ElevenLabs) ----
     /// API key ElevenLabs lưu trực tiếp, **ưu tiên hơn** `api_key_env`.
     ///
-    /// Nguồn: `PATCH /api/voice` từ UI persist vào `data.dir/voice-state.json`
-    /// (quyền `0600`) rồi `apply_persisted_voice_state` gán vào đây lúc khởi động.
+    /// Nguồn chuẩn là `secrets.env` (M29); key nhập từ UI nằm ở đó, không còn ghi
+    /// vào file state nào. Đường legacy qua `voice-state.json` chỉ còn để migration
+    /// đọc file cũ — key legacy bị bỏ qua khi gộp, không kéo sang file mới.
     /// Cùng quy ước `[llm] api_key` (M25); `bean.toml` cũng chấp nhận trường này
     /// nhưng `skip_serializing` để key không bao giờ được serialize ra ngoài.
     /// Bọc [`SecretString`] (K30): `Debug` redact, serialize chỉ qua `secret_serde`

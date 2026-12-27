@@ -115,7 +115,7 @@ pub use llm::{
     DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_PROFILE_NAME, EmbeddingConfig, LearningConfig, LlmConfig,
     LlmProfile, LlmProfileInvalid, WebSearchConfig, default_max_tokens, validate_profile_name,
 };
-pub use llm_state::{LLM_STATE_FILE, LlmState, apply_persisted_llm_state, state_path};
+pub use llm_state::{LLM_STATE_FILE, LlmState};
 pub use llm_store::{remove_stored_api_keys, write_llm_providers};
 pub use products::{
     BillingConfig, MarketingConfig, QaConfig, QaSandboxConfig, QaSuiteConfig, ScanSandboxConfig,
@@ -129,9 +129,7 @@ pub use settings_state::{
 pub use tools::{CheckpointConfig, SandboxConfig, SecurityConfig, ToolsConfig};
 pub use validators::validate_scope_value;
 pub use voice::VoiceConfig;
-pub use voice_state::{
-    VOICE_STATE_FILE, VoiceState, apply_persisted_voice_state, voice_state_path,
-};
+pub use voice_state::{VOICE_STATE_FILE, VoiceState};
 
 /// Tên file cấu hình mặc định ở gốc workspace.
 pub const DEFAULT_CONFIG_FILE: &str = "bean.toml";

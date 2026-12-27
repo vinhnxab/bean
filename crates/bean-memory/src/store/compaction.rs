@@ -56,7 +56,7 @@ async fn summarize(
         tools: &[],
         max_tokens: config.llm.max_tokens.min(2048),
     };
-    let day = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let day = bean_types::time::today_utc();
     ensure_daily_budget(store, &day, config.security.daily_token_budget).await?;
     // Tác vụ phụ: dùng model rẻ nếu cấu hình (lộ trình mục 4), mặc định về model chính.
     // `small_model` chết (vd model ID cũ sau khi đổi provider) không được phép giết
