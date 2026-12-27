@@ -35,7 +35,7 @@ pub use aux_model::chat_aux_or_main;
 pub use embedding::{EmbedKind, Embedder, NimEmbedder};
 pub use error::LlmError;
 pub use factory::{build_fallback_providers, build_provider};
-pub use failover::{FailoverProvider, should_failover};
+pub use failover::{FailoverEvent, FailoverHook, FailoverProvider, should_failover};
 pub use fake::{FakeProvider, FakeScript};
 pub use http::truncate_body;
 pub use openai_compat::OpenAiCompatProvider;

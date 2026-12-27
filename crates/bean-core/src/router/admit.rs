@@ -45,14 +45,16 @@ impl Router {
             checkpoints,
         } = deps;
         let (events, _) = broadcast::channel(options.event_capacity.max(1));
-        Self {
+        let llm = RwLock::new(llm);
+        let router = Self {
             inner: Arc::new(RouterInner {
                 config: RwLock::new(config),
                 clock,
                 store,
                 registry,
-                llm: RwLock::new(llm),
+                llm,
                 role_llms: RwLock::new(HashMap::new()),
+                failover_notify_at: Mutex::new(HashMap::new()),
                 default_profile,
                 llm_state_path,
                 config_path,
@@ -69,7 +71,18 @@ impl Router {
                 outbox_started: AtomicBool::new(false),
                 shutdown: CancellationToken::new(),
             }),
+        };
+        // (M48/D48.1) Router là nơi DUY NHẤT gắn chuỗi failover — hook thông báo
+        // (llm_failover) có sẵn từ lượt chạy đầu tiên. Caller đưa provider BARE vào;
+        // không có `fallback_profiles` ⇒ `attach` trả nguyên primary, hành vi cũ.
+        if let (Ok(config), Ok(mut current)) = (
+            read_lock(&router.inner.config),
+            write_lock(&router.inner.llm),
+        ) {
+            let primary = Arc::clone(&current);
+            *current = router.attach_llm_failover(&config.llm, primary);
         }
+        router
     }
 
     /// Lấy server_speech từ config khi voice enabled.

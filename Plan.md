@@ -504,6 +504,29 @@ retry delay, learning cooldown, MCP token expiry — tất cả không sleep; ag
 deadlines mặc định `as_of` đúng `agent.timezone` (kể cả múi giờ lạ fail về UTC);
 make check xanh.
 
+### ✅ M48 — Failover cho role chuyên trách + thông báo khi chuyển provider LLM (D48, duyệt 2026-12-27)
+
+> Nguồn gốc: ca thật BPOST 2026-12-27 — role `developer` ghim model `:free` bị 429
+> >10 phút, 5 lần spawn agent con chết (s.131–135) vì D37.3 cấm failover cho role
+> ghim. Người dùng duyệt sửa D37.3 kèm điều kiện "phải notify mỗi lần switch".
+
+Mục tiêu: run agent con ghim model chuyên trách không chết oan khi model bị
+throttle, và mọi lần failover (role lẫn toàn cục) đều thông báo cho người dùng.
+
+Việc cần làm (đã xong):
+1. `bean-llm`: `FailoverEvent` + `FailoverHook` — hook bắn tại mỗi lần chuyển
+   candidate (không bắn khi primary OK / lỗi non-failoverable / candidate cuối
+   cũng hỏng), áp cho cả `chat`/`chat_stream`/model-override.
+2. `bean-core` D48.1 (sửa D37.3): `role_llm_effective` bọc provider ghim bằng
+   `FailoverProvider` từ `[llm].fallback_profiles`; rỗng ⇒ giữ hành vi cũ.
+3. `bean-core` D48.2: hook bắt `Weak<RouterInner>`, spawn giao tin `Notification`
+   tới mọi session đang có run active, cooldown 300s/cặp `from→to` qua `Clock`
+   inject (M47), ghi session DB trước khi `notify` (lỗi tự vào outbox).
+4. Tách `llm_profiles.rs` → `llm_providers_crud.rs` (guardrail 600 dòng).
+
+Ranh giới cứng: không đổi semantics ghim (model chuyên trách vẫn chạy trước);
+không bọc kép provider ở `runtime.rs`; `RouterDeps` giữ nguyên 12 field.
+
 ---
 
 ## 6. Backlog — chưa có số milestone, chờ quyết định thêm

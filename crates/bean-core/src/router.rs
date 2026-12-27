@@ -46,7 +46,9 @@ mod decision;
 mod dispatch;
 mod io;
 mod learning;
+mod llm_failover;
 mod llm_profiles;
+mod llm_providers_crud;
 mod outbox;
 mod queue;
 mod run;
@@ -157,6 +159,9 @@ struct RouterInner {
     /// (M40/D37). Provider build một lần rồi tái dùng; key bị giới hạn bởi số cặp
     /// (profile, model) xuất hiện trong `[[roles]]` nên không cần eviction.
     role_llms: RwLock<HashMap<(String, String), Arc<dyn LlmProvider>>>,
+    /// Cooldown thông báo failover LLM (M48, D48.2): key `"from→to"` → lần gửi gần
+    /// nhất. Nhờ [`crate::clock::Clock`] inject nên test không cần sleep.
+    failover_notify_at: Mutex<llm_failover::FailoverNotifyLog>,
     /// Snapshot `[llm]` gốc lúc khởi động làm profile `"default"`.
     ///
     /// Không thể suy từ `config` lúc switch vì `config.llm` đã bị apply profile khác —

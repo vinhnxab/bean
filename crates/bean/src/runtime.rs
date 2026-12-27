@@ -344,20 +344,12 @@ pub(crate) fn build_provider(
                 .context("dựng provider LLM thất bại (kiểm tra [llm] trong bean.toml)");
         }
     };
-    // Failover: key của profile dự phòng resolve cùng thứ tự D19.3, legacy `api_key`
-    // bị bỏ qua (nhất quán với Router::resolve_profile_api_key). Lookup riêng vì
-    // `get_secret` đã move vào `resolve_secrets_with`.
-    let get_secret_fallback = bean_settings::env_first_lookup(snapshot.as_ref());
-    let resolve_profile_key = |profile: &bean_types::config::LlmProfile| {
-        if profile.api_key_env.trim().is_empty() {
-            return None;
-        }
-        get_secret_fallback(&profile.api_key_env).map(SecretString::from)
-    };
-    let fallbacks = bean_llm::build_fallback_providers(&config.llm, &resolve_profile_key);
-    let provider = bean_llm::FailoverProvider::attach(primary, fallbacks);
+    // (M48/D48.1) Trả provider BARE — Router là nơi duy nhất gắn chuỗi failover
+    // (`Router::attach_llm_failover` lúc dựng + khi switch), để hook thông báo
+    // failover (D48.2) có sẵn từ lượt chạy đầu tiên. Ở đây tự gắn sẽ bị BỌC KÉP:
+    // chuỗi ngoài nuốt lỗi trước khi chuỗi trong có cơ hội chạy.
     Ok(BuiltProvider {
-        provider,
+        provider: primary,
         web_search_api_key,
         degraded_reason: None,
     })

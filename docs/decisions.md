@@ -1500,3 +1500,26 @@ sáng 25/12/2026 (+07); access token Google hết hạn ~1 giờ nên sẽ chế
 định token thứ hai, refresh fail → lỗi rõ, thiếu slot/token, tài khoản không phải YouTube, rào chắn
 `live_chat_id`/`page_token`/`text` ≤200, body insert đúng shape, risk/access 2 tool, stub mode,
 `deny_unknown_fields`); `make check` xanh; `registry.rs` 536 dòng (trần 600).
+
+## 48. Failover cho role chuyên trách + thông báo khi chuyển provider LLM (D48.x — 2026-12-27, milestone M48)
+
+**Bối cảnh:** ca thật BPOST 2026-12-27: role `developer` ghim model `~z-ai/glm-latest:free`
+(OpenRouter, D37) bị 429 throttle kéo dài >10 phút — 5 lần spawn agent con liên tiếp chết
+(s.131–135) vì D37.3 cấm failover cho role ghim ("ghim là ý định chính"). Nghỉ ~15 phút
+thì thông được, nhưng người dùng không biết vì sao agent con cứ chết. Vấn đề: (1) run
+agent con chết oan trong khi chuỗi dự phòng `[llm].fallback_profiles` đã cấu hình sẵn;
+(2) khi failover xảy ra (ở provider toàn cục lẫn role) không ai được báo — người dùng
+thấy agent "im lặng khác thường" mà không biết model đã bị đổi dưới tay.
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|---|---|---|
+| D48.1 | **Sửa D37.3**: provider ghim theo role được gắn chuỗi failover từ `[llm].fallback_profiles` — `role_llm_effective` bọc provider vừa dựng bằng `FailoverProvider` (cùng đường với provider toàn cục ở `admit.rs`). Ghim vẫn là ý định chính: model chuyên trách chạy trước, chỉ lỗi 429/5xx/mạng/401/403 mới rơi sang dự phòng; `fallback_profiles` rỗng ⇒ giữ nguyên hành vi cũ (trả primary thô) | Ca BPOST chứng minh "chết oan" là thất bại thực nghiệm của D37.3: dự phòng không được phép chặn công việc — cùng tinh thần failover, run không chết vì model `:free` throttle | Model có thể "lạc" khỏi ý định ghim trong lúc sự cố — bù lại bằng thông báo D48.2 nêu rõ from→to; role_llms cache provider đã bọc (an toàn vì hook bắt Weak) |
+| D48.2 | Mỗi lần chuyển candidate đều thông báo: `FailoverProvider` nhận hook (`FailoverHook`) từ `bean-llm`; Router cài hook bắt `Weak<RouterInner>` (tránh vòng tham chiếu Router→provider→hook→Router), `tokio::spawn` giao tin rồi trả ngay — không block đường LLM. Đích: mọi session **đang có run active** (`queue.running()` → `(channel, chat_id)` khử trùng theo cặp); không có run active ⇒ chỉ log. Tin dạng `Notification`, ghi vào session DB trước khi `notify` (lỗi gửi tự vào outbox). Chống spam: cùng cặp `from→to` cooldown 300 giây qua `Clock` inject (M47), log `failover_notify_at` trên `RouterInner` | Người dùng phải biết model đã đổi — đây chính là điều kiện "send notify me when switch" người dùng đặt khi duyệt M48; đích theo run active vì provider là tài nguyên dùng chung, một lần failover ảnh hưởng mọi run đang chạy | Hook chỉ bắn khi **có** candidate kế tiếp (primary OK, lỗi non-failoverable, candidate cuối cũng hỏng đều im lặng — đã test chốt); notify chỉ khi run active nên failover chạm reflection/sau-run không gây tin rác |
+
+**Kiểm chứng:** `bean-llm` 14/14 test failover (kèm 6 test hook: bắn đúng from/to/error,
+im lặng khi primary OK / lỗi non-failoverable / candidate cuối hỏng, bắn ở cả `chat`/
+`chat_stream`/model-override); bean-core: `role_llm_effective` trả provider `name()=="failover"`
+khi role ghim + có dự phòng, trả primary thô khi không có dự phòng; test tích hợp
+`failover_notice_reaches_channel_of_running_run` — primary 429 ⇒ tin `Notification` tới kênh
+đúng session + nằm trong lịch sử DB. `llm_profiles.rs` tách CRUD sang `llm_providers_crud.rs`
+(guardrail 600 dòng — 218 + 394); `make check` xanh.

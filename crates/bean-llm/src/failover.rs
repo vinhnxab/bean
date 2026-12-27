@@ -28,11 +28,43 @@ use crate::LlmProvider;
 use crate::error::LlmError;
 use crate::{ChatRequest, LlmStream};
 
+/// Sự kiện chuyển provider (M48): fires đúng một lần mỗi lần `FailoverProvider`
+/// rời một candidate sang candidate kế tiếp vì lỗi failover-able.
+#[derive(Debug, Clone)]
+pub struct FailoverEvent {
+    /// Tên provider vừa lỗi.
+    pub from: String,
+    /// Tên provider kế tiếp sẽ được thử.
+    pub to: String,
+    /// Candidate đang thử (1-based; 1 = primary).
+    pub attempt: usize,
+    /// Tổng số candidate (primary + fallbacks).
+    pub total: usize,
+    /// Lỗi gốc (đã redact ở tầng provider) khiến candidate này bị bỏ.
+    pub error: String,
+}
+
+/// Hook đồng bộ gọi khi chuyển provider (M48). Hook **không được block**: bean-core
+/// dùng nó để `tokio::spawn` thông báo ra kênh, không bao giờ chờ I/O tại đây.
+pub type FailoverHook = Arc<dyn Fn(FailoverEvent) + Send + Sync>;
+
 /// Provider chính + chuỗi dự phòng; failover theo [`should_failover`].
-#[derive(Debug)]
 pub struct FailoverProvider {
     primary: Arc<dyn LlmProvider>,
     fallbacks: Vec<Arc<dyn LlmProvider>>,
+    hook: Option<FailoverHook>,
+}
+
+impl std::fmt::Debug for FailoverProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FailoverProvider")
+            .field("primary", &self.primary.name())
+            .field(
+                "fallbacks",
+                &self.fallbacks.iter().map(|p| p.name()).collect::<Vec<_>>(),
+            )
+            .finish_non_exhaustive()
+    }
 }
 
 impl FailoverProvider {
@@ -43,16 +75,51 @@ impl FailoverProvider {
         primary: Arc<dyn LlmProvider>,
         fallbacks: Vec<Arc<dyn LlmProvider>>,
     ) -> Arc<dyn LlmProvider> {
+        Self::attach_with_hook(primary, fallbacks, None)
+    }
+
+    /// Như [`Self::attach`] kèm hook thông báo (M48) — hook chạy tại mỗi lần chuyển
+    /// candidate, KHÔNG chạy khi primary trả lời OK, khi lỗi không failover-able,
+    /// hay khi candidate cuối cùng cũng hỏng (không có chỗ nào để chuyển tới).
+    #[must_use]
+    pub fn attach_with_hook(
+        primary: Arc<dyn LlmProvider>,
+        fallbacks: Vec<Arc<dyn LlmProvider>>,
+        hook: Option<FailoverHook>,
+    ) -> Arc<dyn LlmProvider> {
         if fallbacks.is_empty() {
             return primary;
         }
-        Arc::new(Self { primary, fallbacks })
+        Arc::new(Self {
+            primary,
+            fallbacks,
+            hook,
+        })
     }
 
     /// Số provider dự phòng (test/trạng thái).
     #[must_use]
     pub fn fallback_count(&self) -> usize {
         self.fallbacks.len()
+    }
+
+    /// Gọi hook khi rời candidate `idx` sang candidate `idx + 1`.
+    fn notify_switch(&self, name: &str, idx: usize, error: &LlmError) {
+        let Some(hook) = self.hook.as_ref() else {
+            return;
+        };
+        let total = self.fallbacks.len() + 1;
+        if idx + 1 >= total {
+            return;
+        }
+        let to = self.fallbacks[idx].name().to_string();
+        hook(FailoverEvent {
+            from: name.to_string(),
+            to,
+            attempt: idx + 1,
+            total,
+            error: error.to_string(),
+        });
     }
 }
 
@@ -106,6 +173,7 @@ impl LlmProvider for FailoverProvider {
                         error = %error,
                         "provider lỗi tạm thời — chuyển sang provider dự phòng"
                     );
+                    self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);
                 }
             }
@@ -140,6 +208,7 @@ impl LlmProvider for FailoverProvider {
                         error = %error,
                         "provider lỗi tạm thời (model override) — chuyển sang provider dự phòng"
                     );
+                    self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);
                 }
             }
@@ -149,7 +218,10 @@ impl LlmProvider for FailoverProvider {
 
     async fn chat_stream(&self, req: ChatRequest<'_>) -> Result<LlmStream, LlmError> {
         let mut last: Option<LlmError> = None;
-        for provider in std::iter::once(&self.primary).chain(self.fallbacks.iter()) {
+        for (idx, provider) in std::iter::once(&self.primary)
+            .chain(self.fallbacks.iter())
+            .enumerate()
+        {
             match provider.chat_stream(req).await {
                 Ok(stream) => return Ok(stream),
                 Err(error) => {
@@ -161,6 +233,7 @@ impl LlmProvider for FailoverProvider {
                         error = %error,
                         "provider lỗi tạm thời (streaming) — chuyển sang provider dự phòng"
                     );
+                    self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);
                 }
             }
@@ -195,6 +268,7 @@ impl LlmProvider for FailoverProvider {
                         error = %error,
                         "provider lỗi tạm thời (streaming + model override) — chuyển sang provider dự phòng"
                     );
+                    self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);
                 }
             }
@@ -214,6 +288,8 @@ mod tests {
     use bean_types::{Message, StopReason, Usage};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // failover_hook type được dùng qua `hook_recorder` bên dưới.
 
     #[derive(Debug)]
     enum Scripted {
@@ -444,5 +520,125 @@ mod tests {
         futures_util::pin_mut!(stream);
         let items: Vec<_> = stream.collect().await;
         assert!(items.iter().any(|item| item.is_ok()));
+    }
+
+    // ------------------------------------------------------------------
+    // (M48) Hook thông báo chuyển provider.
+    // ------------------------------------------------------------------
+
+    type HookLog = Arc<Mutex<Vec<FailoverEvent>>>;
+
+    fn hook_recorder(log: &HookLog) -> FailoverHook {
+        let log = Arc::clone(log);
+        Arc::new(move |event| log.lock().unwrap().push(event))
+    }
+
+    #[tokio::test]
+    async fn hook_fires_on_switch_with_from_to_and_error() {
+        let log: HookLog = Arc::new(Mutex::new(Vec::new()));
+        let provider = FailoverProvider::attach_with_hook(
+            ScriptedProvider::scripted(Scripted::Unavailable("chính")),
+            vec![ScriptedProvider::scripted(Scripted::Ok("dự phòng"))],
+            Some(hook_recorder(&log)),
+        );
+        let response = provider
+            .chat(req())
+            .await
+            .expect("dự phòng phải thành công");
+        assert_eq!(response.text.as_deref(), Some("ok"));
+        let events = log.lock().unwrap();
+        assert_eq!(events.len(), 1, "đúng một lần chuyển: {events:?}");
+        assert_eq!(events[0].from, "scripted");
+        assert_eq!(events[0].to, "scripted");
+        assert_eq!(events[0].attempt, 1);
+        assert_eq!(events[0].total, 2);
+        assert!(
+            events[0].error.contains("503"),
+            "lỗi gốc: {}",
+            events[0].error
+        );
+    }
+
+    #[tokio::test]
+    async fn hook_silent_when_primary_succeeds() {
+        let log: HookLog = Arc::new(Mutex::new(Vec::new()));
+        let provider = FailoverProvider::attach_with_hook(
+            ScriptedProvider::scripted(Scripted::Ok("chính")),
+            vec![ScriptedProvider::scripted(Scripted::Ok("dự phòng"))],
+            Some(hook_recorder(&log)),
+        );
+        assert!(provider.chat(req()).await.is_ok());
+        assert!(log.lock().unwrap().is_empty(), "không chuyển thì không báo");
+    }
+
+    #[tokio::test]
+    async fn hook_silent_on_non_failoverable_error() {
+        let log: HookLog = Arc::new(Mutex::new(Vec::new()));
+        let provider = FailoverProvider::attach_with_hook(
+            ScriptedProvider::scripted(Scripted::Decode("JSON hỏng")),
+            vec![ScriptedProvider::scripted(Scripted::Ok("dự phòng"))],
+            Some(hook_recorder(&log)),
+        );
+        assert!(provider.chat(req()).await.is_err());
+        assert!(log.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn hook_fires_per_transition_not_on_final_failure() {
+        let log: HookLog = Arc::new(Mutex::new(Vec::new()));
+        let provider = FailoverProvider::attach_with_hook(
+            ScriptedProvider::scripted(Scripted::Unavailable("a")),
+            vec![ScriptedProvider::scripted(Scripted::Unavailable("b"))],
+            Some(hook_recorder(&log)),
+        );
+        assert!(provider.chat(req()).await.is_err(), "hết đường phải lỗi");
+        let events = log.lock().unwrap();
+        assert_eq!(
+            events.len(),
+            1,
+            "chỉ chuyển a→b, b là candidate cuối: {events:?}"
+        );
+        assert_eq!(events[0].from, "scripted");
+        assert_eq!(events[0].to, "scripted");
+    }
+
+    #[tokio::test]
+    async fn hook_fires_on_stream_switch() {
+        let log: HookLog = Arc::new(Mutex::new(Vec::new()));
+        let provider = FailoverProvider::attach_with_hook(
+            ScriptedProvider::scripted(Scripted::Unavailable("chính")),
+            vec![ScriptedProvider::scripted(Scripted::Ok("dự phòng"))],
+            Some(hook_recorder(&log)),
+        );
+        let stream = provider.chat_stream(req()).await.expect("stream dự phòng");
+        use futures_util::StreamExt;
+        futures_util::pin_mut!(stream);
+        let _ = stream.collect::<Vec<_>>().await;
+        assert_eq!(
+            log.lock().unwrap().len(),
+            1,
+            "stream failover cũng phải báo"
+        );
+    }
+
+    #[tokio::test]
+    async fn hook_fires_on_model_override_switch() {
+        let log: HookLog = Arc::new(Mutex::new(Vec::new()));
+        let primary = Arc::new(ModelPathRecorder {
+            fail_with: Some(503),
+            path: Mutex::new(vec![]),
+        });
+        let fallback = Arc::new(ModelPathRecorder {
+            fail_with: None,
+            path: Mutex::new(vec![]),
+        });
+        let provider =
+            FailoverProvider::attach_with_hook(primary, vec![fallback], Some(hook_recorder(&log)));
+        let response = provider
+            .chat_with_model(req(), "model-của-chính")
+            .await
+            .expect("fallback phải thành công");
+        assert_eq!(response.text.as_deref(), Some("ok"));
+        assert_eq!(log.lock().unwrap().len(), 1);
     }
 }
