@@ -261,10 +261,7 @@ export const vi = {
   "skills.listTitle": "Danh sách skill",
   "skills.empty": "Chưa có skill",
   "skills.emptyDescription": "Skill sẽ xuất hiện khi được cài vào workspace hoặc data dir.",
-  "skills.selectTitle": "Chọn một skill",
-  "skills.selectDescription": "Chọn skill ở cột bên trái để xem nội dung đầy đủ.",
   "skills.draftsTitle": "Skill nháp",
-  "skills.draftsEmpty": "Chưa có skill nháp để duyệt.",
   "skills.draftsNewNotification":
     "Có đề xuất skill mới từ lượt gần đây. Hãy xem nội dung trước khi kích hoạt.",
   "skills.draftNew": "Skill mới",

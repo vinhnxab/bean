@@ -69,13 +69,11 @@ export function SkillsPage() {
 
         {/* Nội dung skill (phải) và skill nháp — mỗi panel tự bó chiều cao trong
             cột (flex min-h-0) và cuộn BÊN TRONG khung của mình (quy tắc 12.1):
-            không có scrollbar cấp cột, mỗi panel một thanh riêng. */}
+            không có scrollbar cấp cột, mỗi panel một thanh riêng. Chưa chọn skill
+            thì ẩn khung xem (không placeholder chiếm chỗ), cột chỉ còn nháp khi
+            có nháp — panel rỗng tự ẩn (cùng quy ước với trang Marketing). */}
         <div className="flex min-h-0 flex-col gap-6 max-h-[calc(100svh_-_16rem)]">
-          {name ? (
-            <SkillDetail name={name} />
-          ) : (
-            <EmptyState title={t("skills.selectTitle")} description={t("skills.selectDescription")} />
-          )}
+          {name ? <SkillDetail name={name} /> : null}
           <SkillDrafts />
         </div>
       </div>
@@ -91,10 +89,15 @@ function SkillDrafts() {
   const busy = approve.isPending || reject.isPending;
   const mutationError = approve.error ?? reject.error;
 
+  // Đang tải hoặc không có nháp nào → ẩn hẳn panel, không để placeholder chiếm
+  // chỗ; giữ nguyên trạng thái lỗi (retry) vì đó là điều cần hành động.
+  if (drafts.isPending || drafts.data?.drafts.length === 0) {
+    return null;
+  }
+
   return (
     <Panel className="flex min-h-0 shrink flex-col border-dashed">
       <h2 className="shrink-0 font-semibold">{t("skills.draftsTitle")}</h2>
-      {drafts.isPending ? <LoadingState label={t("common.loading")} /> : null}
       {drafts.isError ? <ErrorState onRetry={() => void drafts.refetch()} /> : null}
       {mutationError ? (
         <p role="alert" className="mt-3 shrink-0 text-sm text-destructive">
@@ -108,9 +111,6 @@ function SkillDrafts() {
         >
           {t("skills.draftsNewNotification")}
         </div>
-      ) : null}
-      {drafts.data?.drafts.length === 0 ? (
-        <p className="mt-2 shrink-0 text-sm text-muted-foreground">{t("skills.draftsEmpty")}</p>
       ) : null}
       {/* Danh sách nháp dài ⇒ cuộn bên trong panel, panel không phình. */}
       <div className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
