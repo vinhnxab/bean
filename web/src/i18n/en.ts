@@ -426,9 +426,6 @@ export const en: Record<MessageKey, string> = {
   "marketing.queue.title": "Post queue",
   "marketing.queue.help":
     "Approve posts for the agent to publish on schedule, or delete posts no longer needed. Every change requires the Bean password (step-up).",
-  "marketing.queue.emptyTitle": "No posts yet",
-  "marketing.queue.emptyDesc":
-    "Posts appear here after creation (via tool or API). Approve a post to move it into the publish queue.",
   "marketing.queue.colTitle": "Title",
   "marketing.queue.colStatus": "Status",
   "marketing.queue.colPlatform": "Platform",
@@ -465,9 +462,6 @@ export const en: Record<MessageKey, string> = {
   "marketing.drafts.title": "Agent drafts",
   "marketing.drafts.help":
     "Drafts the agent saved via the marketing_draft tool (drafts/*.md files in the workspace). Click a name to read it; when ready, turn one into a post — it still waits for your approval in the queue like any other post.",
-  "marketing.drafts.emptyTitle": "No drafts yet",
-  "marketing.drafts.emptyDesc":
-    "When the agent saves a draft via the marketing_draft tool, it appears here for you to review before moving it to the publish queue.",
   "marketing.drafts.loadFailed": "Could not load drafts.",
   "marketing.drafts.createPost": "Create post",
   "marketing.drafts.createTitle": 'Create post from "{label}"',

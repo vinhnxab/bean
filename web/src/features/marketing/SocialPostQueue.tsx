@@ -6,7 +6,7 @@ import type { SocialPostDto } from "@/api/generated/SocialPostDto";
 import { HelpHint } from "@/components/HelpHint";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState, LoadingState, Panel } from "@/components/ui/Page";
+import { ErrorState, Panel } from "@/components/ui/Page";
 import { type Translate, useI18n } from "@/i18n";
 import type { MessageKey } from "@/i18n/vi";
 import { EditPostDialog } from "./EditPostDialog";
@@ -156,19 +156,10 @@ export function SocialPostQueue({ accounts }: { accounts?: SocialAccountDto[] })
   if (store.loadError) {
     return <ErrorState onRetry={() => void store.reload()} />;
   }
-  if (store.posts === null) {
-    return <LoadingState label={t("common.loading")} />;
-  }
-  if (store.posts.length === 0) {
-    return (
-      <Panel>
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold">{t("marketing.queue.title")}</h2>
-          <HelpHint title={t("marketing.queue.title")} text={t("marketing.queue.help")} />
-        </div>
-        <EmptyState title={t("marketing.queue.emptyTitle")} description={t("marketing.queue.emptyDesc")} />
-      </Panel>
-    );
+  // Chưa tải xong hoặc chưa có bài nào → ẩn hẳn panel, không để placeholder
+  // chiếm chỗ; panel tự xuất hiện khi bài đầu tiên được tạo (reload sau create).
+  if (store.posts === null || store.posts.length === 0) {
+    return null;
   }
 
   return (

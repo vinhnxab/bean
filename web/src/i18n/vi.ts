@@ -430,9 +430,6 @@ export const vi = {
   "marketing.queue.title": "Hàng đợi bài đăng",
   "marketing.queue.help":
     "Duyệt bài để agent đăng đúng giờ, hoặc xoá bài không cần nữa. Mọi thay đổi cần mật khẩu Bean (step-up).",
-  "marketing.queue.emptyTitle": "Chưa có bài đăng nào",
-  "marketing.queue.emptyDesc":
-    "Bài đăng sẽ xuất hiện ở đây sau khi được tạo (qua tool hoặc API). Duyệt bài để chuyển vào hàng chờ đăng.",
   "marketing.queue.colTitle": "Tiêu đề",
   "marketing.queue.colStatus": "Trạng thái",
   "marketing.queue.colPlatform": "Nền tảng",
@@ -468,9 +465,6 @@ export const vi = {
   "marketing.drafts.title": "Nháp từ agent",
   "marketing.drafts.help":
     "Bản nháp agent lưu qua tool marketing_draft (file drafts/*.md trong workspace). Bấm tên để xem nội dung; khi sẵn sàng, chuyển thành bài đăng — bài vào hàng đợi và vẫn chờ bạn duyệt như mọi bài khác.",
-  "marketing.drafts.emptyTitle": "Chưa có nháp nào",
-  "marketing.drafts.emptyDesc":
-    "Khi agent soạn nháp qua tool marketing_draft, bản nháp sẽ hiện ở đây để bạn xem rồi đưa lên hàng đợi đăng.",
   "marketing.drafts.loadFailed": "Không đọc được danh sách nháp.",
   "marketing.drafts.createPost": "Tạo bài đăng",
   "marketing.drafts.createTitle": 'Tạo bài đăng từ nháp "{label}"',

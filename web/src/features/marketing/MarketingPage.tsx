@@ -25,8 +25,11 @@ export function MarketingPage() {
 
   return (
     <PageShell title={t("marketing.title")} description={t("marketing.desc")}>
-      <SocialPostQueue accounts={store.accounts ?? []} />
-      <WorkspaceDrafts onCreatePost={(name, text) => setPrefill({ name, text })} />
+      {/* Panel rỗng tự ẩn (queue/nháp), gap giữ khoảng cách đều khi cả hai cùng hiện. */}
+      <div className="flex flex-col gap-6">
+        <SocialPostQueue accounts={store.accounts ?? []} />
+        <WorkspaceDrafts onCreatePost={(name, text) => setPrefill({ name, text })} />
+      </div>
       {prefill !== null ? (
         <CreatePostDialog
           prefill={prefill}
