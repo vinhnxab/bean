@@ -461,6 +461,20 @@ export const en: Record<MessageKey, string> = {
   "marketing.queue.errCode.http_error": "HTTP error",
   "marketing.queue.errCode.not_utf8": "Unreadable response",
   "marketing.queue.errCode.store_error": "Storage error",
+  // Marketing drafts the agent saved in the workspace via marketing_draft (M24/M48).
+  "marketing.drafts.title": "Agent drafts",
+  "marketing.drafts.help":
+    "Drafts the agent saved via the marketing_draft tool (drafts/*.md files in the workspace). Click a name to read it; when ready, turn one into a post — it still waits for your approval in the queue like any other post.",
+  "marketing.drafts.emptyTitle": "No drafts yet",
+  "marketing.drafts.emptyDesc":
+    "When the agent saves a draft via the marketing_draft tool, it appears here for you to review before moving it to the publish queue.",
+  "marketing.drafts.loadFailed": "Could not load drafts.",
+  "marketing.drafts.createPost": "Create post",
+  "marketing.drafts.createTitle": 'Create post from "{label}"',
+  "marketing.drafts.createDesc":
+    "Pick an account and schedule. The post starts as a draft — nothing is published until you approve it (step-up).",
+  "marketing.drafts.truncated": "Content exceeds the display limit — truncated.",
+  "marketing.drafts.truncatedNote": "(more)",
   // --- Finance — journal, invoices, reports, catalog (M41) -----------------
   "finance.title": "Finance",
   "finance.desc":

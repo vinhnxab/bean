@@ -464,6 +464,20 @@ export const vi = {
   "marketing.queue.errCode.http_error": "Lỗi HTTP",
   "marketing.queue.errCode.not_utf8": "Phản hồi không đọc được",
   "marketing.queue.errCode.store_error": "Lỗi lưu trữ",
+  // Nháp marketing agent lưu trong workspace qua tool marketing_draft (M24/M48).
+  "marketing.drafts.title": "Nháp từ agent",
+  "marketing.drafts.help":
+    "Bản nháp agent lưu qua tool marketing_draft (file drafts/*.md trong workspace). Bấm tên để xem nội dung; khi sẵn sàng, chuyển thành bài đăng — bài vào hàng đợi và vẫn chờ bạn duyệt như mọi bài khác.",
+  "marketing.drafts.emptyTitle": "Chưa có nháp nào",
+  "marketing.drafts.emptyDesc":
+    "Khi agent soạn nháp qua tool marketing_draft, bản nháp sẽ hiện ở đây để bạn xem rồi đưa lên hàng đợi đăng.",
+  "marketing.drafts.loadFailed": "Không đọc được danh sách nháp.",
+  "marketing.drafts.createPost": "Tạo bài đăng",
+  "marketing.drafts.createTitle": 'Tạo bài đăng từ nháp "{label}"',
+  "marketing.drafts.createDesc":
+    "Chọn tài khoản và giờ đăng. Bài tạo ra ở trạng thái nháp — chưa đăng đến khi bạn duyệt (step-up).",
+  "marketing.drafts.truncated": "Nội dung dài hơn trần hiển thị — đã cắt.",
+  "marketing.drafts.truncatedNote": "(còn nữa)",
   // --- Kế toán — sổ nhật ký, hóa đơn, báo cáo, danh mục (M41) ---------------
   "finance.title": "Kế toán",
   "finance.desc":

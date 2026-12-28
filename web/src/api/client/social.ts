@@ -8,6 +8,8 @@ import type {
   SocialAccountPatchRequest,
   SocialAccountsListResponse,
   SocialDeleteResponse,
+  SocialDraftContentResponse,
+  SocialDraftsListResponse,
   SocialOauthCompleteRequest,
   SocialOauthCompleteResponse,
   SocialOauthRefreshRequest,
@@ -98,6 +100,20 @@ export const socialApi = {
   /** Liệt kê toàn bộ bài đăng trong hàng đợi. */
   socialPosts: (signal?: AbortSignal) =>
     requestJson<SocialPostsListResponse>("/api/social/posts", { signal }),
+
+  /**
+   * Danh sách nháp marketing agent lưu trong workspace qua tool `marketing_draft`
+   * (`drafts/*.md`). Chỉ đọc — đưa vào hàng đợi vẫn là hành động của người dùng
+   * qua `createSocialPost` (admin + step-up).
+   */
+  socialDrafts: (signal?: AbortSignal) =>
+    requestJson<SocialDraftsListResponse>("/api/social/drafts", { signal }),
+
+  /** Nội dung một nháp theo tên (không đuôi `.md`). Lỗi 404 khi tên lạ/không tồn tại. */
+  socialDraft: (name: string, signal?: AbortSignal) =>
+    requestJson<SocialDraftContentResponse>(`/api/social/drafts/${encodeURIComponent(name)}`, {
+      signal,
+    }),
 
   /** Tạo bài đăng mới (draft). */
   createSocialPost: (request: SocialPostCreateRequest) =>

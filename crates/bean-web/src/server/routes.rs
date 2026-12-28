@@ -171,6 +171,17 @@ pub fn build_router(state: WebState) -> AxumRouter {
             "/social/posts",
             get(social_posts_list).post(social_post_create),
         )
+        // M24/M48: nháp marketing do agent lưu trong workspace (`drafts/*.md`) —
+        // chỉ đọc; đưa vào hàng đợi vẫn là hành động của người dùng qua POST
+        // /social/posts (admin + step-up).
+        .route(
+            "/social/drafts",
+            get(crate::server::rest_social_drafts::list_social_drafts),
+        )
+        .route(
+            "/social/drafts/{name}",
+            get(crate::server::rest_social_drafts::get_social_draft),
+        )
         .route("/social/posts/{id}/approve", post(social_post_approve))
         .route(
             "/social/posts/{id}",

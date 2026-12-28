@@ -364,6 +364,38 @@ pub struct SocialPostsListResponse {
     pub posts: Vec<SocialPostDto>,
 }
 
+// ──────────────── M24: bản nháp marketing trong workspace ──────────────
+
+/// Một bản nháp marketing do agent lưu qua tool `marketing_draft` — file
+/// `drafts/<name>.md` trong workspace, chưa vào hàng đợi đăng. Không có secret.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialWorkspaceDraftDto {
+    /// Tên nháp **không đuôi `.md`** — khớp ràng buộc tên của `marketing_draft`
+    /// (chữ/số ASCII, `-`, `_`, tối đa 80 byte); dùng làm path param khi đọc.
+    pub name: String,
+    /// Kích thước file (byte).
+    pub size_bytes: u64,
+}
+
+/// `GET /api/social/drafts` — toàn bộ nháp `drafts/*.md` trong workspace.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialDraftsListResponse {
+    pub drafts: Vec<SocialWorkspaceDraftDto>,
+}
+
+/// `GET /api/social/drafts/:name` — nội dung văn bản của một bản nháp.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialDraftContentResponse {
+    pub name: String,
+    /// Nội dung markdown; có thể bị cắt — xem `truncated`.
+    pub content: String,
+    /// `true` khi file dài hơn trần đọc và bị cắt ở ranh giới hiển thị.
+    pub truncated: bool,
+}
+
 /// `POST /api/social/posts` — tạo bài đăng mới (draft).
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
