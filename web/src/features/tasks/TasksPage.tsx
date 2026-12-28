@@ -3,7 +3,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import type { TaskDto } from "@/api/bindings";
 import { HelpHint } from "@/components/HelpHint";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
+import { ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from "@/features/tasks/queries";
 import { useTools } from "@/features/tools/queries";
 import { useI18n } from "@/i18n";
@@ -189,81 +189,82 @@ export function TasksPage() {
             )}
           </form>
         </Panel>
-        <Panel>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-lg font-semibold">{t("tasks.listTitle")}</h2>
-              <HelpHint title={t("tasks.listTitle")} text={t("tasks.runtimeNote")} />
+        {/* Danh sách trống thì ẩn hẳn panel (form tạo vẫn còn bên trái) — panel
+            tự xuất hiện khi task đầu tiên được tạo; lỗi vẫn hiện kèm retry. */}
+        {tasks.isSuccess && tasks.data.tasks.length === 0 ? null : (
+          <Panel>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-lg font-semibold">{t("tasks.listTitle")}</h2>
+                <HelpHint title={t("tasks.listTitle")} text={t("tasks.runtimeNote")} />
+              </div>
             </div>
-          </div>
-          {tasks.isPending ? <LoadingState label={t("common.loading")} /> : null}
-          {tasks.isError ? <ErrorState onRetry={() => void tasks.refetch()} /> : null}
-          {tasks.data?.tasks.length === 0 ? (
-            <EmptyState title={t("tasks.empty")} description={t("tasks.emptyDescription")} />
-          ) : null}
-          <ul className="space-y-3">
-            {tasks.data?.tasks.map((task) => (
-              <li key={task.id} className="rounded-lg border border-border p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-mono text-sm font-semibold">{task.cron}</p>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-sm">{task.prompt}</p>
+            {tasks.isPending ? <LoadingState label={t("common.loading")} /> : null}
+            {tasks.isError ? <ErrorState onRetry={() => void tasks.refetch()} /> : null}
+            <ul className="space-y-3">
+              {tasks.data?.tasks.map((task) => (
+                <li key={task.id} className="rounded-lg border border-border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-mono text-sm font-semibold">{task.cron}</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm">{task.prompt}</p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs font-semibold ${task.enabled ? "bg-live/10 text-live" : "bg-accent text-muted-foreground"}`}
+                    >
+                      {task.enabled ? t("tasks.enabled") : t("tasks.disabled")}
+                    </span>
                   </div>
-                  <span
-                    className={`rounded-full px-2 py-1 text-xs font-semibold ${task.enabled ? "bg-live/10 text-live" : "bg-accent text-muted-foreground"}`}
-                  >
-                    {task.enabled ? t("tasks.enabled") : t("tasks.disabled")}
-                  </span>
-                </div>
-                <dl className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
-                  <div>
-                    <dt className="inline font-medium">{t("tasks.nextRun")}: </dt>
-                    <dd className="inline">{formatDateTime(task.next_run)}</dd>
-                  </div>
-                  <div>
-                    <dt className="inline font-medium">{t("tasks.destination")}: </dt>
-                    <dd className="inline">
-                      {task.channel} / {task.chat_id}
-                    </dd>
-                  </div>
-                </dl>
-                {task.allowed_tools.length > 0 ? (
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {t("tasks.allowedTools")}:{" "}
-                    {task.allowed_tools.map((tool, index) => (
-                      <span key={tool}>
-                        {index > 0 ? ", " : ""}
-                        <span
-                          className={dangerousToolNames.has(tool) ? "font-semibold text-need" : undefined}
-                        >
-                          {tool}
+                  <dl className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                    <div>
+                      <dt className="inline font-medium">{t("tasks.nextRun")}: </dt>
+                      <dd className="inline">{formatDateTime(task.next_run)}</dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-medium">{t("tasks.destination")}: </dt>
+                      <dd className="inline">
+                        {task.channel} / {task.chat_id}
+                      </dd>
+                    </div>
+                  </dl>
+                  {task.allowed_tools.length > 0 ? (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {t("tasks.allowedTools")}:{" "}
+                      {task.allowed_tools.map((tool, index) => (
+                        <span key={tool}>
+                          {index > 0 ? ", " : ""}
+                          <span
+                            className={dangerousToolNames.has(tool) ? "font-semibold text-need" : undefined}
+                          >
+                            {tool}
+                          </span>
                         </span>
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {!update.isPending ? (
+                      ))}
+                    </p>
+                  ) : null}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {!update.isPending ? (
+                      <button
+                        type="button"
+                        onClick={() => void toggle(task)}
+                        className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-accent"
+                      >
+                        {task.enabled ? t("tasks.disable") : t("tasks.enable")}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      onClick={() => void toggle(task)}
-                      className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-accent"
+                      onClick={() => setTarget(task)}
+                      className="rounded-lg border border-destructive/40 px-3 py-1.5 text-sm font-semibold text-destructive hover:bg-destructive/20"
                     >
-                      {task.enabled ? t("tasks.disable") : t("tasks.enable")}
+                      {t("common.delete")}
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => setTarget(task)}
-                    className="rounded-lg border border-destructive/40 px-3 py-1.5 text-sm font-semibold text-destructive hover:bg-destructive/20"
-                  >
-                    {t("common.delete")}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
       </div>
       <ConfirmDialog
         open={target !== null}

@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import type { WorkProjectDto, WorkTaskDto } from "@/api/bindings";
 import { HelpHint } from "@/components/HelpHint";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState, ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
+import { ErrorState, LoadingState, PageShell, Panel } from "@/components/ui/Page";
 import {
   useAddWorkNote,
   useCreateWorkProject,
@@ -151,9 +151,6 @@ function ProjectsPanel({
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto pb-1">
         {state.isPending ? <LoadingState label={t("common.loading")} /> : null}
         {state.isError ? <ErrorState onRetry={() => void state.refetch()} /> : null}
-        {projects.length === 0 && state.isSuccess ? (
-          <EmptyState title={t("work.projectsEmpty")} description={t("work.projectsEmptyDescription")} />
-        ) : null}
         <ul className="space-y-3">
           {projects.map((project) => (
             <li key={project.id} className="rounded-lg border border-border p-3">
@@ -189,19 +186,49 @@ function ProjectsPanel({
 }
 
 // ---------------------------------------------------------------------------
-// Tasks — cột phải: bộ lọc, thêm việc (agent tự tạo, không cần duyệt), danh sách
+// Tasks — cột phải: kanban 4 cột theo status, kéo–thả để đổi trạng thái
 // ---------------------------------------------------------------------------
+
+/** Màu chấm cột kanban theo status — tách sắc khỏi thương hiệu (mục 12.1).
+ * Giá trị khớp `STATUS_BADGE` để card và cột nói cùng một ngôn ngữ màu. */
+const STATUS_DOT: Record<TaskStatus, string> = {
+  open: "bg-accent",
+  in_progress: "bg-live",
+  blocked: "bg-need",
+  done: "bg-live",
+};
 
 function TasksPanel({ projects }: { projects: WorkProjectDto[] }) {
   const { t } = useI18n();
   const [projectFilter, setProjectFilter] = useState<number | null>(null);
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const tasks = useWorkTasks({
-    projectId: projectFilter ?? undefined,
-    status: statusFilter || undefined,
-  });
+  const tasks = useWorkTasks({ projectId: projectFilter ?? undefined });
+  const update = useUpdateWorkTask();
+
+  // DnD state: card đang kéo + cột đang hover (highlight đích). Không thư viện
+  // ngoài — HTML5 drag events là đủ cho 4 cột cố định.
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
 
   const projectName = new Map(projects.map((project) => [project.id, project.name]));
+
+  // Gom task theo status cho kanban; status lạ (server mới/cũ) bị bỏ qua thay
+  // vì sập layout — khớp quy ước `statusKey`.
+  const byStatus = new Map<TaskStatus, WorkTaskDto[]>(TASK_STATUSES.map((status) => [status, []]));
+  for (const task of tasks.data?.tasks ?? []) {
+    const column = byStatus.get(task.status as TaskStatus);
+    if (column !== undefined) column.push(task);
+  }
+
+  /** Thả card vào cột → đổi status. Danh sách là nguồn sự thật: mutation
+   * invalidate lại query, card tự về đúng cột theo phản hồi server. */
+  function dropTo(status: TaskStatus) {
+    if (draggingId === null) return;
+    setDraggingId(null);
+    setDragOverStatus(null);
+    void update.mutateAsync({ id: draggingId, patch: { status } }).catch(() => {
+      // Giữ nguyên vị trí cũ khi lỗi — refetch sẽ trả card về cột đúng.
+    });
+  }
 
   return (
     <Panel className="flex max-h-[calc(100svh_-_16rem)] flex-col">
@@ -209,7 +236,7 @@ function TasksPanel({ projects }: { projects: WorkProjectDto[] }) {
         <h2 className="text-lg font-semibold">{t("work.tasksTitle")}</h2>
         <HelpHint title={t("work.tasksTitle")} text={t("work.tasksDescription")} />
       </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+      <div className="mt-4">
         <select
           value={projectFilter ?? ""}
           onChange={(event) => setProjectFilter(event.target.value ? Number(event.target.value) : null)}
@@ -223,32 +250,62 @@ function TasksPanel({ projects }: { projects: WorkProjectDto[] }) {
             </option>
           ))}
         </select>
-        <select
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          className="field-input"
-          aria-label={t("work.filterStatus")}
-        >
-          <option value="">{t("work.filterAll")}</option>
-          {TASK_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {t(`work.status.${status}`)}
-            </option>
-          ))}
-        </select>
       </div>
       {projects.length > 0 ? <AddTaskForm projects={projects} /> : null}
-      <div className="mt-4 min-h-0 flex-1 overflow-y-auto pb-1">
+      {/* Board: bó chiều cao theo panel, cuộn dọc khi card nhiều — cột tự co,
+          không để panel phình theo dữ liệu (mục 12.1). */}
+      <div
+        className="mt-4 grid min-h-0 flex-1 content-start grid-cols-1 gap-3 overflow-y-auto pb-1 sm:grid-cols-2 xl:grid-cols-4"
+        onDragEnd={() => {
+          setDraggingId(null);
+          setDragOverStatus(null);
+        }}
+      >
         {tasks.isPending ? <LoadingState label={t("common.loading")} /> : null}
         {tasks.isError ? <ErrorState onRetry={() => void tasks.refetch()} /> : null}
-        {tasks.data?.tasks.length === 0 ? (
-          <EmptyState title={t("work.tasksEmpty")} description={t("work.tasksEmptyDescription")} />
-        ) : null}
-        <ul className="space-y-3">
-          {tasks.data?.tasks.map((task) => (
-            <TaskCard key={task.id} task={task} projectName={projectName.get(task.project_id) ?? "#"} />
-          ))}
-        </ul>
+        {TASK_STATUSES.map((status) => {
+          const columnTasks = byStatus.get(status) ?? [];
+          const isDropTarget = dragOverStatus === status && draggingId !== null;
+          return (
+            <section
+              key={status}
+              className={`flex min-h-24 flex-col rounded-xl border p-2 transition-colors ${
+                isDropTarget ? "border-brand bg-brand/5" : "border-border"
+              }`}
+              aria-label={t(`work.status.${status}`)}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragOverStatus(status);
+              }}
+              onDragLeave={(event) => {
+                // Chỉ bỏ highlight khi rời hẳn cột (không rừng giữa các con).
+                if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOverStatus(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                dropTo(status);
+              }}
+            >
+              <h3 className="flex shrink-0 items-center gap-2 px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <span aria-hidden className={`size-2 rounded-full ${STATUS_DOT[status]}`} />
+                {t(`work.status.${status}`)}
+                <span className="ml-auto font-mono text-muted-foreground/70">{columnTasks.length}</span>
+              </h3>
+              <ul className="space-y-2">
+                {columnTasks.map((task) => (
+                  <li
+                    key={task.id}
+                    draggable
+                    onDragStart={() => setDraggingId(task.id)}
+                    className={draggingId === task.id ? "opacity-50" : ""}
+                  >
+                    <TaskCard task={task} projectName={projectName.get(task.project_id) ?? "#"} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     </Panel>
   );
@@ -382,8 +439,10 @@ function TaskCard({ task, projectName }: { task: WorkTaskDto; projectName: strin
   const statusText = statusKey(task.status) ?? task.status;
   const priorityText = priorityKey(task.priority) ?? task.priority;
 
+  // Root là `article` (không `li`): card nằm trong `<li draggable>` của cột
+  // kanban — phần kéo là `li`, card chỉ là bề mặt hiển thị.
   return (
-    <li className="rounded-lg border border-border p-3">
+    <article className="cursor-grab rounded-lg border border-border bg-card/50 p-3 active:cursor-grabbing">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 break-words font-medium">{task.title}</p>
         <div className="flex shrink-0 items-center gap-2">
@@ -479,7 +538,7 @@ function TaskCard({ task, projectName }: { task: WorkTaskDto; projectName: strin
         }}
         onCancel={() => setConfirmDelete(false)}
       />
-    </li>
+    </article>
   );
 }
 

@@ -113,9 +113,9 @@ export function FilesPage() {
             </div>
           </div>
 
-          {selectedPath === null ? (
-            <EmptyState title={t("files.pickTitle")} description={t("files.pickDescription")} />
-          ) : file.isPending ? (
+          {/* Chưa chọn file thì ẩn khung soạn thảo (không placeholder chiếm chỗ)
+              — cùng quy ước với màn Skills. */}
+          {selectedPath === null ? null : file.isPending ? (
             <LoadingState label={t("common.loading")} />
           ) : file.isError ? (
             <ErrorState message={readErrorMessage(file.error, t)} onRetry={() => void file.refetch()} />
