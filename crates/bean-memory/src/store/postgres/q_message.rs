@@ -5,7 +5,8 @@ use async_trait::async_trait;
 use sqlx::Row;
 
 use super::PostgresStore;
-use crate::store::shared::pg_limit;
+use super::q_message_history::{SQL_STRIP_ALL, SQL_STRIP_BEFORE};
+use crate::store::shared::{KEEP_IMAGE_MESSAGES, pg_limit};
 use crate::store::{MessageRecord, StoreError, StoredMessage};
 use crate::traits::traits::*;
 use bean_types::{Message, SessionId};
@@ -225,29 +226,29 @@ impl MessageStore for PostgresStore {
         before_seq: Option<u64>,
         limit: usize,
     ) -> Result<Vec<StoredMessage>, StoreError> {
+        // Strip payload ảnh cũ ngay trong SQL (jsonb_set) — base64 hàng chục MB
+        // không bao giờ rời khỏi PostgreSQL trừ khi thuộc `KEEP_IMAGE_MESSAGES`
+        // ảnh mới nhất của phiên. Compaction (`limit = 0`) và context builder đều
+        // đọc qua đây, nên RAM mỗi lần dựng context không còn tỉ lệ với tổng số
+        // ảnh trong phiên (OOM 2026-12-27). SQL là literal tĩnh (sqlx 0.9 yêu cầu
+        // `&'static str`); ghi chú nhúng trực tiếp — test
+        // `sql_strip_giu_dung_ghi_chu` (q_message_history.rs) chặn lệch const
+        // với `MemoryStore`.
         let rows = if let Some(before) = before_seq {
-            sqlx::query(
-                r#"SELECT seq, role, content_json, created_at
-                   FROM messages
-                   WHERE session_id = $1 AND seq < $2
-                   ORDER BY seq DESC LIMIT $3"#,
-            )
-            .bind(session.get())
-            .bind(before as i64)
-            .bind(pg_limit(limit))
-            .fetch_all(&self.pool)
-            .await?
+            sqlx::query(SQL_STRIP_BEFORE)
+                .bind(session.get())
+                .bind(before as i64)
+                .bind(pg_limit(limit))
+                .bind(KEEP_IMAGE_MESSAGES as i64)
+                .fetch_all(&self.pool)
+                .await?
         } else {
-            sqlx::query(
-                r#"SELECT seq, role, content_json, created_at
-                   FROM messages
-                   WHERE session_id = $1
-                   ORDER BY seq DESC LIMIT $2"#,
-            )
-            .bind(session.get())
-            .bind(pg_limit(limit))
-            .fetch_all(&self.pool)
-            .await?
+            sqlx::query(SQL_STRIP_ALL)
+                .bind(session.get())
+                .bind(pg_limit(limit))
+                .bind(KEEP_IMAGE_MESSAGES as i64)
+                .fetch_all(&self.pool)
+                .await?
         };
 
         let mut messages: Vec<_> = rows

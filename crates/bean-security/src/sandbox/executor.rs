@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::helpers::{
     KillContainerGuard, cap_stream, host_shell_args, kill_container, spawn_with_busy_retry,
+    wait_with_capped_output,
 };
 use super::types::{SandboxError, ShellOutcome};
 
@@ -38,7 +39,7 @@ pub(super) async fn run_docker(
         biased;
         _ = cancel.cancelled() => Err(SandboxError::Cancelled),
         _ = tokio::time::sleep(timeout) => Err(SandboxError::Timeout(timeout_secs)),
-        res = child.wait_with_output() => {
+        res = wait_with_capped_output(child) => {
             let output =
                 res.map_err(|e| SandboxError::Launch(format!("docker run lỗi: {e}")))?;
             if !output.status.success() && output.stderr.is_empty() && output.stdout.is_empty() {
@@ -51,8 +52,8 @@ pub(super) async fn run_docker(
             } else {
                 Ok(ShellOutcome {
                     exit_code: output.status.code(),
-                    stdout: cap_stream(String::from_utf8_lossy(&output.stdout).into_owned()),
-                    stderr: cap_stream(String::from_utf8_lossy(&output.stderr).into_owned()),
+                    stdout: cap_stream(output.stdout.into_text()),
+                    stderr: cap_stream(output.stderr.into_text()),
                 })
             }
         }
@@ -95,13 +96,13 @@ pub(super) async fn run_host(
         // Huỷ future (cancel/timeout) → kill_on_drop tự kill tiến trình shell.
         _ = cancel.cancelled() => Err(SandboxError::Cancelled),
         _ = tokio::time::sleep(timeout) => Err(SandboxError::Timeout(timeout.as_secs())),
-        res = child.wait_with_output() => {
+        res = wait_with_capped_output(child) => {
             let output =
                 res.map_err(|e| SandboxError::Launch(format!("{program} lỗi: {e}")))?;
             Ok(ShellOutcome {
                 exit_code: output.status.code(),
-                stdout: cap_stream(String::from_utf8_lossy(&output.stdout).into_owned()),
-                stderr: cap_stream(String::from_utf8_lossy(&output.stderr).into_owned()),
+                stdout: cap_stream(output.stdout.into_text()),
+                stderr: cap_stream(output.stderr.into_text()),
             })
         }
     }
@@ -122,13 +123,13 @@ pub(super) async fn run_host_argv(
         biased;
         _ = cancel.cancelled() => Err(SandboxError::Cancelled),
         _ = tokio::time::sleep(timeout) => Err(SandboxError::Timeout(timeout.as_secs())),
-        res = child.wait_with_output() => {
+        res = wait_with_capped_output(child) => {
             let output =
                 res.map_err(|e| SandboxError::Launch(format!("scanner lỗi: {e}")))?;
             Ok(ShellOutcome {
                 exit_code: output.status.code(),
-                stdout: cap_stream(String::from_utf8_lossy(&output.stdout).into_owned()),
-                stderr: cap_stream(String::from_utf8_lossy(&output.stderr).into_owned()),
+                stdout: cap_stream(output.stdout.into_text()),
+                stderr: cap_stream(output.stderr.into_text()),
             })
         }
     }

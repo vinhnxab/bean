@@ -62,6 +62,68 @@ pub(crate) fn pg_limit(limit: usize) -> i64 {
     if limit == 0 { i64::MAX } else { limit as i64 }
 }
 
+/// Số message mang ảnh **mới nhất** được giữ nguyên payload base64 khi đọc lịch sử
+/// qua [`MessageStore::list_messages`](super::traits::MessageStore::list_messages).
+/// Ảnh cũ hơn bị thay bằng ghi chú văn bản ([`IMAGE_STRIPPED_NOTE`]).
+///
+/// # Vì sao phải strip (OOM 2026-12-27)
+///
+/// Ngân sách context đếm mỗi ảnh cố định 1.600 token dù base64 thật có thể hàng
+/// chục MB — một phiên nhiều screenshot có thể mang hàng trăm MB vào RAM **mỗi
+/// bước** dựng context, nhân với số subagent chạy song song và số bản copy khi
+/// serialize request ⇒ 13,5GB RSS, kernel OOM-killer giết Bean. Trần này biến
+/// chi phí RAM của ảnh cũ thành hằng số. Nguồn đọc lịch sử (`list_messages`)
+/// chỉ phục vụ context builder + compaction — cả hai không cần lại base64 của
+/// ảnh cũ; REST đọc nguyên vẹn qua `list_message_records`.
+pub(crate) const KEEP_IMAGE_MESSAGES: usize = 2;
+
+/// Ghi chú văn bản thay cho payload ảnh đã lược.
+pub(crate) const IMAGE_STRIPPED_NOTE: &str = "[ảnh cũ đã lược khỏi ngữ cảnh để tiết kiệm bộ nhớ]";
+
+/// Thay payload base64 của một message bằng ghi chú văn bản (giữ cấu trúc cặp
+/// `assistant(tool_calls)`/`tool` nguyên vẹn — chỉ nội dung đổi).
+pub(crate) fn strip_stale_image(message: &mut Message) {
+    if message.image.take().is_some() {
+        let mut text = message.text.take().unwrap_or_default();
+        if !text.trim().is_empty() {
+            text.push('\n');
+        }
+        text.push_str(IMAGE_STRIPPED_NOTE);
+        message.text = Some(text);
+    }
+}
+
+/// Dựng danh sách `StoredMessage` (cũ → mới) cho `MemoryStore::list_messages`:
+/// gán `seq` theo vị trí trong phiên và strip payload ảnh cũ — chỉ giữ
+/// [`KEEP_IMAGE_MESSAGES`] ảnh mới nhất **của toàn phiên** (khớp đúng quy tắc
+/// SQL của `PostgresStore`, test parity bắt được hành vi lệch — OOM 2026-12-27).
+pub(crate) fn stored_messages_with_stale_images_stripped(
+    messages: &[Message],
+    start: usize,
+    upper: usize,
+) -> Vec<super::types::StoredMessage> {
+    let keep_image_seqs: std::collections::HashSet<u64> = messages
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, message)| message.image.is_some())
+        .take(KEEP_IMAGE_MESSAGES)
+        .map(|(index, _)| index as u64 + 1)
+        .collect();
+    messages[start..upper]
+        .iter()
+        .enumerate()
+        .map(|(offset, message)| {
+            let seq = (start + offset) as u64 + 1;
+            let mut message = message.clone();
+            if !keep_image_seqs.contains(&seq) {
+                strip_stale_image(&mut message);
+            }
+            super::types::StoredMessage { seq, message }
+        })
+        .collect()
+}
+
 /// Ước lượng token theo `chars / 4` khi provider không có API đếm (agents.md mục 8.2).
 pub(crate) fn estimate_tokens(messages: &[Message]) -> u64 {
     let chars: u64 = messages

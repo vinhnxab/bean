@@ -10,6 +10,7 @@
 //! ├─ mod.rs             PostgresStore (pool) + trait Store (compact)
 //! ├─ q_session.rs       phiên, summary, danh sách phiên
 //! ├─ q_message.rs       tin nhắn, lịch sử phân trang
+//! ├─ q_message_history.rs lịch sử cho model (context/compaction), strip ảnh cũ
 //! ├─ q_message_embedding.rs nhúng message fire-and-forget (M34, D31.3)
 //! ├─ q_memory.rs        ghi nhớ dài hạn + FTS (plainto_tsquery)
 //! ├─ q_memory_hybrid.rs đường vector M34: truy vấn cosine pgvector
@@ -66,6 +67,7 @@ mod q_memory_hybrid;
 mod q_memory_merge;
 mod q_message;
 mod q_message_embedding;
+mod q_message_history;
 mod q_outbox;
 mod q_project_allow;
 mod q_push;

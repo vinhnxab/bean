@@ -158,7 +158,14 @@ pub trait MessageStore: Send + Sync {
         limit: usize,
     ) -> Result<Vec<MessageRecord>, StoreError>;
 
-    /// Danh sách message kèm `seq`, cũ → mới (dùng cho compaction).
+    /// Danh sách message kèm `seq`, cũ → mới (dùng cho compaction + context builder).
+    ///
+    /// Hợp đồng bộ nhớ: payload base64 của ảnh được giữ nguyên chỉ cho
+    /// `KEEP_IMAGE_MESSAGES` ảnh **mới nhất** của phiên; ảnh cũ hơn bị thay bằng
+    /// ghi chú văn bản ([`IMAGE_STRIPPED_NOTE`]) — người đọc lịch sử phục vụ
+    /// model không bao giờ cần lại base64 cũ, và trần RAM mỗi lần dựng context
+    /// không được tỉ lệ với tổng số ảnh trong phiên (OOM 2026-12-27). REST đọc
+    /// nguyên vẹn qua [`MessageStore::list_message_records`].
     async fn list_messages(
         &self,
         session: SessionId,

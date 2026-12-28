@@ -203,3 +203,82 @@ async fn compaction_skipped_when_under_budget() {
         flow(&*pg).await;
     }
 }
+
+/// OOM 2026-12-27: `list_messages` chỉ giữ payload base64 cho
+/// `KEEP_IMAGE_MESSAGES` ảnh **mới nhất** của phiên; ảnh cũ bị thay bằng ghi chú
+/// văn bản (RAM mỗi lần dựng context không tỉ lệ với tổng số ảnh). REST đọc
+/// nguyên vẹn qua `list_message_records`.
+#[tokio::test]
+async fn list_messages_strips_stale_image_payloads() {
+    use bean_types::ImageBlock;
+
+    async fn flow(store: &impl Store) {
+        let session = store.ensure_session("cli", "local", "").await.unwrap();
+        for index in 0..4 {
+            let image = ImageBlock::new(
+                "image/png",
+                format!("payload-{index}"),
+                format!("{index:064x}"),
+            )
+            .unwrap();
+            store
+                .append(
+                    session,
+                    Message::tool_with_image(
+                        format!("call-{index}"),
+                        format!("ảnh {index}"),
+                        image,
+                    ),
+                )
+                .await
+                .unwrap();
+        }
+
+        let listed = store.list_messages(session, None, 0).await.unwrap();
+        assert_eq!(listed.len(), 4);
+        for (index, stored) in listed.iter().enumerate() {
+            let message = &stored.message;
+            if index < 2 {
+                // Hai ảnh cũ: đã strip payload, thay bằng ghi chú.
+                assert!(
+                    message.image.is_none(),
+                    "ảnh seq {} phải bị strip",
+                    index + 1
+                );
+                let text = message.text.as_deref().unwrap_or_default();
+                assert!(
+                    text.contains(crate::store::shared::IMAGE_STRIPPED_NOTE),
+                    "seq {index}: {text}"
+                );
+                assert!(
+                    text.contains(&format!("ảnh {index}")),
+                    "giữ caption: {text}"
+                );
+            } else {
+                // Hai ảnh mới nhất: giữ nguyên payload + caption.
+                assert!(
+                    message.image.is_some(),
+                    "ảnh seq {} phải giữ payload",
+                    index + 1
+                );
+                assert_eq!(
+                    message.text.as_deref(),
+                    Some(format!("ảnh {index}").as_str())
+                );
+                assert_eq!(
+                    message.image.as_ref().unwrap().data,
+                    format!("payload-{index}")
+                );
+            }
+        }
+
+        // REST đọc lịch sử qua list_message_records — payload nguyên vẹn.
+        let records = store.list_message_records(session, None, 0).await.unwrap();
+        assert!(records.iter().all(|record| record.message.image.is_some()));
+    }
+
+    flow(&MemoryStore::new()).await;
+    if let Some(pg) = super::pg::open().await {
+        flow(&*pg).await;
+    }
+}

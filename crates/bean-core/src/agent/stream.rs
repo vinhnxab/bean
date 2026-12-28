@@ -7,16 +7,32 @@ use bean_llm::LlmError;
 use bean_types::{LlmDelta, LlmResponse, StopReason, ToolCall, Usage};
 use futures_util::StreamExt;
 
+/// Trần **byte** text ghép từ delta (OOM 2026-12-27: mọi đường tích lũy phải có
+/// trần — provider/endpoint lỗi có thể đổ delta vô hạn). 512KB ≈ 128k token,/// vượt mọi `max_tokens` hợp lệ nên chỉ endpoint bất thường mới chạm.
+const MAX_TEXT_BYTES: usize = 512 * 1024;
+/// Trần **byte** arguments tích luỹ của **một** tool call.
+const MAX_TOOL_ARGS_BYTES: usize = 256 * 1024;
+
 #[derive(Debug, Default)]
 pub(crate) struct StreamResponseBuilder {
     text: String,
+    text_overflow: bool,
     text_delta_index: u32,
     emitted_text: bool,
     emitted_reasoning: bool,
     reasoning_delta_index: u32,
-    tool_calls: std::collections::BTreeMap<usize, (Option<String>, Option<String>, String)>,
+    tool_calls: std::collections::BTreeMap<usize, PendingToolCall>,
     stop: Option<StopReason>,
     usage: Usage,
+}
+
+/// Một tool call đang được ghép từ delta — kèm cờ trần arguments.
+#[derive(Debug, Default)]
+struct PendingToolCall {
+    id: Option<String>,
+    name: Option<String>,
+    arguments: String,
+    args_overflow: bool,
 }
 
 impl StreamResponseBuilder {
@@ -26,7 +42,12 @@ impl StreamResponseBuilder {
                 io.on_text_delta(&text, self.text_delta_index, !self.emitted_text);
                 self.emitted_text = true;
                 self.text_delta_index = self.text_delta_index.saturating_add(1);
-                self.text.push_str(&text);
+                if self.text.len().saturating_add(text.len()) > MAX_TEXT_BYTES {
+                    // Vẫn emit live cho người dùng thấy, nhưng không tích luỹ thêm.
+                    self.text_overflow = true;
+                } else {
+                    self.text.push_str(&text);
+                }
             }
             LlmDelta::Reasoning { text } => {
                 // Chỉ hiển thị live — không ghép vào `text` để câu trả lời cuối
@@ -38,13 +59,17 @@ impl StreamResponseBuilder {
             LlmDelta::ToolCall(call) => {
                 let entry = self.tool_calls.entry(call.index).or_default();
                 if call.id.is_some() {
-                    entry.0 = call.id;
+                    entry.id = call.id;
                 }
                 if call.name.is_some() {
-                    entry.1 = call.name;
+                    entry.name = call.name;
                 }
                 if let Some(arguments) = call.arguments_delta {
-                    entry.2.push_str(&arguments);
+                    if entry.arguments.len().saturating_add(arguments.len()) > MAX_TOOL_ARGS_BYTES {
+                        entry.args_overflow = true;
+                    } else {
+                        entry.arguments.push_str(&arguments);
+                    }
                 }
             }
             LlmDelta::Stop { reason } => self.stop = Some(reason),
@@ -53,6 +78,16 @@ impl StreamResponseBuilder {
     }
 
     pub(crate) fn finish(self) -> Result<LlmResponse, AgentError> {
+        if self.text_overflow {
+            return Err(AgentError::Llm(format!(
+                "provider stream vượt trần {MAX_TEXT_BYTES} byte text — từ chối kết quả để tránh phình bộ nhớ/context"
+            )));
+        }
+        if self.tool_calls.values().any(|call| call.args_overflow) {
+            return Err(AgentError::Llm(format!(
+                "arguments của tool call stream vượt trần {MAX_TOOL_ARGS_BYTES} byte — từ chối kết quả"
+            )));
+        }
         // Một số endpoint OpenAI-compatible (OpenRouter, vLLM cũ…) kết thúc stream bằng
         // `[DONE]` mà không bao giờ gửi `finish_reason`. Đã nhận được text/tool call thì
         // nội dung đó đáng tin hơn việc huỷ cả lượt — chỉ coi là lỗi khi stream trống rỗng.
@@ -71,7 +106,13 @@ impl StreamResponseBuilder {
             }
         };
         let mut tool_calls = Vec::with_capacity(self.tool_calls.len());
-        for (index, (id, name, arguments)) in self.tool_calls {
+        for (index, call) in self.tool_calls {
+            let PendingToolCall {
+                id,
+                name,
+                arguments,
+                ..
+            } = call;
             let id = id.ok_or_else(|| {
                 AgentError::Llm(format!("tool call stream index {index} thiếu id"))
             })?;
@@ -299,5 +340,116 @@ mod tests {
                 .contains("provider streaming kết thúc mà không có stop reason"),
             "{error}"
         );
+    }
+}
+
+#[cfg(test)]
+mod stream_cap_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+    use crate::run_io::{ConfirmAsk, Decision};
+    use bean_types::Risk;
+    use tokio_util::sync::CancellationToken;
+
+    /// RunIo no-op — builder chỉ cần một io để đẩy delta hiển thị.
+    struct SilentIo(CancellationToken);
+
+    impl SilentIo {
+        fn new() -> Self {
+            Self(CancellationToken::new())
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl RunIo for SilentIo {
+        fn on_text(&self, _text: &str) {}
+        fn on_tool_start(&self, _id: &str, _tool: &str, _risk: Risk, _summary: &str, _args: &str) {}
+        fn on_tool_end(&self, _id: &str, _tool: &str, _ok: bool, _output: &str) {}
+        async fn confirm(&self, _ask: ConfirmAsk<'_>) -> Option<Decision> {
+            None
+        }
+        fn cancel_token(&self) -> &CancellationToken {
+            &self.0
+        }
+    }
+
+    fn text_delta(text: &str) -> LlmDelta {
+        LlmDelta::Text {
+            text: text.to_string(),
+        }
+    }
+
+    /// OOM 2026-12-27: provider/endpoint lỗi có thể đổ delta vô hạn — text tích
+    /// luỹ vượt trần phải bị từ chối rõ ràng ở `finish`, không phình RAM/context.
+    #[test]
+    fn text_vuot_tran_bi_tu_choi() {
+        let io = SilentIo::new();
+        let mut builder = StreamResponseBuilder::default();
+        let chunk = "x".repeat(1024);
+        for _ in 0..(MAX_TEXT_BYTES / 1024 + 8) {
+            builder.push(text_delta(&chunk), &io);
+        }
+        builder.push(
+            LlmDelta::Stop {
+                reason: StopReason::EndTurn,
+            },
+            &io,
+        );
+        let error = builder.finish().unwrap_err();
+        assert!(error.to_string().contains("trần"), "{error}");
+    }
+
+    #[test]
+    fn tool_args_vuot_tran_bi_tu_choi() {
+        let io = SilentIo::new();
+        let mut builder = StreamResponseBuilder::default();
+        let chunk = "y".repeat(1024);
+        for _ in 0..(MAX_TOOL_ARGS_BYTES / 1024 + 8) {
+            builder.push(
+                LlmDelta::ToolCall(bean_types::LlmToolCallDelta {
+                    index: 0,
+                    id: Some("call-1".into()),
+                    name: Some("probe".into()),
+                    arguments_delta: Some(chunk.clone()),
+                }),
+                &io,
+            );
+        }
+        builder.push(
+            LlmDelta::Stop {
+                reason: StopReason::ToolUse,
+            },
+            &io,
+        );
+        let error = builder.finish().unwrap_err();
+        assert!(error.to_string().contains("arguments"), "{error}");
+    }
+
+    /// Ghép nhỏ hơn trần vẫn hoạt động bình thường (không đổi hành vi cũ).
+    #[test]
+    fn ghep_delta_duoi_tran_van_ok() {
+        let io = SilentIo::new();
+        let mut builder = StreamResponseBuilder::default();
+        builder.push(text_delta("xin "), &io);
+        builder.push(
+            LlmDelta::ToolCall(bean_types::LlmToolCallDelta {
+                index: 0,
+                id: Some("call-1".into()),
+                name: Some("probe".into()),
+                arguments_delta: Some(r#"{"path":"a.md"}"#.into()),
+            }),
+            &io,
+        );
+        builder.push(text_delta("chào"), &io);
+        builder.push(
+            LlmDelta::Stop {
+                reason: StopReason::ToolUse,
+            },
+            &io,
+        );
+        let response = builder.finish().unwrap();
+        assert_eq!(response.text.as_deref(), Some("xin chào"));
+        assert_eq!(response.tool_calls.len(), 1);
+        assert_eq!(response.tool_calls[0].name, "probe");
     }
 }

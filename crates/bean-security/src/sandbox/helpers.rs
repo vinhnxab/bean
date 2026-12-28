@@ -50,6 +50,108 @@ pub(super) fn cap_stream(s: String) -> String {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Đọc stdout/stderr có trần RAM (OOM 2026-12-27)
+// ---------------------------------------------------------------------------
+//
+// `Child::wait_with_output()` hút **toàn bộ** output vào RAM trước khi caller mới
+// cắt ở `MAX_STREAM_CHARS`. Một lệnh in vô hạn (`yes`, log lỗi lặp, dump dữ
+// liệu…) chạy trong timeout 60s có thể ghi hàng GB vào RAM của tiến trình Bean
+// — và tool result chỉ được ghi DB **sau** khi lệnh kết thúc, nên OOM xảy ra
+// khi lịch sử chưa kịp ghi gì. Trần buffer dưới đây chặn sớm ở tầng đọc pipe.
+
+/// Trần byte mỗi buffer stream giữ trong RAM — bỏ đầu giữ đuôi (cùng chuẩn
+/// `MAX_STREAM_BYTES` của `shell_bg`). Khác `MAX_STREAM_CHARS`: trần ký tự
+/// output cho model, còn đây là trần RAM của tiến trình.
+pub(super) const MAX_STREAM_BUFFER_BYTES: usize = 256 * 1024;
+
+/// Bộ đệm stream có trần: giữ **đuôi** `MAX_STREAM_BUFFER_BYTES` byte, đếm số
+/// byte đã bỏ đầu để ghi chú cho người đọc.
+#[derive(Default)]
+pub(super) struct BoundedTail {
+    bytes: Vec<u8>,
+    dropped_head: u64,
+}
+
+impl BoundedTail {
+    fn push(&mut self, chunk: &[u8]) {
+        self.bytes.extend_from_slice(chunk);
+        if self.bytes.len() > MAX_STREAM_BUFFER_BYTES {
+            let excess = self.bytes.len() - MAX_STREAM_BUFFER_BYTES;
+            self.bytes.drain(..excess);
+            self.dropped_head += u64::try_from(excess).unwrap_or(u64::MAX);
+        }
+    }
+
+    /// `true` khi stream chưa nhận byte nào (kể cả đã bị bỏ đầu).
+    pub(super) fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    /// Dựng chuỗi output: ghi chú phần đã bỏ đầu (nếu có), rồi text lossy.
+    pub(super) fn into_text(self) -> String {
+        let text = String::from_utf8_lossy(&self.bytes).into_owned();
+        if self.dropped_head > 0 {
+            format!(
+                "[đã bỏ {} byte đầu — buffer giữ đuôi {} KB]\n{text}",
+                self.dropped_head,
+                MAX_STREAM_BUFFER_BYTES / 1024
+            )
+        } else {
+            text
+        }
+    }
+}
+
+async fn drain_pipe<R: tokio::io::AsyncRead + Unpin>(
+    mut pipe: R,
+    mut tail: BoundedTail,
+) -> BoundedTail {
+    use tokio::io::AsyncReadExt;
+    let mut chunk = [0u8; 8192];
+    loop {
+        match pipe.read(&mut chunk).await {
+            Ok(0) | Err(_) => return tail,
+            Ok(n) => tail.push(&chunk[..n]),
+        }
+    }
+}
+
+/// Thay cho `Child::wait_with_output()`: đọc stdout/stderr **theo chunk** vào
+/// buffer có trần [`MAX_STREAM_BUFFER_BYTES`] (giữ đuôi) để lệnh in vô hạn
+/// không phình RAM. Khi future bị huỷ (timeout/cancel), `kill_on_drop` giết
+/// tiến trình con ⇒ pipe đóng ⇒ task đọc tự kết thúc (buffer đã có trần).
+pub(super) async fn wait_with_capped_output(
+    mut child: tokio::process::Child,
+) -> Result<CappedOutput, std::io::Error> {
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let stdout_task =
+        stdout_pipe.map(|pipe| tokio::spawn(drain_pipe(pipe, BoundedTail::default())));
+    let stderr_task =
+        stderr_pipe.map(|pipe| tokio::spawn(drain_pipe(pipe, BoundedTail::default())));
+    let status = child.wait().await?;
+    Ok(CappedOutput {
+        status,
+        stdout: join_tail(stdout_task).await,
+        stderr: join_tail(stderr_task).await,
+    })
+}
+
+async fn join_tail(task: Option<tokio::task::JoinHandle<BoundedTail>>) -> BoundedTail {
+    match task {
+        Some(task) => task.await.unwrap_or_default(),
+        None => BoundedTail::default(),
+    }
+}
+
+/// Kết quả chạy tiến trình với buffer có trần.
+pub(super) struct CappedOutput {
+    pub status: std::process::ExitStatus,
+    pub stdout: BoundedTail,
+    pub stderr: BoundedTail,
+}
+
 /// Kill một container theo tên — best effort (docker có thể không có daemon/container
 /// đã thoát); luôn trả về để caller không treo.
 pub async fn kill_container(name: &str) {

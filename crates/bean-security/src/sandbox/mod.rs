@@ -557,6 +557,36 @@ mod tests {
         assert_eq!(fail.exit_code, Some(3));
     }
 
+    /// OOM 2026-12-27: lệnh in 3MB (vượt trần buffer 256KB) phải hoàn thành với
+    /// output cắt kèm ghi chú bỏ đầu — không được hút toàn bộ vào RAM trước khi
+    /// cắt như `wait_with_output()` cũ.
+    #[tokio::test]
+    async fn host_mode_caps_runaway_output() {
+        let ws = tempfile::tempdir().unwrap();
+        let sandbox = Sandbox::new(
+            SandboxConfig {
+                mode: SandboxMode::Host,
+                ..SandboxConfig::default()
+            },
+            ws.path().to_path_buf(),
+        );
+        let cancel = CancellationToken::new();
+        let out = sandbox
+            .run(
+                "head -c 3000000 /dev/zero | tr '\\0' x",
+                Duration::from_secs(10),
+                &cancel,
+            )
+            .await
+            .unwrap();
+        assert_eq!(out.exit_code, Some(0));
+        assert!(out.stdout.contains("đã bỏ"), "{:?}", out.stdout);
+        assert!(
+            out.stdout.chars().count() < 12_000,
+            "output phải bị cắt, không giữ nguyên 3MB"
+        );
+    }
+
     #[tokio::test]
     async fn host_mode_timeout_kills_process() {
         let ws = tempfile::tempdir().unwrap();

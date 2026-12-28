@@ -22,7 +22,10 @@ use std::collections::BTreeMap;
 use tokio::sync::RwLock;
 
 use super::compaction::compact_via;
-use super::shared::{now_rfc3339, seq_to_index, slice_start, title_from, truncate_chars};
+use super::shared::{
+    now_rfc3339, seq_to_index, slice_start, stored_messages_with_stale_images_stripped, title_from,
+    truncate_chars,
+};
 use super::types::{
     ConfirmLogEntry, CrmContact, CrmTouch, FinanceAccount, FinanceInvoice, FinanceJournalEntry,
     FinancePeriodStatus, LegalDocument, McpClientInfo, MemoryRecord, MemorySearchHit, MemorySource,
@@ -341,14 +344,11 @@ impl MessageStore for MemoryStore {
         };
         let upper = seq_to_index(before_seq, s.messages.len());
         let start = slice_start(upper, limit);
-        Ok(s.messages[start..upper]
-            .iter()
-            .enumerate()
-            .map(|(offset, message)| StoredMessage {
-                seq: (start + offset) as u64 + 1,
-                message: message.clone(),
-            })
-            .collect())
+        Ok(stored_messages_with_stale_images_stripped(
+            &s.messages,
+            start,
+            upper,
+        ))
     }
 
     async fn delete_before(&self, session: SessionId, before_seq: u64) -> Result<(), StoreError> {
