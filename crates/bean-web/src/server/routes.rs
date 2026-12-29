@@ -62,7 +62,9 @@ use super::rest_skills::{
 use super::rest_social::{
     social_account_create, social_account_delete, social_account_patch, social_accounts_list,
 };
-use super::rest_social_oauth::{social_oauth_complete, social_oauth_refresh, social_oauth_start};
+use super::rest_social_oauth::{
+    oauth_callback_page, social_oauth_complete, social_oauth_refresh, social_oauth_start,
+};
 use super::rest_social_post::{
     social_post_approve, social_post_create, social_post_delete, social_post_update,
     social_posts_list,
@@ -303,7 +305,12 @@ pub fn build_router(state: WebState) -> AxumRouter {
 
     // `[web].ui_dir` thắng bản nhúng: người dùng chủ ý trỏ UI sang thư mục riêng
     // để nâng cấp giao diện không cần build lại binary (mục 11.3).
-    let router = AxumRouter::new().nest("/api", api);
+    // M49.1: trang đích callback OAuth — nền tảng (TikTok, YouTube…) redirect
+    // trình duyệt về đây sau khi ủy quyền; ngoài `/api` nên không cần cookie,
+    // chỉ hiển thị URL cần dán, không tự đổi token (step-up vẫn ở complete).
+    let router = AxumRouter::new()
+        .route("/callback", get(oauth_callback_page))
+        .nest("/api", api);
     let router = match StaticRoot::from_config(&state.config) {
         StaticRoot::Dir(dir) => {
             if !dir.is_dir() {

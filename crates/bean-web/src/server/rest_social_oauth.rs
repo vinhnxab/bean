@@ -8,8 +8,10 @@
 //! 1. `POST /api/social/oauth/start` — đọc Client ID/Secret từ `secrets.env`,
 //!    sinh `state` + PKCE, trả URL ủy quyền. Chưa ghi gì, nên chỉ cần admin.
 //! 2. Admin mở URL trong trình duyệt, ủy quyền trên nền tảng; nền tảng chuyển
-//!    tới Callback URI đã đăng ký (không cần trỏ về bean — chỉ trình duyệt phải
-//!    tới được, bean có thể là localhost).
+//!    tới Callback URI đã đăng ký. Khi Callback URI trỏ về chính bean
+//!    (`GET /callback` — ví dụ `https://ten-mien/callback`), trang [`
+//!    `oauth_callback_page`] hiện URL cần dán kèm trạng thái phiên, thay vì
+//!    400/SPA khiến admin tưởng luồng hỏng.
 //! 3. `POST /api/social/oauth/complete` — admin dán lại nguyên văn URL callback
 //!    (+ step-up mật khẩu vì bước này ghi secret). Server đổi code lấy token và
 //!    ghi slot token + refresh vào `secrets.env` (tên slot cùng nhóm với
@@ -27,7 +29,8 @@ use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::response::{Html, IntoResponse, Response};
 use axum_extra::extract::cookie::CookieJar;
 use reqwest::Client;
 use secrecy::{ExposeSecret, SecretString};
@@ -100,6 +103,17 @@ impl OauthSessions {
         }
         guard.insert(state, pending);
         Ok(())
+    }
+
+    /// Kiểm tra `state` có khớp một phiên đang chờ còn hạn — **không tiêu thụ**
+    /// (khác [`Self::take`]): trang callback `/callback` chỉ hiển thị trạng thái
+    /// để admin biết có thể dán; bước ghi secret vẫn phải qua `complete`/`take`
+    /// (single-use, step-up mật khẩu — D19.5).
+    async fn peek(&self, state: &str) -> bool {
+        let guard = self.inner.lock().await;
+        guard
+            .get(state)
+            .is_some_and(|pending| pending.expires_at > Instant::now())
     }
 
     /// Lấy và xoá phiên (dùng đúng một lần); trả `None` khi state lạ hoặc hết hạn.
@@ -535,6 +549,151 @@ pub(super) async fn social_oauth_refresh(
     }))
 }
 
+/// `GET /callback` — trang đích callback OAuth (M49.1): nền tảng (TikTok,
+/// YouTube…) chuyển trình duyệt về URL này sau khi ủy quyền. Trang **không cần
+/// đăng nhập** (redirect từ nền tảng không mang cookie Bean) và **không tự đổi
+/// token** — ghi secret vẫn phải qua `POST /api/social/oauth/complete` (admin +
+/// step-up mật khẩu, D19.5). Nhiệm vụ: hiện đúng URL cần dán kèm trạng thái
+/// phiên chờ, thay cho 400/SPA khiến admin tưởng luồng hỏng.
+///
+/// Query lạ/thừa bị bỏ qua; mọi giá trị nền tảng trả về đều escape trước khi
+/// render — đây là đầu vào không tin cậy (mục 12.3).
+pub(super) async fn oauth_callback_page(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
+    // Host header (browser / reverse proxy giữ nguyên) — không dùng extractor
+    // `Host` của axum-extra vì đã deprecated.
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let pairs: HashMap<String, String> = uri
+        .query()
+        .map(|query| {
+            url::form_urlencoded::parse(query.as_bytes())
+                .map(|(key, value)| (key.into_owned(), value.into_owned()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let display_url = display_callback_url(host, uri.path(), uri.query());
+
+    let (tone, heading, body): (&str, &str, String) = if let Some(error) = pairs.get("error") {
+        let mut detail = escape_html(error);
+        if let Some(description) = pairs
+            .get("error_description")
+            .or_else(|| pairs.get("error_message"))
+        {
+            detail.push_str(" — ");
+            detail.push_str(&escape_html(description));
+        }
+        (
+            "tone-error",
+            "Ủy quyền không thành công",
+            format!(
+                "<p>{detail}</p>\
+                 <p>Quay lại Bean và bấm <strong>Kết nối</strong> lại để bắt đầu luồng mới.</p>"
+            ),
+        )
+    } else if let (Some(_code), Some(state_value)) = (pairs.get("code"), pairs.get("state")) {
+        if state.social_oauth.peek(state_value.trim()).await {
+            (
+                "tone-ok",
+                "Đã nhận mã ủy quyền",
+                format!(
+                    "<p>Bước cuối: quay lại tab Bean đang đăng nhập → \
+                     <strong>Cài đặt → Mạng xã hội</strong> → dán nguyên văn URL sau vào ô \
+                     Callback, rồi nhập mật khẩu để hoàn tất.</p>\
+                     {URL_BLOCK_PRE}<code>{display_url}</code>"
+                ),
+            )
+        } else {
+            (
+                "tone-warn",
+                "Không còn phiên chờ khớp",
+                format!(
+                    "<p>Phiên chờ callback hết hạn sau 10 phút, Bean đã khởi động lại, \
+                     hoặc URL này đã được dùng. Bấm <strong>Kết nối</strong> lại trong Bean \
+                     rồi thử lại.</p>\
+                     {URL_BLOCK_PRE}<code>{display_url}</code>"
+                ),
+            )
+        }
+    } else {
+        (
+            "tone-info",
+            "Đây là đường callback OAuth của Bean",
+            "<p>Luồng kết nối tài khoản bắt đầu từ Bean: \
+             <strong>Cài đặt → Mạng xã hội → Kết nối</strong>. \
+             Sau khi ủy quyền trên nền tảng, trình duyệt sẽ trở về đúng URL này.</p>"
+                .into(),
+        )
+    };
+
+    Html(format!(
+        "<!doctype html>\
+         <html lang=\"vi\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+         <title>Bean — Callback OAuth</title>\
+         <style>\
+         :root {{ color-scheme: light dark; }}\
+         body {{ margin: 0; min-height: 100svh; display: grid; place-items: center; \
+         font: 16px/1.6 system-ui, -apple-system, sans-serif; \
+         background: #1c1c1e; color: #f2f2f7; }}\
+         main {{ max-width: 40rem; padding: 2rem 1.25rem; }}\
+         h1 {{ font-size: 1.25rem; }}\
+         .tone-ok h1 {{ color: #30d158; }}\
+         .tone-warn h1 {{ color: #ff9f0a; }}\
+         .tone-error h1 {{ color: #ff453a; }}\
+         code {{ display: block; margin: 0.75rem 0 0; padding: 0.75rem; \
+         border-radius: 8px; background: #2c2c2e; word-break: break-all; \
+         user-select: all; }}\
+         @media (prefers-color-scheme: light) {{ \
+         body {{ background: #f2f2f7; color: #1c1c1e; }} \
+         code {{ background: #e5e5ea; }} }}\
+         </style></head>\
+         <body><main class=\"{tone}\"><h1>{heading}</h1>{body}</main></body></html>"
+    ))
+    .into_response()
+}
+
+/// Khối mở của phần hiển thị URL cần dán — dùng chung giữa nhánh thành công
+/// và nhánh hết hạn (đóng bằng `</code>` trong template).
+const URL_BLOCK_PRE: &str = "<p style=\"margin-bottom:0\">URL cần dán vào Bean:</p>";
+
+/// URL tuyệt đối hiển thị trên trang callback: scheme đoán theo host (IP/
+/// localhost ⇒ `http`, domain thật ⇒ `https` — callback đăng ký ở developer
+/// portal hầu như luôn là https), host lấy từ header `Host` nên khớp thanh
+/// địa chỉ của trình duyệt kể cả khi bean nằm sau reverse proxy. Thiếu host
+/// (hiếm) thì hiển thị path+query — vẫn đủ cho `parse_callback` ở complete.
+fn display_callback_url(host: &str, path: &str, query: Option<&str>) -> String {
+    let tail = match query {
+        Some(query) => format!("{path}?{query}"),
+        None => path.to_string(),
+    };
+    if host.is_empty() {
+        return tail;
+    }
+    let host_core = host
+        .rsplit_once(':')
+        .filter(|(_, port)| !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()))
+        .map_or(host, |(addr, _)| addr);
+    let is_local = host_core == "localhost" || host_core.parse::<std::net::IpAddr>().is_ok();
+    let scheme = if is_local { "http" } else { "https" };
+    format!("{scheme}://{host}{tail}")
+}
+
+/// Escape HTML cho mọi giá trị lấy từ query của nền tảng (đầu vào không tin cậy).
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
 /// `code` + `state` từ URL callback; nền tảng trả lỗi ủy quyền ⇒ lỗi rõ ràng.
 fn parse_callback(callback_url: &str) -> Result<CallbackParts, ApiFailure> {
     let invalid = || {
@@ -636,5 +795,62 @@ mod tests {
             .await
             .expect("insert expired");
         assert!(sessions.take("s2").await.is_none(), "hết hạn bị bỏ");
+    }
+
+    /// `peek` chỉ đọc: khớp phiên còn hạn ⇒ true, hết hạn/lạ ⇒ false, và KHÔNG
+    /// tiêu thụ (take sau peek vẫn lấy được) — trang callback không làm hỏng
+    /// bước complete.
+    #[tokio::test]
+    async fn peek_reports_without_consuming() {
+        let sessions = OauthSessions::new();
+        sessions
+            .insert(
+                "live".into(),
+                PendingOauth {
+                    account_id: 1,
+                    redirect_uri: "https://example.com/cb".into(),
+                    verifier: String::new(),
+                    expires_at: Instant::now() + Duration::from_secs(60),
+                },
+            )
+            .await
+            .expect("insert");
+        assert!(sessions.peek("live").await);
+        assert!(
+            sessions.take("live").await.is_some(),
+            "peek không được xoá phiên"
+        );
+        assert!(!sessions.peek("live").await);
+        assert!(!sessions.peek("lạ").await);
+    }
+
+    #[test]
+    fn escape_html_neutralizes_markup() {
+        assert_eq!(
+            escape_html("<script>alert(1)</script> & \"x\" 'y'").as_str(),
+            "&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot; &#39;y&#39;"
+        );
+    }
+
+    #[test]
+    fn display_callback_url_guesses_scheme_and_keeps_query() {
+        assert_eq!(
+            display_callback_url("blackbean.io.vn", "/callback", Some("code=c&state=s")),
+            "https://blackbean.io.vn/callback?code=c&state=s"
+        );
+        // Host kèm port: port không đổi scheme, chỉ loại khi đoán.
+        assert_eq!(
+            display_callback_url("127.0.0.1:7878", "/callback", Some("code=c")),
+            "http://127.0.0.1:7878/callback?code=c"
+        );
+        assert_eq!(
+            display_callback_url("localhost", "/callback", None),
+            "http://localhost/callback"
+        );
+        // Thiếu Host (hiếm) — vẫn trả path+query đủ cho parse_callback.
+        assert_eq!(
+            display_callback_url("", "/callback", Some("code=c")),
+            "/callback?code=c"
+        );
     }
 }
