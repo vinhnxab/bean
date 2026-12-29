@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kết nối OAuth — Black Bean</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;max-width:640px;margin:0 auto;padding:2rem 1.25rem;line-height:1.6;color:#1a1a1a;background:#faf8f5}
+  h1{font-size:1.4rem}
+  h2{font-size:1.05rem;margin-top:1.5rem}
+  a{color:#7a5c3e}
+  footer{margin-top:3rem;font-size:.85rem;color:#777}
+  .lang{position:absolute;top:1rem;right:1.25rem;font-size:.85rem}
+  .box{word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem;background:#fff;border:1px solid #ddd6cf;border-radius:8px;padding:.75rem 1rem;margin:.75rem 0}
+  .status{padding:.6rem 1rem;border-radius:8px;margin:.75rem 0;font-weight:600}
+  .ok{background:#e8f3e8;border:1px solid #9bc39b;color:#2d5a2d}
+  .err{background:#fbeaea;border:1px solid #d99b9b;color:#7a2d2d}
+  .info{background:#f3ede6;border:1px solid #d8c9b8;color:#5a4a38}
+  button{font:inherit;padding:.4rem 1rem;border-radius:8px;border:1px solid #7a5c3e;background:#7a5c3e;color:#fff;cursor:pointer}
+  button:active{opacity:.85}
+  .hint{font-size:.9rem;color:#555}
+  code{background:#efe9e2;border-radius:4px;padding:.1rem .3rem;font-size:.9em}
+</style>
+</head>
+<body>
+<div class="lang"><a href="/callback/index.en.html" hreflang="en" lang="en">English</a></div>
+<h1>Kết nối OAuth — Black Bean</h1>
+<div id="status" class="status info" hidden></div>
+<p id="message"></p>
+
+<h2>Bước 1 — Copy địa chỉ này</h2>
+<p class="hint">Đây là địa chỉ đầy đủ mà nền tảng (TikTok, Meta, X…) đã chuyển hướng trình duyệt của bạn về. Bấm vào khung để chọn toàn bộ, hoặc dùng nút Copy:</p>
+<div id="urlbox" class="box"></div>
+<button id="copy" type="button">Copy</button>
+
+<h2>Bước 2 — Dán vào Bean</h2>
+<ol>
+  <li>Quay lại giao diện Bean → <strong>Mạng xã hội</strong> (Cài đặt).</li>
+  <li>Dán nguyên văn địa chỉ trên vào ô <strong>Callback URL</strong>.</li>
+  <li>Nhập mật khẩu để xác nhận — token sẽ được ghi an toàn vào máy của bạn.</li>
+</ol>
+<p class="hint">Trang này chỉ hiển thị địa chỉ, không gửi dữ liệu đi đâu cả. Việc kiểm tra tính hợp lệ (tham số <code>state</code>) do máy chủ Bean thực hiện khi bạn dán URL vào.</p>
+
+<footer>
+  <a href="/">Trang chủ</a> ·
+  <a href="/privacy/">Bảo mật</a> ·
+  <a href="/terms/">Điều khoản</a>
+</footer>
+
+<script>
+(function () {
+  var full = window.location.href;
+  var params = new URLSearchParams(window.location.search);
+
+  var box = document.getElementById('urlbox');
+  box.textContent = full;
+
+  var status = document.getElementById('status');
+  var message = document.getElementById('message');
+  status.hidden = false;
+
+  var code = params.get('code');
+  var state = params.get('state');
+  var error = params.get('error');
+
+  if (error) {
+    status.className = 'status err';
+    status.textContent = 'Ủy quyền không thành công';
+    var desc = params.get('error_description');
+    var msg = 'Nền tảng trả về lỗi: ' + error;
+    if (desc) { msg += ' — ' + desc; }
+    message.textContent = msg;
+    message.appendChild(document.createElement('br'));
+    message.appendChild(document.createTextNode('Bạn có thể đóng trang này và bắt đầu lại luồng kết nối từ giao diện Bean.'));
+  } else if (code) {
+    status.className = 'status ok';
+    status.textContent = 'Nhận được mã ủy quyền — gần xong!';
+    message.textContent = 'Hãy copy địa chỉ ở dưới và dán vào giao diện Bean để hoàn tất kết nối.';
+  } else {
+    status.className = 'status info';
+    status.textContent = 'Chưa có mã ủy quyền';
+    message.textContent = 'Địa chỉ hiện tại không chứa tham số ủy quyền (code). Nếu bạn vừa được chuyển hướng tới đây từ một nền tảng, hãy thử lại luồng kết nối từ giao diện Bean.';
+  }
+
+  var copyBtn = document.getElementById('copy');
+  copyBtn.addEventListener('click', function () {
+    function done() {
+      copyBtn.textContent = 'Đã copy ✓';
+      setTimeout(function () { copyBtn.textContent = 'Copy'; }, 2000);
+    }
+    function fallback() {
+      var range = document.createRange();
+      range.selectNodeContents(box);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      try {
+        document.execCommand('copy');
+        done();
+      } catch (e) {
+        copyBtn.textContent = 'Chọn thủ công rồi Ctrl+C';
+        setTimeout(function () { copyBtn.textContent = 'Copy'; }, 4000);
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(full).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
+</script>
+</body>
+</html>
