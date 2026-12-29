@@ -1523,3 +1523,12 @@ khi role ghim + có dự phòng, trả primary thô khi không có dự phòng; 
 `failover_notice_reaches_channel_of_running_run` — primary 429 ⇒ tin `Notification` tới kênh
 đúng session + nằm trong lịch sử DB. `llm_profiles.rs` tách CRUD sang `llm_providers_crud.rs`
 (guardrail 600 dòng — 218 + 394); `make check` xanh.
+
+## 49. Upload video TikTok cho `marketing_publish` (D49.x — 2026-12-29, milestone M49)
+
+| # | Quyết định | Lý do | Đánh đổi |
+|---|---|---|---|
+| D49.1 | `publish_with_media` với tài khoản tiktok đi đường **FILE_UPLOAD một chunk** của TikTok Content Posting API v2: `POST /v2/post/publish/video/init/` (đọc `data.upload_url` + `data.publish_id` từ **body JSON** — khác YouTube trả URL phiên qua header `Location`) → `PUT` file tới `upload_url` **kèm `Content-Range: bytes 0-{len-1}/{len}`** (bắt buộc, thiếu bị từ chối) → hỏi trạng thái một lần qua `/v2/post/publish/status/fetch/`. Seam mới `put_bearer_binary_with_range` (bean-ssrf + trait `BearerPoster`, default `Err`) | TikTok không có đường resumable theo Location như YouTube; người dùng đã duyệt làm M49 với tài khoản sandbox | Đường này không dùng được `post_bearer_resumable`; PUT TikTok là request riêng có header range |
+| D49.2 | `privacy_level` cố định `SELF_ONLY` hardcode trong `tiktok_init_body` (chỉ chính admin xem được) — không nhận cấu hình công khai từ tool | Sandbox TikTok chỉ cho SELF_ONLY; đăng công khai là hành động không hoàn tác, không để model chọn | Muốn video công khai: admin tự đổi trong TikTok sau khi duyệt |
+| D49.3 | Trần một chunk 64MB (`TIKTOK_MAX_UPLOAD_BYTES`): vượt ⇒ `file_too_large`; đa chunk/PULL_FROM_URL chưa làm v1 | Đọc nguyên file vào bộ nhớ một lần (cùng mẫu với YouTube), 64MB là trần FILE_UPLOAD một chunk của TikTok | Video dài phải nén trước; mở rộng đa chunk là việc sau |
+| D49.4 | Lỗi hỏi trạng thái (bước 3) **không fail publish** — output vẫn chứa `publish_id` kèm cảnh báo | File đã upload xong khi PUT thành công; trạng thái chỉ là thông tin | Model không biết ngay video bị từ chối khi xử lý — xem lại trên TikTok |

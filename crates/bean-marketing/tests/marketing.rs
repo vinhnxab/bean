@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use bean_marketing::{
     BearerPoster, MAX_UPLOAD_BYTES, MarketingPublishParams, PublishAction, PublishClient,
-    PublishError, TokenResolver, UploadMedia, marketing_draft, marketing_publish,
+    PublishError, TIKTOK_MAX_UPLOAD_BYTES, TokenResolver, UploadMedia, marketing_draft,
+    marketing_publish,
 };
 use bean_memory::traits::SocialStore as _;
 use bean_memory::{MemoryStore, NewSocialAccount, SocialAccountPatch, Store};
@@ -1038,6 +1039,284 @@ async fn tool_upload_rejects_path_outside_workspace() {
         err.to_string().contains("workspace") || err.to_string().contains("đường dẫn"),
         "{err}"
     );
+}
+
+// ==========================================================================
+// M37.7 — Lifecycle edit/delete qua `marketing_publish` (action + post_id)
+// ==========================================================================
+
+// ────────────── Upload video TikTok (M49 — FILE_UPLOAD một chunk) ──────────────
+
+/// Lần gọi upload TikTok được ghi lại bởi [`FakeTikTok`].
+#[derive(Clone)]
+struct RecordedTikTok {
+    init_url: String,
+    init_payload: serde_json::Value,
+    upload_url: String,
+    content_type: String,
+    bytes_len: usize,
+    status_payload: serde_json::Value,
+    token: String,
+}
+
+/// Bản giả TikTok: `post_bearer` trả body init cứng cho URL `…/init/` và body
+/// trạng thái cứng cho URL `…/status/` (kèm cờ `status_ok` để giả lỗi hỏi
+/// trạng thái); `put_bearer_binary_with_range` ghi nhận lần PUT.
+struct FakeTikTok {
+    calls: Mutex<Vec<RecordedTikTok>>,
+    init_body: serde_json::Value,
+    status_ok: bool,
+}
+
+impl Default for FakeTikTok {
+    fn default() -> Self {
+        Self {
+            calls: Mutex::new(Vec::new()),
+            init_body: serde_json::json!({
+                "data": {
+                    "publish_id": "v-publish-1",
+                    "upload_url": "https://upload.example.com/s1"
+                },
+                "error": { "code": "ok", "message": "" }
+            }),
+            status_ok: true,
+        }
+    }
+}
+
+impl FakeTikTok {
+    fn recorded(&self) -> Vec<RecordedTikTok> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl BearerPoster for FakeTikTok {
+    async fn post_bearer(
+        &self,
+        url: &str,
+        payload: &serde_json::Value,
+        token: &SecretString,
+    ) -> Result<FetchedPage, bean_security::SsrfError> {
+        let body = if url.contains("/init/") {
+            self.calls.lock().unwrap().push(RecordedTikTok {
+                init_url: url.to_string(),
+                init_payload: payload.clone(),
+                upload_url: String::new(),
+                content_type: String::new(),
+                bytes_len: 0,
+                status_payload: serde_json::Value::Null,
+                token: token.expose_secret().to_string(),
+            });
+            serde_json::to_vec(&self.init_body).unwrap_or_default()
+        } else {
+            // URL trạng thái — ghi nhận payload rồi trả body cứng.
+            if let Some(last) = self.calls.lock().unwrap().last_mut() {
+                last.status_payload = payload.clone();
+            }
+            if self.status_ok {
+                br#"{"data":{"status":"PUBLISHED"}}"#.to_vec()
+            } else {
+                return Err(bean_security::SsrfError::HttpStatus {
+                    status: 500,
+                    body: Some("boom".into()),
+                });
+            }
+        };
+        Ok(FetchedPage {
+            url: url.to_string(),
+            content_type: Some("application/json".into()),
+            body,
+        })
+    }
+
+    async fn put_bearer_binary_with_range(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, bean_security::SsrfError> {
+        let mut guard = self.calls.lock().unwrap();
+        let last = guard.last_mut().expect("phải có bước init trước PUT");
+        last.upload_url = url.to_string();
+        last.content_type = content_type.to_string();
+        last.bytes_len = body.len();
+        last.token = token.expose_secret().to_string();
+        drop(guard);
+        // TikTok trả 201 với body rỗng khi nhận đủ chunk.
+        Ok(FetchedPage {
+            url: url.to_string(),
+            content_type: None,
+            body: Vec::new(),
+        })
+    }
+}
+
+fn tiktok_account() -> NewSocialAccount {
+    social_input("tiktok", "BEAN_T_TT", "", "@blackbean1909")
+}
+
+/// Đường TikTok 3 bước: init (upload_url trong body JSON) → PUT kèm range →
+/// hỏi trạng thái; đúng URL, payload init (SELF_ONLY, 1 chunk) và token.
+#[tokio::test]
+async fn tiktok_upload_uses_init_put_status_flow() {
+    let uploader = Arc::new(FakeTikTok::default());
+    let store = store_with(&[tiktok_account()]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader.clone())
+        .with_accounts(store, resolver_with("tok-tt"));
+    let out = client
+        .publish_with_media(
+            &MarketingPublishParams {
+                text: "Caption video".into(),
+                title: Some("Tiêu đề".into()),
+                account_id: Some(1),
+                file_path: Some("videos/clip.mp4".into()),
+                action: PublishAction::default(),
+                post_id: None,
+            },
+            Some(UploadMedia {
+                path: "videos/clip.mp4".into(),
+                bytes: vec![7; 1024],
+            }),
+        )
+        .await
+        .unwrap();
+    assert!(out.contains("v-publish-1"), "{out}");
+    assert!(out.contains("PUBLISHED"), "{out}");
+
+    let calls = uploader.recorded();
+    assert_eq!(calls.len(), 1, "init, PUT và status thuộc một phiên upload");
+    let call = &calls[0];
+    assert_eq!(
+        call.init_url,
+        "https://open.tiktokapis.com/v2/post/publish/video/init/"
+    );
+    assert_eq!(call.init_payload["post_info"]["title"], "Tiêu đề");
+    assert_eq!(call.init_payload["post_info"]["privacy_level"], "SELF_ONLY");
+    assert_eq!(call.init_payload["source_info"]["source"], "FILE_UPLOAD");
+    assert_eq!(call.init_payload["source_info"]["video_size"], 1024);
+    assert_eq!(call.init_payload["source_info"]["chunk_size"], 1024);
+    assert_eq!(call.init_payload["source_info"]["total_chunk_count"], 1);
+    assert_eq!(call.upload_url, "https://upload.example.com/s1");
+    assert_eq!(call.content_type, "video/mp4");
+    assert_eq!(call.bytes_len, 1024);
+    assert_eq!(call.status_payload["publish_id"], "v-publish-1");
+    assert_eq!(call.token, "tok-tt");
+}
+
+/// Init không trả `data.upload_url` (token sai quyền/app chưa duyệt) ⇒ lỗi
+/// `upload_init_invalid`, không gọi PUT.
+#[tokio::test]
+async fn tiktok_upload_missing_upload_url_fails_before_put() {
+    let uploader = Arc::new(FakeTikTok {
+        calls: Mutex::new(Vec::new()),
+        init_body: serde_json::json!({ "error": { "code": "access_token_invalid" } }),
+        status_ok: true,
+    });
+    let store = store_with(&[tiktok_account()]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader)
+        .with_accounts(store, resolver_with("tok-tt"));
+    let err = client
+        .publish_with_media(
+            &account_params(1),
+            Some(UploadMedia {
+                path: "clip.mp4".into(),
+                bytes: vec![1, 2, 3],
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PublishError::UploadInitInvalid), "{err}");
+    assert_eq!(err.tagged(), format!("[upload_init_invalid] {err}"));
+}
+
+/// Video vượt trần 64MB một chunk của TikTok ⇒ `file_too_large`, không gọi mạng.
+#[tokio::test]
+async fn tiktok_upload_rejects_oversized_media() {
+    let uploader = Arc::new(FakeTikTok::default());
+    let store = store_with(&[tiktok_account()]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader)
+        .with_accounts(store, resolver_with("tok-tt"));
+    let bytes = vec![0_u8; TIKTOK_MAX_UPLOAD_BYTES + 1];
+    let err = client
+        .publish_with_media(
+            &account_params(1),
+            Some(UploadMedia {
+                path: "clip.mp4".into(),
+                bytes,
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PublishError::FileTooLarge { .. }), "{err}");
+    assert!(err.to_string().contains("67108864"), "{err}");
+}
+
+/// Hỏi trạng thái lỗi (HTTP 500) không làm hỏng publish — file đã upload xong,
+/// output vẫn có `publish_id` kèm cảnh báo.
+#[tokio::test]
+async fn tiktok_upload_status_failure_still_reports_publish_id() {
+    let uploader = Arc::new(FakeTikTok {
+        calls: Mutex::new(Vec::new()),
+        init_body: serde_json::json!({
+            "data": {
+                "publish_id": "v-publish-2",
+                "upload_url": "https://upload.example.com/s2"
+            }
+        }),
+        status_ok: false,
+    });
+    let store = store_with(&[tiktok_account()]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader)
+        .with_accounts(store, resolver_with("tok-tt"));
+    let out = client
+        .publish_with_media(
+            &account_params(1),
+            Some(UploadMedia {
+                path: "clip.mp4".into(),
+                bytes: vec![1, 2, 3],
+            }),
+        )
+        .await
+        .unwrap();
+    assert!(out.contains("v-publish-2"), "{out}");
+    assert!(out.contains("không hỏi được trạng thái"), "{out}");
+}
+
+/// Qua tool: `file_path` với tài khoản tiktok đọc qua path jail rồi đi đúng
+/// đường TikTok 3 bước.
+#[tokio::test]
+async fn tool_upload_tiktok_reads_file_from_workspace() {
+    let uploader = Arc::new(FakeTikTok::default());
+    let store = store_with(&[tiktok_account()]).await;
+    let client = PublishClient::for_tests(&MarketingConfig::default(), uploader.clone())
+        .with_accounts(store, resolver_with("tok-tt"));
+    let tool = marketing_publish(client);
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("clip.mp4"), [9_u8; 64]).unwrap();
+    let c = ToolCtx::for_project(
+        Arc::new(CapWorkspace::open(dir.path().to_path_buf()).unwrap()),
+        SessionId::new(1),
+        CancellationToken::new(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let out = tool
+        .call(
+            &c,
+            serde_json::json!({
+                "text": "caption",
+                "account_id": 1,
+                "file_path": "clip.mp4"
+            }),
+        )
+        .await
+        .expect("upload phải thành công");
+    assert!(out.contains("v-publish-1"), "{out}");
+    let call = &uploader.recorded()[0];
+    assert_eq!(call.bytes_len, 64);
+    assert_eq!(call.content_type, "video/mp4");
 }
 
 // ==========================================================================

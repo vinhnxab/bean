@@ -143,15 +143,21 @@ pub enum PublishError {
     /// Lỗi đọc sổ tài khoản từ store.
     #[error("lỗi đọc sổ tài khoản: {0}")]
     Store(String),
-    /// Nền tảng không có đường upload video (hiện chỉ youtube có preset
-    /// resumable) — hoặc upload với đường legacy không có sổ tài khoản.
+    /// Nền tảng không có đường upload video (hiện chỉ youtube và tiktok có
+    /// preset) — hoặc upload với đường legacy không có sổ tài khoản.
     #[error(
-        "nền tảng `{platform}` chưa hỗ trợ upload file — hiện chỉ youtube có đường upload resumable"
+        "nền tảng `{platform}` chưa hỗ trợ upload file — hiện chỉ youtube và tiktok có đường upload"
     )]
     UploadUnsupported {
         /// Nền tảng bị từ chối upload.
         platform: String,
     },
+    /// Phản hồi khởi tạo upload TikTok thiếu `data.upload_url`/`data.publish_id`
+    /// — thường do token không đúng quyền hoặc app TikTok chưa được duyệt.
+    #[error(
+        "phản hồi khởi tạo upload TikTok thiếu upload_url/publish_id — kiểm tra token và trạng thái ứng dụng TikTok"
+    )]
+    UploadInitInvalid,
     /// File video vượt trần [`MAX_UPLOAD_BYTES`] — tool đọc nguyên file vào bộ
     /// nhớ nên phải chặn trước.
     #[error("file video quá lớn: {size} byte (giới hạn {limit} byte)")]
@@ -211,6 +217,7 @@ impl PublishError {
             Self::NotUtf8 => Cow::Borrowed("not_utf8"),
             Self::Store(_) => Cow::Borrowed("store_error"),
             Self::UploadUnsupported { .. } => Cow::Borrowed("upload_unsupported"),
+            Self::UploadInitInvalid => Cow::Borrowed("upload_init_invalid"),
             Self::FileTooLarge { .. } => Cow::Borrowed("file_too_large"),
             Self::PostIdRequired => Cow::Borrowed("post_id_required"),
             Self::PostIdInvalid(_) => Cow::Borrowed("post_id_invalid"),
@@ -459,6 +466,128 @@ fn video_content_type(path: &str) -> &'static str {
     }
 }
 
+/// URL khởi tạo upload video TikTok Content Posting API v2 — hằng số trong code
+/// (không phải đầu vào người dùng), vẫn qua rào SSRF của `SafeHttpClient`.
+const TIKTOK_INIT_URL: &str = "https://open.tiktokapis.com/v2/post/publish/video/init/";
+
+/// URL hỏi trạng thái xử lý video sau khi upload xong (TikTok xử lý bất đồng bộ).
+const TIKTOK_STATUS_URL: &str = "https://open.tiktokapis.com/v2/post/publish/status/fetch/";
+
+/// Trần byte upload TikTok một chunk: FILE_UPLOAD một chunk giới hạn 64MB —
+/// đa chunk (PULL_FROM_URL/multi-chunk) chưa làm ở v1, vượt trần bị từ chối.
+pub const TIKTOK_MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
+
+/// Body metadata của bước khởi tạo upload TikTok: tiêu đề từ `title`/`text`,
+/// `privacy_level` cố định `SELF_ONLY` — chỉ chính người dùng xem được, sandbox
+/// không bao giờ tự công khai video (nguyên tắc hành động không hoàn tác).
+fn tiktok_init_body(params: &MarketingPublishParams, video_size: usize) -> serde_json::Value {
+    serde_json::json!({
+        "post_info": {
+            "title": youtube_title(params),
+            "privacy_level": "SELF_ONLY"
+        },
+        "source_info": {
+            "source": "FILE_UPLOAD",
+            "video_size": video_size,
+            "chunk_size": video_size,
+            "total_chunk_count": 1
+        }
+    })
+}
+
+/// Đường upload YouTube (resumable 2 bước): init nhận URL phiên từ header
+/// `Location`, rồi PUT nguyên file. Trần đã bị chặn ở tầng tool — kiểm lại
+/// phòng đường gọi trực tiếp.
+async fn upload_youtube(
+    http: &Arc<dyn BearerPoster>,
+    params: &MarketingPublishParams,
+    token: &SecretString,
+    media: UploadMedia,
+) -> Result<String, PublishError> {
+    if media.bytes.len() > MAX_UPLOAD_BYTES {
+        return Err(PublishError::FileTooLarge {
+            size: media.bytes.len(),
+            limit: MAX_UPLOAD_BYTES,
+        });
+    }
+    let upload_url = http
+        .post_bearer_resumable(YOUTUBE_UPLOAD_INIT_URL, &youtube_init_body(params), token)
+        .await
+        .map_err(describe_publish_http)?;
+    let page = http
+        .put_bearer_binary(
+            &upload_url,
+            media.bytes,
+            video_content_type(&media.path),
+            token,
+        )
+        .await
+        .map_err(describe_publish_http)?;
+    String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8)
+}
+
+/// Đường upload TikTok (FILE_UPLOAD một chunk): init trả `upload_url` trong
+/// **body JSON** (khác YouTube trả qua header `Location`), PUT bắt buộc kèm
+/// `Content-Range`, sau đó hỏi trạng thái xử lý một lần — lỗi hỏi trạng thái
+/// không làm hỏng kết quả vì file đã upload xong.
+async fn upload_tiktok(
+    http: &Arc<dyn BearerPoster>,
+    params: &MarketingPublishParams,
+    token: &SecretString,
+    media: UploadMedia,
+) -> Result<String, PublishError> {
+    if media.bytes.len() > TIKTOK_MAX_UPLOAD_BYTES {
+        return Err(PublishError::FileTooLarge {
+            size: media.bytes.len(),
+            limit: TIKTOK_MAX_UPLOAD_BYTES,
+        });
+    }
+    let page = http
+        .post_bearer(
+            TIKTOK_INIT_URL,
+            &tiktok_init_body(params, media.bytes.len()),
+            token,
+        )
+        .await
+        .map_err(describe_publish_http)?;
+    let init: serde_json::Value =
+        serde_json::from_slice(&page.body).map_err(|_| PublishError::UploadInitInvalid)?;
+    let upload_url = init
+        .pointer("/data/upload_url")
+        .and_then(serde_json::Value::as_str)
+        .ok_or(PublishError::UploadInitInvalid)?;
+    let publish_id = init
+        .pointer("/data/publish_id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    http.put_bearer_binary_with_range(
+        upload_url,
+        media.bytes,
+        video_content_type(&media.path),
+        token,
+    )
+    .await
+    .map_err(describe_publish_http)?;
+    // TikTok xử lý video sau khi nhận — hỏi một lần để model biết trạng thái;
+    // lỗi ở đây chỉ là không biết được trạng thái, không phải upload thất bại.
+    let status = match http
+        .post_bearer(
+            TIKTOK_STATUS_URL,
+            &serde_json::json!({ "publish_id": publish_id }),
+            token,
+        )
+        .await
+    {
+        Ok(page) => String::from_utf8(page.body)
+            .map_err(|_| PublishError::NotUtf8)
+            .unwrap_or_default(),
+        Err(error) => format!("(không hỏi được trạng thái: {error})"),
+    };
+    Ok(format!(
+        "Đã upload video lên TikTok (publish_id: {publish_id}). Trạng thái: {status}"
+    ))
+}
+
 /// File media đọc sẵn từ workspace cho đường upload. Tool đọc qua path jail
 /// (`ToolCtx.workspace`) rồi đưa bytes vào đây — client không đụng đĩa nên dễ test.
 #[derive(Debug, Clone)]
@@ -507,6 +636,18 @@ pub trait BearerPoster: Send + Sync {
     /// Bước 2 resumable upload: `PUT` body nhị phân kèm Content-Type.
     /// Mặc định: như trên — không hỗ trợ.
     async fn put_bearer_binary(
+        &self,
+        _url: &str,
+        _body: Vec<u8>,
+        _content_type: &str,
+        _token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        Err(SsrfError::UploadNotSupported)
+    }
+
+    /// `PUT` body nhị phân kèm `Content-Range` tự tính (TikTok FILE_UPLOAD một
+    /// chunk yêu cầu header này). Mặc định: như trên — không hỗ trợ.
+    async fn put_bearer_binary_with_range(
         &self,
         _url: &str,
         _body: Vec<u8>,
@@ -593,6 +734,18 @@ impl BearerPoster for SafePoster {
     ) -> Result<FetchedPage, SsrfError> {
         self.0
             .put_bearer_binary(url, body, content_type, token)
+            .await
+    }
+
+    async fn put_bearer_binary_with_range(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        self.0
+            .put_bearer_binary_with_range(url, body, content_type, token)
             .await
     }
 
@@ -905,37 +1058,17 @@ impl PublishClient {
             .ok_or_else(|| PublishError::MissingToken(account.credential_env.clone()))?;
 
         if let Some(media) = media {
-            // Đường resumable upload: chỉ youtube có preset (endpoint riêng của
-            // tài khoản là đích text, không nhận PUT video). Tran byte đã bị
-            // chặn ở tầng tool khi đọc file — kiểm lại phòng đường gọi trực tiếp.
-            if account.platform != "youtube" {
-                return Err(PublishError::UploadUnsupported {
-                    platform: account.platform.clone(),
-                });
-            }
-            if media.bytes.len() > MAX_UPLOAD_BYTES {
-                return Err(PublishError::FileTooLarge {
-                    size: media.bytes.len(),
-                    limit: MAX_UPLOAD_BYTES,
-                });
-            }
-            // Bước 1: khởi tạo phiên upload, nhận URL từ header `Location`.
-            let upload_url = http
-                .post_bearer_resumable(YOUTUBE_UPLOAD_INIT_URL, &youtube_init_body(params), &token)
-                .await
-                .map_err(describe_publish_http)?;
-            // Bước 2: PUT nguyên file video tới URL phiên (timeout dài riêng của
-            // upload client trong SafeHttpClient).
-            let page = http
-                .put_bearer_binary(
-                    &upload_url,
-                    media.bytes,
-                    video_content_type(&media.path),
-                    &token,
-                )
-                .await
-                .map_err(describe_publish_http)?;
-            return String::from_utf8(page.body).map_err(|_| PublishError::NotUtf8);
+            // Đường upload: chỉ nền tảng có preset upload (endpoint riêng của
+            // tài khoản là đích text, không nhận PUT video). Trần byte từng
+            // nền tảng bị chặn trong hàm upload tương ứng — kiểm lại phòng
+            // đường gọi trực tiếp.
+            return match account.platform.as_str() {
+                "youtube" => upload_youtube(&http, params, &token, media).await,
+                "tiktok" => upload_tiktok(&http, params, &token, media).await,
+                other => Err(PublishError::UploadUnsupported {
+                    platform: other.to_string(),
+                }),
+            };
         }
         let body = self.build_body(&field, params);
         let page = http
@@ -995,7 +1128,8 @@ pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
     let description = if configured {
         "Dang noi dung len cac nen tang marketing (Facebook, TikTok, YouTube, X...) \
          qua tai khoan trong so — dung social_accounts_list de lay account_id. \
-         Co file_path ⇒ upload video YouTube (resumable 2 bước, video o che do private). \
+         Co file_path ⇒ upload video (youtube resumable 2 bước hoac tiktok FILE_UPLOAD \
+         1 chunk ≤64MB; youtube video o che do private, tiktok SELF_ONLY). \
          action=edit/delete de sua/xoa bai da dang (can post_id tu lan dang truoc; \
          edit: facebook + youtube; delete: facebook + youtube + x). \
          HANH DONG KHONG HOAN TAC — luon can xac nhan nguoi dung truoc khi chay."
@@ -1027,8 +1161,9 @@ pub fn marketing_publish(client: PublishClient) -> Arc<dyn Tool> {
                 "file_path": {
                     "type": "string",
                     "description": "Đường dẫn file video trong workspace (tương đối, ví dụ videos/clip.mp4). \
-        Có file ⇒ upload video YouTube theo tài khoản youtube (resumable 2 bước; \
-        video vào chế độ private). Chỉ dùng với create."
+        Có file ⇒ upload video theo nền tảng của tài khoản: youtube (resumable 2 bước, \
+        video private, ≤256MB) hoặc tiktok (FILE_UPLOAD 1 chunk ≤64MB, SELF_ONLY — \
+        sandbox chỉ có mình bạn xem). Nền tảng khác không nhận file. Chỉ dùng với create."
                 },
                 "action": {
                     "type": "string",

@@ -254,13 +254,7 @@ function TasksPanel({ projects }: { projects: WorkProjectDto[] }) {
       {projects.length > 0 ? <AddTaskForm projects={projects} /> : null}
       {/* Board: bó chiều cao theo panel, cuộn dọc khi card nhiều — cột tự co,
           không để panel phình theo dữ liệu (mục 12.1). */}
-      <div
-        className="mt-4 grid min-h-0 flex-1 content-start grid-cols-1 gap-3 overflow-y-auto pb-1 sm:grid-cols-2 xl:grid-cols-4"
-        onDragEnd={() => {
-          setDraggingId(null);
-          setDragOverStatus(null);
-        }}
-      >
+      <div className="mt-4 grid min-h-0 flex-1 content-start grid-cols-1 gap-3 overflow-y-auto pb-1 sm:grid-cols-2 xl:grid-cols-4">
         {tasks.isPending ? <LoadingState label={t("common.loading")} /> : null}
         {tasks.isError ? <ErrorState onRetry={() => void tasks.refetch()} /> : null}
         {TASK_STATUSES.map((status) => {
@@ -292,11 +286,17 @@ function TasksPanel({ projects }: { projects: WorkProjectDto[] }) {
                 <span className="ml-auto font-mono text-muted-foreground/70">{columnTasks.length}</span>
               </h3>
               <ul className="space-y-2">
+                {/* dragend bắn trên nguồn kéo: dọn state khi huỷ kéo hoặc thả
+                    ra ngoài cột nào (thả vào cột thì dropTo đã dọn trước). */}
                 {columnTasks.map((task) => (
                   <li
                     key={task.id}
                     draggable
                     onDragStart={() => setDraggingId(task.id)}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setDragOverStatus(null);
+                    }}
                     className={draggingId === task.id ? "opacity-50" : ""}
                   >
                     <TaskCard task={task} projectName={projectName.get(task.project_id) ?? "#"} />

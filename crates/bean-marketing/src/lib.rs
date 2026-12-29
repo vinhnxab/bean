@@ -28,10 +28,10 @@ pub use live_chat::{LiveChatClient, LiveChatError, live_chat_read, live_chat_rep
 pub use post::{
     SocialPostScheduleParams, SocialPostsListParams, social_post_schedule, social_posts_list,
 };
-pub use publish::MAX_UPLOAD_BYTES;
 pub use publish::{
     BearerPoster, MarketingPublishParams, PublishAction, PublishClient, PublishError,
     TokenResolver, UploadMedia, marketing_publish,
 };
+pub use publish::{MAX_UPLOAD_BYTES, TIKTOK_MAX_UPLOAD_BYTES};
 pub use queue::{publish_due_once, run_post_queue_worker};
 pub use social::{SocialAccountsListParams, social_accounts_list};

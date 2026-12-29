@@ -480,6 +480,57 @@ impl SafeHttpClient {
         })
     }
 
+    /// Như [`Self::put_bearer_binary`] nhưng tự thêm header `Content-Range:
+    /// bytes 0-{len-1}/{len}` — yêu cầu bắt buộc của TikTok Content Posting API
+    /// (FILE_UPLOAD một chunk): PUT thiếu `Content-Range` bị máy chủ từ chối.
+    /// Body gửi đi là nguyên file (đủ cả file trong một request), nên range luôn
+    /// bắt đầu từ 0 và kết thúc tại `len-1` với tổng `len`.
+    ///
+    /// # Errors
+    /// Như [`Self::fetch`].
+    pub async fn put_bearer_binary_with_range(
+        &self,
+        raw_url: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        token: &SecretString,
+    ) -> Result<FetchedPage, SsrfError> {
+        let total = body.len();
+        let range = format!("bytes 0-{}/{total}", total.saturating_sub(1));
+        let url = validate_url(raw_url)?;
+        let mut response = self
+            .upload_client
+            .put(url)
+            .bearer_auth(token.expose_secret())
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .header(reqwest::header::CONTENT_RANGE, &range)
+            .body(body)
+            .send()
+            .await
+            .map_err(map_request_error)?;
+        let final_url = response.url().clone();
+        validate_url(final_url.as_str())?;
+        let status = response.status();
+        if !status.is_success() {
+            let error_body = read_error_body(&mut response).await;
+            return Err(SsrfError::HttpStatus {
+                status: status.as_u16(),
+                body: error_body,
+            });
+        }
+        let response_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let response_body = read_body_limited(&mut response, self.max_body_bytes).await?;
+        Ok(FetchedPage {
+            url: final_url.to_string(),
+            content_type: response_type,
+            body: response_body,
+        })
+    }
+
     /// `PUT` JSON kèm `Authorization: Bearer` (M37 — sửa bài đã đăng, ví dụ
     /// `PUT /youtube/v3/videos?part=snippet`). Mọi bảo đảm của [`Self::post_bearer`
     /// ] giữ nguyên: URL qua [`validate_url`], resolver chống SSRF, redirect kiểm
@@ -1100,6 +1151,65 @@ mod tests {
             .unwrap();
         assert_eq!(page.body, br#"{"id":"vid-1"}"#);
         assert_eq!(page.content_type.as_deref(), Some("application/json"));
+    }
+
+    /// PUT kèm Content-Range (TikTok FILE_UPLOAD) — header được gửi đúng tổng
+    /// số byte của body, response đọc được.
+    #[tokio::test]
+    async fn put_bearer_binary_with_range_sends_content_range() {
+        let server = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/upload/session-2"))
+            .and(header("authorization", "Bearer tok-en-test"))
+            .and(header("content-type", "video/mp4"))
+            .and(header("content-range", "bytes 0-3/4"))
+            .and(body_bytes(vec![1, 2, 3, 4]))
+            .respond_with(ResponseTemplate::new(201).set_body_string(""))
+            .mount(&server)
+            .await;
+        let client =
+            SafeHttpClient::for_test(*server.address(), Duration::from_secs(2), 1024).unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let page = client
+            .put_bearer_binary_with_range(
+                "http://public.test/upload/session-2",
+                vec![1, 2, 3, 4],
+                "video/mp4",
+                &token,
+            )
+            .await
+            .unwrap();
+        assert!(page.body.is_empty(), "TikTok trả 201 body rỗng");
+    }
+
+    /// PUT kèm Content-Range tới URL private (caller bị lừa) vẫn bị chặn.
+    #[tokio::test]
+    async fn put_bearer_binary_with_range_rejects_private_target() {
+        let client = SafeHttpClient::for_test(
+            SocketAddr::from(([127, 0, 0, 1], 9)),
+            Duration::from_secs(2),
+            1024,
+        )
+        .unwrap();
+        let token = SecretString::from("tok-en-test");
+
+        let error = client
+            .put_bearer_binary_with_range(
+                "http://127.0.0.1:8080/upload",
+                vec![],
+                "video/mp4",
+                &token,
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                SsrfError::BlockedTarget { .. } | SsrfError::MissingHost
+            ),
+            "{error:?}"
+        );
     }
 
     /// PUT tới URL private (caller bị lừa) vẫn bị chặn tại validate_url.
