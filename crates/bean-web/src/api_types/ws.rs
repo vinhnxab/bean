@@ -196,6 +196,11 @@ pub struct PendingConfirm {
     pub timeout_seconds: u32,
     /// Role của agent đang chờ duyệt; `null` khi RBAC tắt.
     pub role: Option<String>,
+    /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận, theo ngôn ngữ
+    /// hệ thống. Chỉ để hiển thị; `null`/vắng khi model không viết.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub purpose: Option<String>,
 }
 
 /// Ảnh đính kèm `ClientMsg::Start` (gửi ảnh từ chat).
@@ -312,6 +317,10 @@ pub enum ServerMsg {
         timeout_seconds: u32,
         /// Role của agent đang chờ duyệt; `null` khi RBAC tắt.
         role: Option<String>,
+        /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        purpose: Option<String>,
     },
     ConfirmResolved {
         confirm_id: String,

@@ -148,6 +148,10 @@ pub enum RunEvent {
         /// gắn đúng agent cho hành động đang chờ, kể cả khi người dùng mới mở
         /// app giữa chừng và chỉ nhận `Sync` chứ không có sự kiện nào.
         role: Option<String>,
+        /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận, theo ngôn ngữ
+        /// hệ thống. Chỉ để hiển thị — KHÔNG phải rào chắn an toàn; prompt nguyên văn
+        /// vẫn phải hiện kèm. `None` khi model không viết.
+        purpose: Option<String>,
     },
     /// Một confirm đã được phân giải đúng một lần.
     ConfirmResolved {

@@ -53,6 +53,9 @@ pub struct ConfirmAsk<'a> {
     /// ghi đè bằng role khai báo của mình — với agent con, role luôn là tên
     /// `[[roles]]` hợp lệ nên được ghi đè kể cả khi RBAC tắt.
     pub role: Option<&'a str>,
+    /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận — đã tách khỏi args
+    /// ở `run_tool_call`. `None` khi model không viết; chỉ để hiển thị, không phải rào chắn.
+    pub purpose: Option<&'a str>,
 }
 
 /// Giao diện nhập/xuất của vòng lặp agent.

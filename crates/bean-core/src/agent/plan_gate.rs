@@ -146,6 +146,8 @@ impl<'a> Agent<'a> {
                 allow_in_project: false,
                 timeout: CONFIRM_TIMEOUT,
                 role,
+                // Duyệt kế hoạch có thẻ riêng (PlanCard) — không dùng purpose của tool.
+                purpose: None,
             })
             .await;
         let actor = io.decision_actor();

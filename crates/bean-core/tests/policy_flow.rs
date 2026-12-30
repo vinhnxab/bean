@@ -73,10 +73,14 @@ impl std::fmt::Debug for FlexTool {
 
 /// `RunIo` ghi lại các lần `confirm` (prompt + allow_in_session + allow_in_project),
 /// trả quyết định đặt sẵn.
+/// Bản ghi một lần `confirm`: (prompt, allow_in_session, allow_in_project, purpose)
+/// — D50.1 thêm purpose.
+type ConfirmRecord = (String, bool, bool, Option<String>);
+
 struct SpyIo {
     cancel: CancellationToken,
     decision: Option<Decision>,
-    confirms: Arc<std::sync::Mutex<Vec<(String, bool, bool)>>>,
+    confirms: Arc<std::sync::Mutex<Vec<ConfirmRecord>>>,
 }
 
 impl Clone for SpyIo {
@@ -97,7 +101,7 @@ impl SpyIo {
             confirms: Arc::new(std::sync::Mutex::new(Vec::new())),
         }
     }
-    fn confirms(&self) -> Vec<(String, bool, bool)> {
+    fn confirms(&self) -> Vec<ConfirmRecord> {
         self.confirms.lock().unwrap().clone()
     }
 }
@@ -112,6 +116,7 @@ impl RunIo for SpyIo {
             ask.prompt.to_string(),
             ask.allow_in_session,
             ask.allow_in_project,
+            ask.purpose.map(str::to_string),
         ));
         self.decision
     }
@@ -299,7 +304,10 @@ async fn dangerous_never_offers_session_option() {
     let confirms = io.confirms();
     // Không bao giờ bỏ qua confirm, không lần nào offer "trong phiên"/"project".
     assert_eq!(confirms.len(), 2, "{confirms:?}");
-    assert!(confirms.iter().all(|(_, allow, _)| !*allow), "{confirms:?}");
+    assert!(
+        confirms.iter().all(|(_, allow, _, _)| !*allow),
+        "{confirms:?}"
+    );
 }
 
 /// 4. Deny-list (lớp phụ, mục 15.3): `rm -rf /` khớp mẫu → không bao giờ được
@@ -337,7 +345,10 @@ async fn denylist_blocks_session_allow_for_shell() {
     let confirms = io.confirms();
     // Dù đã allow: deny-list khiến cả hai lần đều hỏi, không offer tuỳ chọn nào.
     assert_eq!(confirms.len(), 2, "{confirms:?}");
-    assert!(confirms.iter().all(|(_, allow, _)| !*allow), "{confirms:?}");
+    assert!(
+        confirms.iter().all(|(_, allow, _, _)| !*allow),
+        "{confirms:?}"
+    );
     assert!(
         confirms[0].0.contains("deny-list"),
         "prompt phải kèm cảnh báo deny-list: {}",
@@ -459,7 +470,9 @@ async fn allow_in_project_never_applies_to_dangerous() {
     let confirms = io.confirms();
     assert_eq!(confirms.len(), 2, "Dangerous vẫn hỏi mỗi lần: {confirms:?}");
     assert!(
-        confirms.iter().all(|(_, _, allow_project)| !*allow_project),
+        confirms
+            .iter()
+            .all(|(_, _, allow_project, _)| !*allow_project),
         "không được offer nút project cho Dangerous: {confirms:?}"
     );
 }
@@ -503,12 +516,100 @@ async fn allow_in_project_never_applies_to_denylist() {
     let confirms = io.confirms();
     assert_eq!(confirms.len(), 2, "deny-list vẫn hỏi mỗi lần: {confirms:?}");
     assert!(
-        confirms.iter().all(|(_, _, allow_project)| !*allow_project),
+        confirms
+            .iter()
+            .all(|(_, _, allow_project, _)| !*allow_project),
         "deny-list không được offer nút project: {confirms:?}"
     );
     assert!(
         confirms[0].0.contains("deny-list"),
         "prompt phải kèm cảnh báo deny-list: {}",
         confirms[0].0
+    );
+}
+
+/// (D50.1) Model gửi `purpose` trong args: `ConfirmAsk` phải mang giải thích đó,
+/// còn args tới tool (kể cả `deny_unknown_fields`) phải đã sạch trường `purpose`.
+#[tokio::test]
+async fn purpose_extracted_before_confirm_and_exec() {
+    /// Tool mô phỏng `deny_unknown_fields` — nhận đủ args là fail.
+    struct StrictTool;
+    #[async_trait]
+    impl Tool for StrictTool {
+        fn spec(&self) -> ToolSpec {
+            ToolSpec::new(
+                "strict_tool",
+                "tool test",
+                serde_json::json!({"type": "object", "additionalProperties": false}),
+            )
+        }
+        fn risk(&self, _args: &serde_json::Value) -> Risk {
+            Risk::Confirm
+        }
+        async fn call(&self, _ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
+            if args.get("purpose").is_some() {
+                return Err(ToolError::InvalidArgs("purpose rò vào tool".into()));
+            }
+            Ok("ok".into())
+        }
+    }
+    impl std::fmt::Debug for StrictTool {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("StrictTool")
+        }
+    }
+
+    let (_dir, reg) = registry_with(vec![Arc::new(StrictTool)]);
+    let io = SpyIo::new(Some(Decision::Allow));
+    let policy = Arc::new(SessionPolicy::new());
+    let mut call_args = serde_json::json!({"path": "a.txt"});
+    call_args["purpose"] = serde_json::json!("Ghi file a.txt vào workspace để lưu kết quả.");
+    let out = turn_with(
+        vec![
+            tool_resp(vec![ToolCall::new("c1", "strict_tool", call_args)]),
+            LlmResponse::text_only("xong"),
+        ],
+        &reg,
+        &io,
+        policy,
+    )
+    .await
+    .unwrap();
+    assert_eq!(out, "xong");
+    let confirms = io.confirms();
+    assert_eq!(confirms.len(), 1, "{confirms:?}");
+    assert_eq!(
+        confirms[0].3.as_deref(),
+        Some("Ghi file a.txt vào workspace để lưu kết quả."),
+        "ConfirmAsk phải mang purpose do model viết"
+    );
+}
+
+/// (D50.1) Không có `purpose` trong args ⇒ `ConfirmAsk.purpose` là `None`, tool vẫn chạy.
+#[tokio::test]
+async fn purpose_absent_is_none() {
+    let (_dir, reg) = registry_with(vec![Arc::new(FlexTool {
+        name: "write_file",
+        risk: Risk::Confirm,
+        output: "đã ghi",
+    })]);
+    let io = SpyIo::new(Some(Decision::Allow));
+    let policy = Arc::new(SessionPolicy::new());
+    turn_with(
+        vec![
+            tool_resp(vec![call("c1", "write_file")]),
+            LlmResponse::text_only("xong"),
+        ],
+        &reg,
+        &io,
+        policy,
+    )
+    .await
+    .unwrap();
+    let confirms = io.confirms();
+    assert_eq!(confirms.len(), 1);
+    assert!(
+        confirms[0].3.is_none(),
+        "thiếu purpose ⇒ None: {confirms:?}"
     );
 }

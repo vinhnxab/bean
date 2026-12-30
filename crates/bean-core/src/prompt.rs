@@ -51,11 +51,20 @@ pub fn system_prompt(
     voice: bool,
     plan_mode: bool,
 ) -> String {
+    // (D50.1) Ngôn ngữ của trường `purpose`: theo cấu hình nếu đặt, không thì theo
+    // ngôn ngữ model đang trả lời.
+    let purpose_language = match config.language {
+        Some(language) => format!("in {}", language.prompt_name()),
+        None => "in the same language you reply to the user in".to_string(),
+    };
     let mut prompt = format!(
         r#"You are {name}, a personal AI assistant running on the user's own machine.
 
 # Principles
 - Reply in the same language the user writes in.
+- Every tool call accepts an optional `purpose` argument: one short plain-language sentence
+  describing what the action will do, shown on the user's confirmation card. Describe the intent,
+  never repeat the raw arguments. Write it {purpose_language}.
 - Prefer taking action with tools over describing what you would do.
 - For multi-step tasks, briefly state your plan, then execute step by step.
 - If a tool call fails, read the error, adjust, and retry a different way. Do not repeat an identical failing call.
@@ -414,6 +423,46 @@ mod tests {
         assert!(
             !line.contains("./workspace)"),
             "không được sót lại dạng tương đối: `{line}`"
+        );
+    }
+
+    /// (D50.1) Prompt phải hướng dẫn model viết `purpose` cho thẻ xác nhận.
+    #[test]
+    fn prompt_mentions_purpose_argument() {
+        let prompt = prompt_for("");
+        assert!(prompt.contains("`purpose` argument"), "{prompt}");
+        assert!(prompt.contains("confirmation card"), "{prompt}");
+    }
+
+    /// (D50.1) `[agent].language = "vi"` ⇒ purpose viết tiếng Việt theo cấu hình.
+    #[test]
+    fn purpose_language_follows_config_vi() {
+        let config = AgentConfig {
+            language: Some(bean_types::config::AgentLanguage::Vi),
+            ..AgentConfig::default()
+        };
+        let prompt = system_prompt(&config, "", "", "", "", false, false);
+        assert!(prompt.contains("Write it in Vietnamese."), "{prompt}");
+    }
+
+    /// (D50.1) `[agent].language = "en"` ⇒ purpose viết tiếng Anh theo cấu hình.
+    #[test]
+    fn purpose_language_follows_config_en() {
+        let config = AgentConfig {
+            language: Some(bean_types::config::AgentLanguage::En),
+            ..AgentConfig::default()
+        };
+        let prompt = system_prompt(&config, "", "", "", "", false, false);
+        assert!(prompt.contains("Write it in English."), "{prompt}");
+    }
+
+    /// (D50.1) Không đặt `language` ⇒ purpose theo ngôn ngữ model đang trả lời.
+    #[test]
+    fn purpose_language_defaults_to_reply_language() {
+        let prompt = prompt_for("");
+        assert!(
+            prompt.contains("Write it in the same language you reply to the user in."),
+            "{prompt}"
         );
     }
 }

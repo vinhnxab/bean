@@ -15,7 +15,11 @@ allow_project_option: boolean, timeout_seconds: number,
 /**
  * Role của agent đang chờ duyệt; `null` khi RBAC tắt.
  */
-role: string | null, } | { "type": "confirm_resolved", confirm_id: string, outcome: string, } | { "type": "final", session_id: number, run_id: string, message_id: number, 
+role: string | null, 
+/**
+ * (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận.
+ */
+purpose?: string, } | { "type": "confirm_resolved", confirm_id: string, outcome: string, } | { "type": "final", session_id: number, run_id: string, message_id: number, 
 /**
  * (M27) Văn bản câu trả lời cuối — client dùng để gọi TTS khi lượt là voice.
  */

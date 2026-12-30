@@ -48,6 +48,17 @@ pub(super) fn args_preview(args: &serde_json::Value) -> String {
     }
 }
 
+/// (D50.1) Tách `purpose` khỏi args của tool call trước khi dùng args cho bất kỳ
+/// việc gì. `purpose` là **meta do model viết** cho thẻ xác nhận, không phải tham số:
+/// nếu để lại thì (1) deserialize văng `deny_unknown_fields`, (2) `hash_args` chống
+/// lặp tính cả chữ purpose — mỗi call một chữ khác nhau nên găng chống lặp vô dụng.
+/// Trả `Some` chỉ khi là chuỗi không rỗng sau trim.
+pub(super) fn take_purpose(args: &mut serde_json::Value) -> Option<String> {
+    // Delegate qua bean-tools (D50.1): một nguồn duy nhất — đường gọi tool MCP tự vệ
+    // cũng dùng cùng hàm nên hai phía không bao giờ lệch nhau.
+    bean_tools::take_purpose_value(args)
+}
+
 /// Vân tay tham số — khoá của sổ chống lặp `(tool, args)` (mục 6).
 pub(super) fn hash_args(args: &serde_json::Value) -> String {
     use std::collections::hash_map::DefaultHasher;

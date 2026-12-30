@@ -253,8 +253,11 @@ export function ConfirmCard({
   const statusClass = confirm.resolution === "allowed" ? "text-live" : resolved ? "text-ink-muted" : "";
   const collapsed = manualCollapsed ?? resolved;
   const firstPromptLine = confirm.prompt.split("\n")[0] ?? "";
-  // Tiêu đề giải thích hành động: nhãn theo tool khi biết, không thì tiêu đề chung.
-  const title = actionLabel(confirm.prompt, lang, t("confirm.title"));
+  // (D50.1) Tiêu đề giải thích hành động: ưu tiên `purpose` do model viết theo
+  // ngôn ngữ hệ thống; thu gọn khoảng trắng thừa. Thiếu thì rơi về nhãn suy từ
+  // tool (dictionary) — chỉ là dự phòng, không phải rào chắn an toàn.
+  const purpose = confirm.purpose?.trim().replace(/\s+/g, " ") ?? "";
+  const title = purpose.length > 0 ? purpose : actionLabel(confirm.prompt, lang, t("confirm.title"));
 
   function decide(decision: DecisionDto) {
     if (confirm.resolution !== "pending" || remaining === 0) return;

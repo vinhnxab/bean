@@ -28,6 +28,35 @@ use crate::workspace::WorkspaceFs;
 use bean_types::{Risk, ToolSpec};
 use std::borrow::Cow;
 
+/// (D50.1) Mô tả tham số `purpose` inject vào schema của MỌI tool: một dòng giải
+/// thích bằng ngôn ngữ tự nhiên cho thẻ xác nhận. Agent loop **tách** trường này
+/// khỏi args trước khi deserialize/despatch (`bean-core::agent::output::take_purpose`)
+/// nên tool không bao giờ thấy nó — kể cả tool dùng `deny_unknown_fields`.
+pub const PURPOSE_DESCRIPTION: &str = "One short plain-language sentence saying what this action will do, shown on the user's confirmation card. Write it in the same language you reply to the user in. Do not repeat the raw arguments; describe the intent.";
+
+/// Tách `purpose` khỏi args của một tool call (D50.1). Trả `Some(text)` khi model
+/// gửi chuỗi không rỗng; `None` khi thiếu/không phải chuỗi/rỗng. Gọi ở **agent loop**
+/// trước mọi dùng args tiếp theo (risk, hash, confirm, exec) — tool không bao giờ thấy
+/// trường này, kể cả tool dùng `deny_unknown_fields`.
+#[must_use]
+pub fn take_purpose_value(args: &mut Value) -> Option<String> {
+    let object = args.as_object_mut()?;
+    let value = object.remove("purpose")?;
+    let text = value.as_str()?.trim().to_string();
+    if text.is_empty() { None } else { Some(text) }
+}
+
+/// Thêm trường `purpose` (optional) vào `properties` của schema tham số.
+/// Không đụng `required` — purpose luôn tuỳ chọn; thiếu thì UI rơi về nhãn dự phòng.
+pub fn inject_purpose_arg(schema: &mut Value) {
+    if let Some(props) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        props.insert(
+            "purpose".to_string(),
+            serde_json::json!({ "type": "string", "description": PURPOSE_DESCRIPTION }),
+        );
+    }
+}
+
 /// Sinh [`ToolSpec`] từ struct tham số `P: JsonSchema` (D6.10: schema giữ thô, provider
 /// chịu trách nhiệm chuẩn hoá `$defs`/`$ref` trước khi gửi API).
 ///
@@ -38,7 +67,8 @@ pub fn typed_spec<P: JsonSchema>(name: &str) -> ToolSpec {
     let schema = schemars::schema_for!(P);
     // Serialize của `Schema` (bọc `serde_json::Value`) không thể thất bại trong thực tế;
     // vẫn dùng fallback để không vi phạm quy tắc "không unwrap" (mục 0.8).
-    let value = serde_json::to_value(&schema).unwrap_or_else(|_| serde_json::json!({}));
+    let mut value = serde_json::to_value(&schema).unwrap_or_else(|_| serde_json::json!({}));
+    inject_purpose_arg(&mut value);
     let description = value
         .get("description")
         .and_then(Value::as_str)
@@ -292,5 +322,69 @@ where
             &output,
             crate::untrusted::MAX_WRAPPED_OUTPUT_CHARS,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    /// (D50.1) `typed_spec` phải inject tham số `purpose` (optional) vào schema —
+    /// model đọc được mô tả để viết giải thích cho thẻ xác nhận.
+    #[test]
+    fn typed_spec_injects_purpose_property() {
+        #[derive(JsonSchema)]
+        #[allow(dead_code)]
+        struct Params {
+            /// Đường dẫn file.
+            path: String,
+        }
+        let spec = typed_spec::<Params>("test_tool");
+        let purpose = spec
+            .parameters
+            .get("properties")
+            .and_then(|props| props.get("purpose"))
+            .expect("schema phải có properties.purpose");
+        assert_eq!(purpose.get("type").and_then(Value::as_str), Some("string"));
+        assert!(
+            !purpose
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .is_empty(),
+            "purpose phải có description cho model: {purpose}"
+        );
+        // Không đụng `required` — purpose luôn tuỳ chọn.
+        let required = spec
+            .parameters
+            .get("required")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            !required.iter().any(|v| v == "purpose"),
+            "purpose không được nằm trong required: {required:?}"
+        );
+    }
+
+    /// (D50.1) `take_purpose_value`: tách chuỗi, trim, bỏ qua rỗng/giá trị lạ.
+    #[test]
+    fn take_purpose_value_extracts_and_cleans() {
+        let mut args = serde_json::json!({"path": "a.txt", "purpose": "  Ghi file.  "});
+        assert_eq!(take_purpose_value(&mut args).as_deref(), Some("Ghi file."));
+        assert_eq!(args, serde_json::json!({"path": "a.txt"}));
+        // Rỗng ⇒ None, nhưng vẫn bị remove khỏi args.
+        let mut args = serde_json::json!({"purpose": "   "});
+        assert!(take_purpose_value(&mut args).is_none());
+        assert!(args.get("purpose").is_none());
+        // Không phải chuỗi ⇒ None, vẫn remove.
+        let mut args = serde_json::json!({"purpose": 42});
+        assert!(take_purpose_value(&mut args).is_none());
+        assert!(args.get("purpose").is_none());
+        // Không có purpose.
+        let mut args = serde_json::json!({});
+        assert!(take_purpose_value(&mut args).is_none());
     }
 }

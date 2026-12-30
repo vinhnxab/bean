@@ -92,7 +92,7 @@ mod validators;
 mod voice;
 mod voice_state;
 
-pub use agent::{AgentConfig, DataConfig, ProjectConfig, RoleConfig};
+pub use agent::{AgentConfig, AgentLanguage, DataConfig, ProjectConfig, RoleConfig};
 pub use channels::{TelegramConfig, WebConfig};
 pub use crm::{CrmConfig, CrmRemindersConfig};
 pub use enums::{

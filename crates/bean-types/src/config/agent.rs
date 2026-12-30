@@ -30,6 +30,11 @@ pub struct AgentConfig {
     /// (lộ trình chất lượng mục 5a). Tool `Confirm`/`Dangerous` vẫn tuần tự —
     /// mỗi xác nhận phải hiện riêng cho người dùng.
     pub parallel_safe_tools: bool,
+    /// (D50.1) Ngôn ngữ hệ thống: model viết trường `purpose` của tool call theo
+    /// ngôn ngữ này. `None` = tự theo ngôn ngữ model đang trả lời người dùng.
+    /// Chỉ nhận `"vi"` | `"en"` — serde từ chối giá trị khác lúc parse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<AgentLanguage>,
     /// Map `user_id` (`telegram:<id>`, `web:admin`, `cli:local`) → tên role (M21.3).
     ///
     /// User **không** có trong map này dùng role mặc định
@@ -50,7 +55,30 @@ impl Default for AgentConfig {
             timezone: "Asia/Ho_Chi_Minh".to_string(),
             allowed_users: vec!["web:admin".to_string(), "cli:local".to_string()],
             parallel_safe_tools: true,
+            language: None,
             user_roles: BTreeMap::new(),
+        }
+    }
+}
+
+/// (D50.1) Ngôn ngữ hệ thống của Bean.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentLanguage {
+    /// Tiếng Việt — ngôn ngữ mặc định của UI (mục 12.1).
+    #[default]
+    Vi,
+    /// Tiếng Anh.
+    En,
+}
+
+impl AgentLanguage {
+    /// Tên ngôn ngữ bằng tiếng Anh, dùng trong system prompt (prompt viết tiếng Anh).
+    #[must_use]
+    pub fn prompt_name(self) -> &'static str {
+        match self {
+            Self::Vi => "Vietnamese",
+            Self::En => "English",
         }
     }
 }

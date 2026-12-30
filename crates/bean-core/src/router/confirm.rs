@@ -57,6 +57,8 @@ pub(super) struct ConfirmRequest {
     /// trường này vì run agent con không nằm trong hàng đợi — tra theo `run_id` của
     /// Manager sẽ trả sai role của cha (admin) thay vì role của agent con.
     pub role: Option<String>,
+    /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận.
+    pub purpose: Option<String>,
 }
 
 /// Bản chốt của một confirm đã rời sổ (duyệt / từ chối / hết hạn / run kết thúc).
@@ -109,6 +111,8 @@ pub(super) struct Announce {
     pub timeout_seconds: u32,
     /// Role của agent đang chờ duyệt (HUB cần nó để gắn về đúng agent).
     pub role: Option<String>,
+    /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận.
+    pub purpose: Option<String>,
 }
 
 /// Toàn bộ quy tắc của máy trạng thái xác nhận.
@@ -136,6 +140,7 @@ impl ConfirmRegistry {
             actor,
             requested_timeout,
             role,
+            purpose,
         } = request;
         let confirm_id = new_confirm_id()?;
         let (sender, receiver) = oneshot::channel();
@@ -161,6 +166,7 @@ impl ConfirmRegistry {
                 allow_project_option,
                 timeout_seconds,
                 role: role.clone(),
+                purpose: purpose.clone(),
                 requested_at: requested_at.to_string(),
                 sender,
             },
@@ -175,6 +181,7 @@ impl ConfirmRegistry {
             allow_project_option,
             timeout_seconds,
             role,
+            purpose,
         };
         Ok((receiver, announce))
     }
@@ -284,6 +291,7 @@ impl ConfirmRegistry {
                 allow_project_option: pending.allow_project_option,
                 timeout_seconds: pending.timeout_seconds,
                 role: pending.role.clone(),
+                purpose: pending.purpose.clone(),
             })
             .collect()
     }

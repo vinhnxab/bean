@@ -333,3 +333,50 @@ describe("ConfirmCard", () => {
     expect(screen.queryByRole("button", { name: "Allow for this session" })).not.toBeInTheDocument();
   });
 });
+
+describe("ConfirmCard purpose (D50.1)", () => {
+  it("ưu tiên purpose do model viết làm tiêu đề, thay nhãn theo tool", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({
+            prompt: "run_shell command=ls -la; timeout_seconds=30",
+            purpose: "Liệt kê file trong thư mục để xem cấu trúc dự án.",
+          })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByText("Liệt kê file trong thư mục để xem cấu trúc dự án.")).toBeInTheDocument();
+    // Nhãn suy từ dictionary không còn xuất hiện khi có purpose.
+    expect(screen.queryByText(/List files/)).not.toBeInTheDocument();
+  });
+
+  it("thu gọn khoảng trắng thừa trong purpose", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ purpose: "Ghi   file\n  cấu hình." })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByText("Ghi file cấu hình.")).toBeInTheDocument();
+  });
+
+  it("không có purpose thì rơi về nhãn theo tool như trước", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ prompt: "write_file path=ghi-chu.md" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    // Nhãn write_file theo dictionary tiếng Anh.
+    expect(screen.getByText(/Write/)).toBeInTheDocument();
+  });
+});

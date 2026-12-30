@@ -99,7 +99,9 @@ struct PendingConfirm {
     risk: Risk,
     allow_session_option: bool,
     /// Có được nhận tuỳ chọn "Luôn cho phép (project)" không (D32).
-    allow_project_option: bool,
+    pub allow_project_option: bool,
+    /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận.
+    pub purpose: Option<String>,
     timeout_seconds: u32,
     /// Role sở hữu run đang chờ duyệt; dùng để HUB gắn hàng đời duyệt về đúng agent.
     role: Option<String>,

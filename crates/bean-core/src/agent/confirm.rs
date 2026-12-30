@@ -38,6 +38,8 @@ pub(crate) struct PolicyDecisionCtx<'a> {
     pub project: &'a str,
     pub io: &'a dyn RunIo,
     pub cancel: &'a CancellationToken,
+    /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận.
+    pub purpose: Option<String>,
     pub args_preview: &'a str,
     pub audit_log: Option<&'a Arc<AuditLog>>,
     pub untrusted_seen: bool,
@@ -68,6 +70,7 @@ pub(super) async fn handle_policy_decision(
         project,
         io,
         cancel,
+        purpose,
         args_preview,
         audit_log,
         untrusted_seen,
@@ -130,6 +133,7 @@ pub(super) async fn handle_policy_decision(
                     allow_in_project,
                     timeout: CONFIRM_TIMEOUT,
                     role: rbac_role,
+                    purpose: purpose.as_deref(),
                 })
                 .await
             };

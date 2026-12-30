@@ -8,6 +8,7 @@ use super::config::{McpError, McpTimeouts, SecretLookup, effective_call_timeout}
 use super::connection::McpConnection;
 use super::tool::McpTool;
 use crate::ToolRegistry;
+use crate::typed::inject_purpose_arg;
 
 /// Quản lý các kết nối MCP cần đóng tường minh khi Bean thoát.
 #[derive(Debug, Default)]
@@ -103,7 +104,10 @@ impl McpRuntime {
                 .collect::<Vec<String>>(),
         );
         for definition in definitions {
-            let parameters = definition.schema_as_json_value();
+            // (D50.1) Inject `purpose` vào schema tool MCP như tool nội bộ — model viết
+            // giải thích cho thẻ xác nhận; agent loop tách trường này trước khi call.
+            let mut parameters = definition.schema_as_json_value();
+            inject_purpose_arg(&mut parameters);
             let remote_name = definition.name.into_owned();
             let exposed_name = format!("mcp__{}__{}", server.name, remote_name);
             let description = definition

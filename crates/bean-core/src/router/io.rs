@@ -120,6 +120,7 @@ impl RunIo for RouterIo {
                 actor: self.user_id.clone(),
                 requested_timeout: ask.timeout,
                 role: ask.role.map(str::to_string),
+                purpose: ask.purpose.map(str::to_string),
             })
             .ok()?;
         let effective_timeout = ask.timeout.min(router.inner.options.confirm_timeout);

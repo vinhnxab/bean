@@ -6,7 +6,7 @@ use super::confirm::{ConfirmAction, PolicyDecisionCtx, handle_policy_decision};
 use super::exec::ExecResult;
 use super::exec::ensure_run_checkpoint;
 use super::hooks::{HookPayload, truncate_hook_output};
-use super::output::{args_preview, hash_args, truncate_output};
+use super::output::{args_preview, hash_args, take_purpose, truncate_output};
 use super::*;
 
 impl<'a> Agent<'a> {
@@ -38,6 +38,17 @@ impl<'a> Agent<'a> {
         let channel = turn.channel;
         let permissions = turn.permissions;
         let project = turn.project;
+
+        // (D50.1) Tách `purpose` khỏi args TRƯỚC mọi dùng tiếp (risk, preview, hash,
+        // confirm, exec) — chi tiết trong [`take_purpose`]. Shadow `call` để mọi dòng
+        // dưới dùng bản args đã sạch, không sót chỗ nào đọc `call.args` thô.
+        let mut args = call.args.clone();
+        let purpose = take_purpose(&mut args);
+        let call = ToolCall {
+            id: call.id.clone(),
+            name: call.name.clone(),
+            args,
+        };
 
         // (M21.5) **Chốt chặn thứ hai ở tầng thực thi.** Lọc ở `specs_visible_to` đã ngăn
         // model *thấy* tool ngoài quyền, nhưng `args` là JSON không tin cậy: nội dung
@@ -143,12 +154,12 @@ impl<'a> Agent<'a> {
         // (D30) Plan mode — chốt chặn kế hoạch: interception lời xin duyệt + gate
         // tool ghi khi kế hoạch chưa được duyệt (chi tiết `agent/plan_gate`).
         if self
-            .intercept_plan_approval(turn, state, call, risk)
+            .intercept_plan_approval(turn, state, &call, risk)
             .await?
         {
             return Ok(());
         }
-        if self.enforce_plan_gate(turn, state, call, risk).await? {
+        if self.enforce_plan_gate(turn, state, &call, risk).await? {
             return Ok(());
         }
 
@@ -159,7 +170,7 @@ impl<'a> Agent<'a> {
         // nhật tức thì; đồng thời ghi lại kế hoạch gần nhất — `request_plan_approval`
         // dựng prompt từ đây, không tin tham số model gửi kèm lời xin duyệt
         // (chi tiết `agent/plan_gate::record_plan`).
-        super::plan_gate::record_plan(io.as_ref(), state, call).await;
+        super::plan_gate::record_plan(io.as_ref(), state, &call).await;
 
         if cancel.is_cancelled() {
             append_run_message(
@@ -332,7 +343,7 @@ impl<'a> Agent<'a> {
         // một lần ở cuối khối (trừ nhánh deny `continue` — ghi ngay trong nhánh).
         let mut audit = entry_now(session.get(), channel, &call.name, &call.args);
         let policy_ctx = PolicyDecisionCtx {
-            call,
+            call: &call,
             tool: tool.as_deref(),
             workspace: ctx.workspace.as_ref(),
             state,
@@ -342,6 +353,7 @@ impl<'a> Agent<'a> {
             project,
             io: io.as_ref(),
             cancel,
+            purpose: purpose.clone(),
             args_preview: &args_preview,
             audit_log: audit_log.as_ref(),
             untrusted_seen: state.untrusted_seen.load(Ordering::SeqCst),
@@ -406,7 +418,7 @@ impl<'a> Agent<'a> {
         let exec_result = exec::run_with_timeout(
             registry,
             &ctx,
-            call,
+            &call,
             config.security.tool_timeout_seconds,
             cancel,
         )

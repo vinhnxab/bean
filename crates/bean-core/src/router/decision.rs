@@ -181,6 +181,7 @@ impl Router {
             allow_project_option: announce.allow_project_option,
             timeout_seconds: announce.timeout_seconds,
             role: announce.role,
+            purpose: announce.purpose,
         });
         Ok((announce.confirm_id, receiver))
     }

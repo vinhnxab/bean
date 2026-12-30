@@ -12,4 +12,9 @@ allow_project_option: boolean, timeout_seconds: number,
 /**
  * Role của agent đang chờ duyệt; `null` khi RBAC tắt.
  */
-role: string | null, };
+role: string | null, 
+/**
+ * (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận, theo ngôn ngữ
+ * hệ thống. Chỉ để hiển thị; `null`/vắng khi model không viết.
+ */
+purpose?: string, };

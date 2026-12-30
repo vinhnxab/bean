@@ -47,7 +47,10 @@ pub use subagent::{SPAWN_AGENT_TOOL, SubagentReport, SubagentRequest, SubagentRu
 pub use system_status::{SystemSnapshot, SystemStatusSource, system_status};
 pub use text::{compile_regex, strip_terminal_escapes, truncate_chars};
 pub use tool::{Tool, ToolAccess, ToolOutput};
-pub use typed::{TypedTool, deserialize_params, typed_spec};
+pub use typed::{
+    PURPOSE_DESCRIPTION, TypedTool, deserialize_params, inject_purpose_arg, take_purpose_value,
+    typed_spec,
+};
 pub use untrusted::{
     CLOSE_TAG as UNTRUSTED_CLOSE_TAG, MAX_WRAPPED_OUTPUT_CHARS, OPEN_TAG as UNTRUSTED_OPEN_TAG,
     UntrustedFlag, contains_untrusted_block, escape_closing_tags, wrap as wrap_untrusted,

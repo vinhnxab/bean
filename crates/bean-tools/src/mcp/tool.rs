@@ -168,6 +168,10 @@ impl Tool for McpTool {
     }
 
     async fn call(&self, ctx: &ToolCtx, args: serde_json::Value) -> Result<String, ToolError> {
+        let mut args = args;
+        // (D50.1) `purpose` là meta cho thẻ xác nhận — không gửi lên server từ xa.
+        // Agent loop đã tách rồi, nhưng tool phải tự vệ (đường gọi khác vẫn sạch).
+        let _purpose = crate::take_purpose_value(&mut args);
         let serde_json::Value::Object(arguments) = args else {
             return Err(ToolError::InvalidArgs(format!(
                 "arguments phải là JSON object theo schema: {}",

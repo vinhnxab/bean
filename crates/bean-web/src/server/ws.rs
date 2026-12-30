@@ -372,6 +372,7 @@ fn sync_msg(router: &Router, config: &Config, user_id: &str) -> ServerMsg {
                 allow_project_option: item.allow_project_option,
                 timeout_seconds: item.timeout_seconds,
                 role: item.role,
+                purpose: item.purpose,
             })
             .collect(),
     }
@@ -496,6 +497,7 @@ fn map_run_event(event: RunEvent) -> Option<ServerMsg> {
             allow_project_option,
             timeout_seconds,
             role,
+            purpose,
         } => ServerMsg::ConfirmRequest {
             session_id: session_id.get(),
             run_id: run_id.as_str().into(),
@@ -510,6 +512,7 @@ fn map_run_event(event: RunEvent) -> Option<ServerMsg> {
             allow_project_option,
             timeout_seconds,
             role,
+            purpose,
         },
         RunEvent::ConfirmResolved {
             confirm_id,

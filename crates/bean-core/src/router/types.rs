@@ -443,6 +443,9 @@ pub struct PendingConfirmInfo {
     pub timeout_seconds: u32,
     /// Role của agent đang chờ duyệt; `None` khi RBAC tắt.
     pub role: Option<String>,
+    /// (D50.1) Giải thích một dòng do model viết cho thẻ xác nhận; `None` khi model
+    /// không viết. Chỉ để hiển thị — prompt nguyên văn vẫn đi kèm.
+    pub purpose: Option<String>,
 }
 
 /// Snapshot atomically đọc từ Router state.
