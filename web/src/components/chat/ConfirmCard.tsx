@@ -47,7 +47,7 @@ function findDiffStart(lines: string[]): number {
  * tĩnh; bản dịch đặt tại đây, tool lạ rơi về tiêu đề chung `confirm.title`.
  */
 const TOOL_LABELS: Record<string, Record<Lang, string>> = {
-  run_shell: { vi: "Chạy lệnh shell", en: "Run shell command" },
+  run_shell_bg: { vi: "Chạy lệnh shell nền", en: "Run background shell command" },
   write_file: { vi: "Ghi file", en: "Write file" },
   edit_file: { vi: "Sửa file", en: "Edit file" },
   apply_patch: { vi: "Áp dụng patch", en: "Apply patch" },
@@ -62,9 +62,136 @@ const TOOL_LABELS: Record<string, Record<Lang, string>> = {
   memory_save: { vi: "Lưu ghi nhớ dài hạn", en: "Save long-term memory" },
 };
 
+/**
+ * Nhãn mô tả chương trình chính của lệnh shell (`RunShellParams.command`):
+ * tiêu đề giải thích theo việc lệnh SẼ làm gì, không chỉ "chạy lệnh shell".
+ * Đây là lớp gợi ý hiển thị — không ảnh hưởng quyết định risk/policy phía server.
+ */
+const SHELL_PROGRAM_LABELS: Record<string, Record<Lang, string>> = {
+  ls: { vi: "liệt kê file/thư mục", en: "list files and directories" },
+  cat: { vi: "xem nội dung file", en: "view file contents" },
+  head: { vi: "xem phần đầu file", en: "view the start of a file" },
+  tail: { vi: "xem phần cuối file", en: "view the end of a file" },
+  rm: { vi: "xoá file/thư mục", en: "delete files or directories" },
+  rmdir: { vi: "xoá thư mục rỗng", en: "remove an empty directory" },
+  mkdir: { vi: "tạo thư mục", en: "create a directory" },
+  cp: { vi: "sao chép file", en: "copy files" },
+  mv: { vi: "di chuyển/đổi tên file", en: "move or rename files" },
+  touch: { vi: "tạo file rỗng", en: "create an empty file" },
+  chmod: { vi: "đổi quyền truy cập file", en: "change file permissions" },
+  chown: { vi: "đổi chủ sở hữu file", en: "change file ownership" },
+  grep: { vi: "tìm kiếm trong file", en: "search inside files" },
+  rg: { vi: "tìm kiếm trong file", en: "search inside files" },
+  find: { vi: "tìm file theo điều kiện", en: "find files" },
+  fd: { vi: "tìm file theo tên", en: "find files by name" },
+  sed: { vi: "chỉnh sửa văn bản theo lô", en: "transform text streams" },
+  awk: { vi: "xử lý văn bản theo cột", en: "process columnar text" },
+  tar: { vi: "đóng gói/giải nén", en: "archive or extract files" },
+  zip: { vi: "nén file", en: "compress files" },
+  unzip: { vi: "giải nén file", en: "extract files" },
+  curl: { vi: "gọi HTTP request", en: "make an HTTP request" },
+  wget: { vi: "tải file từ web", en: "download a file from the web" },
+  ssh: { vi: "điều khiển máy qua mạng", en: "run commands on a remote host" },
+  scp: { vi: "copy file qua mạng", en: "copy files over the network" },
+  rsync: { vi: "đồng bộ file qua mạng", en: "synchronize files over the network" },
+  cargo: { vi: "biên dịch/kiểm thử dự án Rust", en: "build and test the Rust project" },
+  make: { vi: "chạy target trong Makefile", en: "run a Makefile target" },
+  pnpm: { vi: "chạy lệnh pnpm (Node)", en: "run a pnpm command" },
+  npm: { vi: "chạy lệnh npm (Node)", en: "run an npm command" },
+  npx: { vi: "chạy gói Node", en: "run a Node package" },
+  node: { vi: "chạy script Node.js", en: "run a Node.js script" },
+  python: { vi: "chạy script Python", en: "run a Python script" },
+  python3: { vi: "chạy script Python", en: "run a Python script" },
+  pip: { vi: "cài đặt gói Python", en: "install Python packages" },
+  pip3: { vi: "cài đặt gói Python", en: "install Python packages" },
+  docker: { vi: "điều khiển container", en: "manage containers" },
+  podman: { vi: "điều khiển container", en: "manage containers" },
+  systemctl: { vi: "quản lý dịch vụ hệ thống", en: "manage system services" },
+  journalctl: { vi: "xem log hệ thống", en: "view system logs" },
+  ps: { vi: "xem tiến trình đang chạy", en: "list running processes" },
+  top: { vi: "xem tiến trình và tài nguyên", en: "inspect processes and resources" },
+  df: { vi: "xem dung lượng đĩa", en: "check disk usage" },
+  du: { vi: "đo kích thước thư mục", en: "measure directory sizes" },
+  free: { vi: "xem bộ nhớ trống", en: "check memory usage" },
+  kill: { vi: "kết thúc tiến trình", en: "terminate a process" },
+  pkill: { vi: "kết thúc tiến trình", en: "terminate processes" },
+};
+
+/**
+ * Subcommand phổ biến của `git` — thao tác được duyệt thường nhất nên tách một
+ * tầng mô tả riêng (vd. `git status` khác `git push` về bản chất hành động).
+ * Chỉ heuristic hiển thị; lệnh không nhận diện được rơi về nhãn "git" chung.
+ */
+const GIT_SUB_LABELS: Record<string, Record<Lang, string>> = {
+  status: { vi: "xem trạng thái thay đổi", en: "show working tree status" },
+  log: { vi: "xem lịch sử commit", en: "show commit history" },
+  diff: { vi: "so sánh thay đổi", en: "show changes" },
+  show: { vi: "xem chi tiết một commit", en: "inspect a commit" },
+  branch: { vi: "quản lý nhánh", en: "manage branches" },
+  add: { vi: "đưa thay đổi vào staged", en: "stage changes" },
+  commit: { vi: "ghi commit", en: "record a commit" },
+  push: { vi: "đẩy commit lên remote", en: "push commits to the remote" },
+  pull: { vi: "kéo thay đổi từ remote", en: "pull from the remote" },
+  fetch: { vi: "tải dữ liệu từ remote", en: "fetch from the remote" },
+  checkout: { vi: "chuyển nhánh", en: "switch branches" },
+  switch: { vi: "chuyển nhánh", en: "switch branches" },
+  merge: { vi: "gộp nhánh", en: "merge a branch" },
+  rebase: { vi: "viết lại lịch sử commit", en: "rebase commits" },
+  stash: { vi: "cất tạm thay đổi", en: "stash changes" },
+  tag: { vi: "quản lý tag", en: "manage tags" },
+  clone: { vi: "tải repository về máy", en: "clone a repository" },
+  init: { vi: "khởi tạo repository", en: "initialize a repository" },
+};
+
+const SHELL_RUN_LABEL: Record<Lang, string> = {
+  vi: "Chạy lệnh shell",
+  en: "Run shell command",
+};
+const GIT_RUN_LABEL: Record<Lang, string> = { vi: "Chạy lệnh git", en: "Run git command" };
+
 /** Dòng đầu của prompt luôn bắt đầu bằng tên tool (xem `build_confirm_prompt`). */
 function confirmTool(prompt: string): string {
   return (prompt.split("\n")[0] ?? "").trim().split(/\s+/)[0] ?? "";
+}
+
+/**
+ * Trích lệnh shell từ dòng đầu prompt: `args_preview` dựng `command=<giá trị>`
+ * (các tham số khác nối bằng `; ` — xem `bean-core/src/agent/output.rs`). Trim
+ * ngoặc kép mô model đôi khi bọc quanh giá trị.
+ */
+function shellCommand(prompt: string): string | null {
+  const firstLine = prompt.split("\n")[0] ?? "";
+  const match = firstLine.match(/command=([^;\n]+)/);
+  if (!match) return null;
+  const value = match[1].trim();
+  return value.length > 0 ? value.replace(/^"|"$/g, "") : null;
+}
+
+/**
+ * Nhãn tiêu đề cho tool shell: giải thích theo chương trình chính của lệnh
+ * (`git status` → "Chạy lệnh git — xem trạng thái thay đổi"). Chương trình lấy
+ * token đầu, đã lstrip đường dẫn; không nhận diện được thì hiện nguyên tên —
+ * vẫn hữu ích hơn nhãn chung, và không bao giờ bịa ý nghĩa.
+ */
+function shellActionLabel(prompt: string, lang: Lang): string {
+  const command = shellCommand(prompt);
+  if (!command) return SHELL_RUN_LABEL[lang];
+  const tokens = command.split(/\s+/);
+  const program = (tokens[0] ?? "").split("/").pop() ?? "";
+  if (program === "git") {
+    const sub = tokens[1] && !tokens[1].startsWith("-") ? (GIT_SUB_LABELS[tokens[1]]?.[lang] ?? null) : null;
+    return sub ? `${GIT_RUN_LABEL[lang]} — ${sub}` : GIT_RUN_LABEL[lang];
+  }
+  const phrase = SHELL_PROGRAM_LABELS[program]?.[lang];
+  if (phrase) return `${SHELL_RUN_LABEL[lang]} — ${phrase}`;
+  return program.length > 0 ? `${SHELL_RUN_LABEL[lang]} — ${program}` : SHELL_RUN_LABEL[lang];
+}
+
+/** Nhãn tiêu đề của thẻ xác nhận: tool thường → bản đồ; shell → đoán từ lệnh. */
+function actionLabel(prompt: string, lang: Lang, fallback: string): string {
+  const tool = confirmTool(prompt);
+  if (tool === "run_shell" || tool === "run_shell_bg") return shellActionLabel(prompt, lang);
+  return TOOL_LABELS[tool]?.[lang] ?? fallback;
 }
 
 export function ConfirmCard({
@@ -127,7 +254,7 @@ export function ConfirmCard({
   const collapsed = manualCollapsed ?? resolved;
   const firstPromptLine = confirm.prompt.split("\n")[0] ?? "";
   // Tiêu đề giải thích hành động: nhãn theo tool khi biết, không thì tiêu đề chung.
-  const actionLabel = TOOL_LABELS[confirmTool(confirm.prompt)]?.[lang] ?? t("confirm.title");
+  const title = actionLabel(confirm.prompt, lang, t("confirm.title"));
 
   function decide(decision: DecisionDto) {
     if (confirm.resolution !== "pending" || remaining === 0) return;
@@ -155,7 +282,7 @@ export function ConfirmCard({
               aria-hidden="true"
               className={`size-3.5 shrink-0 text-ink-muted transition-transform ${collapsed ? "-rotate-90" : ""}`}
             />
-            <span className="truncate">{actionLabel}</span>
+            <span className="truncate">{title}</span>
           </button>
         </h2>
         <span

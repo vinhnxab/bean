@@ -257,6 +257,66 @@ describe("ConfirmCard", () => {
     expect(screen.getByRole("button", { name: "Action confirmation required" })).toBeInTheDocument();
   });
 
+  it("run_shell đọc command= và giải thích theo chương trình chính", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ prompt: "run_shell command=ls -la; timeout_seconds=30" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Run shell command — list files and directories" }),
+    ).toBeInTheDocument();
+  });
+
+  it("run_shell với git đọc thêm subcommand", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ prompt: "run_shell command=git status --short" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Run git command — show working tree status" }),
+    ).toBeInTheDocument();
+  });
+
+  it("run_shell chương trình lạ hiện nguyên tên, không bịa ý nghĩa", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ prompt: "run_shell command=/usr/local/bin/myscript --go" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Run shell command — myscript" })).toBeInTheDocument();
+  });
+
+  it("run_shell command=git -C … (flag trước subcommand) rơi về nhãn git chung", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ prompt: "run_shell command=git -C /repo push" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Run git command" })).toBeInTheDocument();
+  });
+
   it("(D32) ẩn nút project với Dangerous kể cả khi server báo được phép", () => {
     render(
       <I18nProvider>
