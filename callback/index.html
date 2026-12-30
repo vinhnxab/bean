@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kết nối OAuth — Black Bean</title>
+<title>OAuth Connection — Black Bean</title>
 <style>
   body{font-family:system-ui,-apple-system,sans-serif;max-width:640px;margin:0 auto;padding:2rem 1.25rem;line-height:1.6;color:#1a1a1a;background:#faf8f5}
   h1{font-size:1.4rem}
@@ -23,28 +23,27 @@
 </style>
 </head>
 <body>
-<div class="lang"><a href="/callback/index.en.html" hreflang="en" lang="en">English</a></div>
-<h1>Kết nối OAuth — Black Bean</h1>
+<h1>OAuth Connection — Black Bean</h1>
 <div id="status" class="status info" hidden></div>
 <p id="message"></p>
 
-<h2>Bước 1 — Copy địa chỉ này</h2>
-<p class="hint">Đây là địa chỉ đầy đủ mà nền tảng (TikTok, Meta, X…) đã chuyển hướng trình duyệt của bạn về. Bấm vào khung để chọn toàn bộ, hoặc dùng nút Copy:</p>
+<h2>Step 1 — Copy this address</h2>
+<p class="hint">This is the full address the platform (TikTok, Meta, X…) redirected your browser back to. Click the box to select everything, or use the Copy button:</p>
 <div id="urlbox" class="box"></div>
 <button id="copy" type="button">Copy</button>
 
-<h2>Bước 2 — Dán vào Bean</h2>
+<h2>Step 2 — Paste into Bean</h2>
 <ol>
-  <li>Quay lại giao diện Bean → <strong>Mạng xã hội</strong> (Cài đặt).</li>
-  <li>Dán nguyên văn địa chỉ trên vào ô <strong>Callback URL</strong>.</li>
-  <li>Nhập mật khẩu để xác nhận — token sẽ được ghi an toàn vào máy của bạn.</li>
+  <li>Go back to the Bean UI → <strong>Social accounts</strong> (Settings).</li>
+  <li>Paste the full address above into the <strong>Callback URL</strong> field.</li>
+  <li>Enter your password to confirm — the token will be stored securely on your machine.</li>
 </ol>
-<p class="hint">Trang này chỉ hiển thị địa chỉ, không gửi dữ liệu đi đâu cả. Việc kiểm tra tính hợp lệ (tham số <code>state</code>) do máy chủ Bean thực hiện khi bạn dán URL vào.</p>
+<p class="hint">This page only displays the address; it does not send data anywhere. Validity checks (the <code>state</code> parameter) are performed by the Bean server when you paste the URL.</p>
 
 <footer>
-  <a href="/">Trang chủ</a> ·
-  <a href="/privacy/">Bảo mật</a> ·
-  <a href="/terms/">Điều khoản</a>
+  <a href="/">Home</a> ·
+  <a href="/privacy/">Privacy</a> ·
+  <a href="/terms/">Terms</a>
 </footer>
 
 <script>
@@ -65,27 +64,27 @@
 
   if (error) {
     status.className = 'status err';
-    status.textContent = 'Ủy quyền không thành công';
+    status.textContent = 'Authorization failed';
     var desc = params.get('error_description');
-    var msg = 'Nền tảng trả về lỗi: ' + error;
+    var msg = 'The platform returned an error: ' + error;
     if (desc) { msg += ' — ' + desc; }
     message.textContent = msg;
     message.appendChild(document.createElement('br'));
-    message.appendChild(document.createTextNode('Bạn có thể đóng trang này và bắt đầu lại luồng kết nối từ giao diện Bean.'));
+    message.appendChild(document.createTextNode('You can close this page and restart the connection flow from the Bean UI.'));
   } else if (code) {
     status.className = 'status ok';
-    status.textContent = 'Nhận được mã ủy quyền — gần xong!';
-    message.textContent = 'Hãy copy địa chỉ ở dưới và dán vào giao diện Bean để hoàn tất kết nối.';
+    status.textContent = 'Authorization code received — almost done!';
+    message.textContent = 'Copy the address below and paste it into the Bean UI to finish connecting.';
   } else {
     status.className = 'status info';
-    status.textContent = 'Chưa có mã ủy quyền';
-    message.textContent = 'Địa chỉ hiện tại không chứa tham số ủy quyền (code). Nếu bạn vừa được chuyển hướng tới đây từ một nền tảng, hãy thử lại luồng kết nối từ giao diện Bean.';
+    status.textContent = 'No authorization code';
+    message.textContent = 'The current address does not contain an authorization (code) parameter. If you were just redirected here from a platform, try the connection flow again from the Bean UI.';
   }
 
   var copyBtn = document.getElementById('copy');
   copyBtn.addEventListener('click', function () {
     function done() {
-      copyBtn.textContent = 'Đã copy ✓';
+      copyBtn.textContent = 'Copied ✓';
       setTimeout(function () { copyBtn.textContent = 'Copy'; }, 2000);
     }
     function fallback() {
@@ -98,7 +97,7 @@
         document.execCommand('copy');
         done();
       } catch (e) {
-        copyBtn.textContent = 'Chọn thủ công rồi Ctrl+C';
+        copyBtn.textContent = 'Select manually then Ctrl+C';
         setTimeout(function () { copyBtn.textContent = 'Copy'; }, 4000);
       }
     }
