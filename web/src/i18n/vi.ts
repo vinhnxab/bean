@@ -861,7 +861,6 @@ export const vi = {
   "tool.ok": "Thành công",
   "tool.error": "Lỗi",
   "confirm.title": "Cần xác nhận hành động",
-  "confirm.action": "Hành động",
   "confirm.allow": "Cho phép",
   "confirm.allowSession": "Cho phép trong phiên",
   "confirm.allowProject": "Luôn cho phép (project)",

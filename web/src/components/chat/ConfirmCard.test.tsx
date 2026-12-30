@@ -168,7 +168,7 @@ describe("ConfirmCard", () => {
       </I18nProvider>,
     );
 
-    const toggle = screen.getByRole("button", { name: "Action confirmation required" });
+    const toggle = screen.getByRole("button", { name: "Write file" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(toggle);
 
@@ -193,7 +193,7 @@ describe("ConfirmCard", () => {
       </I18nProvider>,
     );
 
-    const toggle = screen.getByRole("button", { name: "Action confirmation required" });
+    const toggle = screen.getByRole("button", { name: "Write file" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/--- a\/ghi-chu\.md/)).toBeInTheDocument();
 
@@ -230,6 +230,31 @@ describe("ConfirmCard", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Always allow (project)" })).not.toBeInTheDocument();
+  });
+
+  it("tiêu đề giải thích hành động theo tool; tool lạ rơi về tiêu đề chung", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard confirm={pendingConfirm()} onDecision={vi.fn()} onExpire={vi.fn()} />
+      </I18nProvider>,
+    );
+
+    // run_shell ⇒ nhãn riêng giải thích lệnh bên trong làm gì.
+    expect(screen.getByRole("button", { name: "Run shell command" })).toBeInTheDocument();
+  });
+
+  it("tool không nằm trong sổ nhãn dùng tiêu đề chung", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ prompt: "mcp__abc__viet_thu tham_số=1" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Action confirmation required" })).toBeInTheDocument();
   });
 
   it("(D32) ẩn nút project với Dangerous kể cả khi server báo được phép", () => {

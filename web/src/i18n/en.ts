@@ -859,7 +859,6 @@ export const en: Record<MessageKey, string> = {
   "tool.ok": "Succeeded",
   "tool.error": "Error",
   "confirm.title": "Action confirmation required",
-  "confirm.action": "Action",
   "confirm.allow": "Allow",
   "confirm.allowSession": "Allow for this session",
   "confirm.allowProject": "Always allow (project)",
