@@ -278,7 +278,9 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
             os_auth: Arc::new(bean_security::RealOsAuth),
             sandbox_mode: Arc::new(sandbox_mode_tx),
         })?
-        .with_hardware(hardware_shared);
+        .with_hardware(hardware_shared)
+        // (M52/D52.1) REST creator-info TikTok dùng đúng PublishClient đã cấu hình.
+        .with_marketing(built.publish_client.clone());
         let channel = Arc::new(WebChannel::new(state.notifications.clone()));
         router
             .register_channel(channel)

@@ -128,10 +128,12 @@ impl SocialStore for PostgresStore {
             .map_err(|e| StoreError::Internal(format!("scheduled_at không hợp lệ: {e}")))?;
         let row = sqlx::query(
             "INSERT INTO social_posts \
-             (account_id, text, title, status, scheduled_at, session_id, chat_id, created_at, updated_at) \
-             VALUES ($1, $2, $3, 'draft', $4, $5, $6, $7, $7) \
+             (account_id, text, title, status, scheduled_at, session_id, chat_id, \
+              file_path, tiktok_options, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'draft', $4, $5, $6, $7, $8, $9, $9) \
              RETURNING id, account_id, text, title, status, scheduled_at, published_at, \
-                       platform_post_id, response_body, error, session_id, chat_id, created_at, updated_at",
+                       platform_post_id, response_body, error, session_id, chat_id, \
+                       file_path, tiktok_options, created_at, updated_at",
         )
         .bind(post.account_id)
         .bind(&post.text)
@@ -139,6 +141,8 @@ impl SocialStore for PostgresStore {
         .bind(&now)
         .bind(post.session_id)
         .bind(post.chat_id.as_deref())
+        .bind(&post.file_path)
+        .bind(&post.tiktok_options)
         .bind(&now)
         .fetch_one(&self.pool)
         .await?;
@@ -158,13 +162,17 @@ impl SocialStore for PostgresStore {
                  title = COALESCE($2, title), \
                  text = COALESCE($3, text), \
                  scheduled_at = COALESCE($4, scheduled_at), \
-                 updated_at = $5 \
-             WHERE id = $6 AND status IN ('draft', 'failed')",
+                 file_path = COALESCE($5, file_path), \
+                 tiktok_options = COALESCE($6, tiktok_options), \
+                 updated_at = $7 \
+             WHERE id = $8 AND status IN ('draft', 'failed')",
         )
         .bind(patch.account_id)
         .bind(patch.title.as_deref())
         .bind(patch.text.as_deref())
         .bind(patch.scheduled_at.as_deref())
+        .bind(patch.file_path.as_deref())
+        .bind(&patch.tiktok_options)
         .bind(now_rfc3339())
         .bind(id)
         .execute(&self.pool)

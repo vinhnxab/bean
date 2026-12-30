@@ -30,6 +30,7 @@ use bean_types::rbac::is_social_platform;
 use crate::api_types::{
     SocialAccountCreateRequest, SocialAccountDto, SocialAccountMutationResponse,
     SocialAccountPatchRequest, SocialAccountsListResponse, SocialDeleteResponse,
+    SocialTiktokCreatorInfoResponse,
 };
 
 use super::rest_settings::{peer_ip, require_admin, required_audit, secret_store_of, step_up};
@@ -38,6 +39,66 @@ use super::social_slots::{
     write_client_slots, write_token,
 };
 use super::{ApiFailure, ApiResult, WebState, require_user};
+
+/// (D52.1) Map lỗi của `PublishClient` sang phản hồi REST an toàn: token/HTTP
+/// được redact sẵn trong `PublishError`, chỉ chuyển đúng mã trạng thái.
+fn creator_info_error(error: bean_marketing::PublishError) -> ApiFailure {
+    use bean_marketing::PublishError;
+    match &error {
+        PublishError::AccountNotFound(_) => ApiFailure::new(
+            StatusCode::NOT_FOUND,
+            "account_not_found",
+            error.to_string(),
+        ),
+        PublishError::CreatorInfoUnsupported { .. } => ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "creator_info_unsupported",
+            error.to_string(),
+        ),
+        PublishError::MissingToken(_) => {
+            ApiFailure::new(StatusCode::CONFLICT, "missing_token", error.to_string())
+        }
+        PublishError::NotConfigured => ApiFailure::new(
+            StatusCode::NOT_FOUND,
+            "marketing_disabled",
+            "marketing đang tắt hoặc chưa cấu hình",
+        ),
+        _ => ApiFailure::new(StatusCode::BAD_GATEWAY, "upstream", error.to_string()),
+    }
+}
+
+/// (D52.1) `GET /api/social/accounts/:id/tiktok-creator-info` — hỏi creator-info
+/// TikTok để dựng form đăng đúng UX bắt buộc của app review (nickname, privacy
+/// options, toggles bị khoá, thời lượng tối đa). Chỉ đọc, không đổi dữ liệu ⇒
+/// admin, không step-up (giống `social_oauth_start`).
+pub(super) async fn social_tiktok_creator_info(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<SocialTiktokCreatorInfoResponse>> {
+    let user_id = require_user(&state, &jar).await?;
+    require_admin(&state, &user_id)?;
+    let Some(client) = state.marketing.as_ref() else {
+        return Err(ApiFailure::new(
+            StatusCode::NOT_FOUND,
+            "marketing_disabled",
+            "marketing đang tắt",
+        ));
+    };
+    let info = client
+        .tiktok_creator_info(id)
+        .await
+        .map_err(creator_info_error)?;
+    Ok(Json(SocialTiktokCreatorInfoResponse {
+        creator_username: info.creator_username,
+        creator_nickname: info.creator_nickname,
+        privacy_level_options: info.privacy_level_options,
+        comment_disabled: info.comment_disabled,
+        duet_disabled: info.duet_disabled,
+        stitch_disabled: info.stitch_disabled,
+        max_video_post_duration_sec: info.max_video_post_duration_sec,
+    }))
+}
 
 /// Chuẩn hoá handle: trim và bỏ `@` đầu dòng — handle được lưu **không có `@`**
 /// (Facebook dùng nó làm page ID trong URL publish, không thể chứa `@`), mọi nơi

@@ -351,6 +351,14 @@ pub struct SocialPostDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub error: Option<String>,
+    /// (D52.1) Đường dẫn media tương đối workspace — bắt buộc với TikTok (video).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_path: Option<String>,
+    /// (D52.1) Lựa chọn TikTok đã lưu (privacy, toggles...); rỗng = mặc định an toàn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tiktok_options: Option<serde_json::Value>,
     /// RFC3339 UTC.
     pub created_at: String,
     /// RFC3339 UTC.
@@ -362,6 +370,23 @@ pub struct SocialPostDto {
 #[ts(export)]
 pub struct SocialPostsListResponse {
     pub posts: Vec<SocialPostDto>,
+}
+
+/// (D52.1) `GET /api/social/accounts/{id}/tiktok-creator-info` — thông tin
+/// creator TikTok để UI dựng form đăng đúng UX TikTok yêu cầu cho app review.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct SocialTiktokCreatorInfoResponse {
+    pub creator_username: String,
+    pub creator_nickname: String,
+    /// Giá trị privacy API chấp nhận cho tài khoản này.
+    pub privacy_level_options: Vec<String>,
+    /// `true` = platform đã khoá tính năng (UI không cho bật).
+    pub comment_disabled: bool,
+    pub duet_disabled: bool,
+    pub stitch_disabled: bool,
+    /// Thời lượng video tối đa (giây); `0` = API không trả.
+    pub max_video_post_duration_sec: i64,
 }
 
 // ──────────────── M24: bản nháp marketing trong workspace ──────────────
@@ -411,6 +436,14 @@ pub struct SocialPostCreateRequest {
     pub title: Option<String>,
     /// Thời gian đăng dự kiến, RFC3339 UTC.
     pub scheduled_at: String,
+    /// (D52.1) Đường media tương đối workspace (bắt buộc với TikTok).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_path: Option<String>,
+    /// (D52.1) Lựa chọn TikTok (privacy_level, toggles...). UI tự dựng từ creator-info.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tiktok_options: Option<serde_json::Value>,
     /// Mật khẩu hiện tại để xác minh step-up (D19.5).
     pub password: String,
 }
@@ -436,6 +469,14 @@ pub struct SocialPostUpdateRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub scheduled_at: Option<String>,
+    /// (D52.1) Đường media mới, tương đối workspace (tuỳ chọn; `""` = bỏ media).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub file_path: Option<String>,
+    /// (D52.1) Lựa chọn TikTok mới (tuỳ chọn; `{}` = về mặc định an toàn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tiktok_options: Option<serde_json::Value>,
     /// Mật khẩu hiện tại để xác minh step-up (D19.5).
     pub password: String,
 }

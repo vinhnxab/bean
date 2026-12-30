@@ -575,6 +575,7 @@ fn account_params(id: i64) -> MarketingPublishParams {
         file_path: None,
         action: PublishAction::default(),
         post_id: None,
+        tiktok_options: None,
     }
 }
 
@@ -644,6 +645,7 @@ async fn account_publish_x_uses_preset_url_and_field() {
             file_path: None,
             action: PublishAction::default(),
             post_id: None,
+            tiktok_options: None,
         })
         .await
         .expect("đăng qua preset X phải chạy được");
@@ -779,6 +781,7 @@ async fn legacy_path_unchanged_when_registry_attached() {
             file_path: None,
             action: PublishAction::default(),
             post_id: None,
+            tiktok_options: None,
         })
         .await
         .expect_err("legacy chưa cấu hình phải NotConfigured");
@@ -919,6 +922,7 @@ async fn youtube_upload_uses_two_step_resumable_flow() {
                 file_path: Some("videos/clip.mp4".into()),
                 action: PublishAction::default(),
                 post_id: None,
+                tiktok_options: None,
             },
             Some(UploadMedia {
                 path: "videos/clip.mp4".into(),
@@ -959,6 +963,7 @@ async fn upload_with_account_id_none_is_unsupported() {
                 file_path: Some("clip.mp4".into()),
                 action: PublishAction::default(),
                 post_id: None,
+                tiktok_options: None,
             },
             Some(UploadMedia {
                 path: "clip.mp4".into(),
@@ -1174,6 +1179,7 @@ async fn tiktok_upload_uses_init_put_status_flow() {
                 file_path: Some("videos/clip.mp4".into()),
                 action: PublishAction::default(),
                 post_id: None,
+                tiktok_options: None,
             },
             Some(UploadMedia {
                 path: "videos/clip.mp4".into(),
@@ -1331,6 +1337,7 @@ fn edit_params(id: i64, post_id: &str) -> MarketingPublishParams {
         file_path: None,
         action: PublishAction::Edit,
         post_id: Some(post_id.into()),
+        tiktok_options: None,
     }
 }
 
@@ -1342,6 +1349,7 @@ fn delete_params(id: i64, post_id: &str) -> MarketingPublishParams {
         file_path: None,
         action: PublishAction::Delete,
         post_id: Some(post_id.into()),
+        tiktok_options: None,
     }
 }
 

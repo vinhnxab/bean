@@ -30,7 +30,8 @@ pub use post::{
 };
 pub use publish::{
     BearerPoster, MarketingPublishParams, PublishAction, PublishClient, PublishError,
-    TokenResolver, UploadMedia, marketing_publish,
+    TIKTOK_PRIVACY_LEVELS, TiktokCreatorInfo, TiktokPostOptions, TokenResolver, UploadMedia,
+    marketing_publish,
 };
 pub use publish::{MAX_UPLOAD_BYTES, TIKTOK_MAX_UPLOAD_BYTES};
 pub use queue::{publish_due_once, run_post_queue_worker};

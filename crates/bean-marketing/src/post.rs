@@ -15,6 +15,37 @@ use serde::Deserialize;
 
 const MAX_TEXT_CHARS: usize = 2_000;
 const MAX_TITLE_CHARS: usize = 200;
+const MAX_FILE_PATH_CHARS: usize = 300;
+
+/// (D52.1) Kiểm tra đường dẫn media tương đối workspace do agent/UI cung cấp:
+/// tương đối, không `..`, không ký tự điều khiển. Trả về bản đã trim.
+fn validate_media_path(raw: &str) -> Result<String, ToolError> {
+    let path = raw.trim();
+    if path.is_empty() {
+        return Err(ToolError::InvalidArgs("file_path không được rỗng".into()));
+    }
+    if path.chars().count() > MAX_FILE_PATH_CHARS {
+        return Err(ToolError::InvalidArgs(format!(
+            "file_path dài quá {MAX_FILE_PATH_CHARS} ký tự"
+        )));
+    }
+    if path.starts_with('/') || std::path::Path::new(path).is_absolute() {
+        return Err(ToolError::InvalidArgs(
+            "file_path phải là đường dẫn tương đối trong workspace".into(),
+        ));
+    }
+    if path.split('/').any(|part| part == "..") {
+        return Err(ToolError::InvalidArgs(
+            "file_path không được chứa `..`".into(),
+        ));
+    }
+    if path.chars().any(char::is_control) {
+        return Err(ToolError::InvalidArgs(
+            "file_path chứa ký tự điều khiển".into(),
+        ));
+    }
+    Ok(path.to_string())
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // social_posts_list (Safe)
@@ -117,6 +148,10 @@ pub struct SocialPostScheduleParams {
     /// Thời gian đăng dự kiến, định dạng RFC3339 UTC (ví dụ "2026-12-15T09:00:00Z").
     /// Nếu ở quá khứ, bài sẽ được đăng ngay khi worker ticks lần tiếp theo.
     pub scheduled_at: String,
+    /// (D52.1) Đường dẫn media tương đối workspace — bắt buộc với nền tảng chỉ nhận
+    /// video (TikTok); bỏ trống để đăng text thuần.
+    #[serde(default)]
+    pub file_path: Option<String>,
 }
 
 /// Dựng tool `social_post_schedule`.
@@ -146,6 +181,10 @@ pub fn social_post_schedule(store: Arc<dyn bean_memory::Store>) -> Arc<dyn Tool>
                 "scheduled_at": {
                     "type": "string",
                     "description": "Thời gian đăng dự kiến, RFC3339 UTC (ví dụ 2026-12-15T09:00:00Z)."
+                },
+                "file_path": {
+                    "type": "string",
+                    "description": "Đường dẫn video/ảnh tương đối workspace (bắt buộc với TikTok)."
                 }
             },
             "required": ["account_id", "text", "scheduled_at"],
@@ -206,6 +245,10 @@ impl Tool for SocialPostScheduleTool {
         // Validate scheduled_at là RFC3339 UTC hợp lệ.
         let _ = canonical_utc(&params.scheduled_at)
             .map_err(|e| ToolError::InvalidArgs(format!("scheduled_at không hợp lệ: {e}")))?;
+        let file_path = match &params.file_path {
+            Some(raw) => Some(validate_media_path(raw)?),
+            None => None,
+        };
 
         // Lấy chat_id của phiên để worker sau này biết gửi thông báo đăng thành
         // công/thất bại về đúng kênh (Router::notify, mục 10 AGENTS.md).
@@ -219,6 +262,8 @@ impl Tool for SocialPostScheduleTool {
             text: params.text.trim().to_string(),
             title: params.title.clone().unwrap_or_default(),
             scheduled_at: params.scheduled_at.clone(),
+            file_path: file_path.unwrap_or_default(),
+            tiktok_options: serde_json::json!({}),
             session_id,
             chat_id,
         };

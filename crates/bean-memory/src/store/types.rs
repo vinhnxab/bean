@@ -260,6 +260,10 @@ pub struct SocialPostPatch {
     pub text: Option<String>,
     /// Giờ đăng mới, RFC3339 UTC (đã qua [`canonical_utc`] ở tầng REST).
     pub scheduled_at: Option<String>,
+    /// (D52.1) Đường video mới tương đối workspace; `Some("")` = xoá (text-only).
+    pub file_path: Option<String>,
+    /// (D52.1) Lựa chọn TikTok mới (JSON `{}` = về mặc định an toàn).
+    pub tiktok_options: Option<serde_json::Value>,
 }
 
 /// Trạng thái vòng đời của một bài đăng trong hàng đợi (M37 Phase 3, D35.10):
@@ -320,6 +324,12 @@ pub struct NewSocialPost {
     pub session_id: Option<i64>,
     /// Chat ID của phiên (đúng định dạng kênh) — đi cùng `session_id`.
     pub chat_id: Option<String>,
+    /// (D52.1) Đường file video tương đối trong workspace; rỗng = text-only.
+    /// TikTok **bắt buộc** video nên bài TikTok từ UI phải khác rỗng khi đăng.
+    pub file_path: String,
+    /// (D52.1) Lựa chọn TikTok dạng JSON (`{}` = mặc định an toàn `SELF_ONLY`).
+    /// Giữ dạng Value ở store — schema do bean-marketing validate lúc đăng.
+    pub tiktok_options: serde_json::Value,
 }
 
 /// Một bài đăng đã lưu trong hàng đợi — không có trường secret nào.
@@ -351,6 +361,10 @@ pub struct SocialPost {
     pub session_id: Option<i64>,
     /// Chat ID của phiên (đúng định dạng kênh).
     pub chat_id: Option<String>,
+    /// (D52.1) Đường file video tương đối workspace (rỗng = text-only).
+    pub file_path: String,
+    /// (D52.1) Lựa chọn TikTok dạng JSON (`{}` = mặc định an toàn).
+    pub tiktok_options: serde_json::Value,
     /// RFC3339 UTC.
     pub created_at: String,
     /// RFC3339 UTC.

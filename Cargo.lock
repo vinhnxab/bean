@@ -1075,6 +1075,7 @@ dependencies = [
  "bean-hardware",
  "bean-legal",
  "bean-llm",
+ "bean-marketing",
  "bean-memory",
  "bean-security",
  "bean-settings",

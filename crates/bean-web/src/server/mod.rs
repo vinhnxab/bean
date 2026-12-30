@@ -204,6 +204,10 @@ pub struct WebState {
     /// Cố ý ngoài `WebStateDeps` (như `speech` trước khi swap): hầu hết test
     /// không cần, tránh phải sửa mọi literal dựng deps.
     pub hardware: Option<bean_hardware::HardwareShared>,
+    /// (M52/D52.1) PublishClient marketing dùng chung — REST creator-info TikTok
+    /// gọi đúng client đã cấu hình SSRF/credential lúc khởi động. Cố ý ngoài
+    /// `WebStateDeps` như `hardware`.
+    pub marketing: Option<Arc<bean_marketing::PublishClient>>,
     /// Giới hạn số WebSocket đồng thời; permit sống cùng connection.
     ws_connections: Arc<Semaphore>,
 }
@@ -294,6 +298,7 @@ impl WebState {
             ws_connections: Arc::new(Semaphore::new(MAX_WS_CONNECTIONS)),
             speech: Arc::new(RwLock::new(speech)),
             hardware: None,
+            marketing: None,
         })
     }
 
@@ -303,6 +308,14 @@ impl WebState {
     #[must_use]
     pub fn with_hardware(mut self, hardware: Option<bean_hardware::HardwareShared>) -> Self {
         self.hardware = hardware;
+        self
+    }
+
+    /// (M52/D52.1) Cắm PublishClient marketing sau khi dựng — cùng mẫu
+    /// [`Self::with_hardware`], tránh sửa mọi literal test dựng deps.
+    #[must_use]
+    pub fn with_marketing(mut self, client: Option<Arc<bean_marketing::PublishClient>>) -> Self {
+        self.marketing = client;
         self
     }
 

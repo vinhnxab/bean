@@ -466,6 +466,39 @@ export const en: Record<MessageKey, string> = {
     "Pick an account and schedule. The post starts as a draft — nothing is published until you approve it (step-up).",
   "marketing.drafts.truncated": "Content exceeds the display limit — truncated.",
   "marketing.drafts.truncatedNote": "(more)",
+  // (M52/D52.1) TikTok options required for app review — creator-info, user-chosen
+  // privacy (no default), interaction toggles, commercial disclosure, declaration.
+  "marketing.tiktok.section": "TikTok options (required)",
+  "marketing.tiktok.creatorLoading": "Asking TikTok for creator info…",
+  "marketing.tiktok.creatorFailed":
+    "Could not fetch creator info from TikTok — check the token/app and retry.",
+  "marketing.tiktok.creator": "Creator: {nickname} (@{username})",
+  "marketing.tiktok.fileLabel": "Video file (relative to workspace)",
+  "marketing.tiktok.filePlaceholder": "tiktok-post/bean-3d-1080x1920.mp4",
+  "marketing.tiktok.fileRequired": "TikTok only accepts videos — a file path is required.",
+  "marketing.tiktok.duration": "Maximum video duration: {seconds} seconds.",
+  "marketing.tiktok.privacy": "Privacy status",
+  "marketing.tiktok.privacyPlaceholder": "— Choose privacy level —",
+  "marketing.tiktok.privacyHint": "You must pick a value; Bean never sets a default.",
+  "marketing.tiktok.privacy.PUBLIC_TO_EVERYONE": "Public to everyone",
+  "marketing.tiktok.privacy.MUTUAL_FOLLOW_FRIENDS": "Mutual follow friends",
+  "marketing.tiktok.privacy.SELF_ONLY": "Only me",
+  "marketing.tiktok.privacy.FOLLOWER_OF_CREATOR": "Followers of creator",
+  "marketing.tiktok.interaction": "Interaction",
+  "marketing.tiktok.disableComment": "Turn off comments",
+  "marketing.tiktok.disableDuet": "Turn off Duet",
+  "marketing.tiktok.disableStitch": "Turn off Stitch",
+  "marketing.tiktok.commercial": "Commercial content",
+  "marketing.tiktok.commercialHelp":
+    "Enable when the video promotes a brand or is commissioned by a third party — TikTok requires disclosure.",
+  "marketing.tiktok.brandToggle": "This video contains commercial content",
+  "marketing.tiktok.brandYourself": "Your brand",
+  "marketing.tiktok.brandThirdParty": "Branded content — commissioned by a third party",
+  "marketing.tiktok.preview": "Preview",
+  "marketing.tiktok.processing":
+    "After approval, TikTok processes the video for a few minutes before it appears — watch the Status column.",
+  "marketing.tiktok.declaration":
+    "By posting, you agree to the TikTok Community Guidelines and are responsible for this content.",
   // --- Finance — journal, invoices, reports, catalog (M41) -----------------
   "finance.title": "Finance",
   "finance.desc":

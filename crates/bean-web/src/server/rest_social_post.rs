@@ -13,6 +13,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum_extra::extract::cookie::CookieJar;
+use bean_marketing::TiktokPostOptions;
 use bean_memory::{NewSocialPost, SocialPost, SocialPostPatch, SocialPostStatus};
 
 use super::rest_settings::{peer_ip, require_admin, required_audit, step_up};
@@ -26,6 +27,70 @@ use crate::server::rest_social::record_social_audit;
 /// Số ký tự tối đa cho nội dung bài (khớp với tool `social_post_schedule`).
 const POST_TEXT_MAX: usize = 2_000;
 const POST_TITLE_MAX: usize = 200;
+const POST_FILE_PATH_MAX: usize = 300;
+
+/// (D52.1) Validate đường media tương đối workspace — cùng ràng buộc với tool
+/// `social_post_schedule`: tương đối, không `..`, không ký tự điều khiển.
+/// `None`/rỗng ⇒ `None` (text-only); lỗi ⇒ 422 kèm mã `invalid_file_path`.
+fn validated_media_path(raw: Option<&str>) -> Result<Option<String>, ApiFailure> {
+    let Some(raw) = raw.map(str::trim).filter(|p| !p.is_empty()) else {
+        return Ok(None);
+    };
+    if raw.chars().count() > POST_FILE_PATH_MAX {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_file_path",
+            format!("file_path dài quá {POST_FILE_PATH_MAX} ký tự"),
+        ));
+    }
+    if raw.starts_with('/') || std::path::Path::new(raw).is_absolute() {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_file_path",
+            "file_path phải là đường dẫn tương đối trong workspace",
+        ));
+    }
+    if raw.split('/').any(|part| part == "..") {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_file_path",
+            "file_path không được chứa `..`",
+        ));
+    }
+    if raw.chars().any(char::is_control) {
+        return Err(ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_file_path",
+            "file_path chứa ký tự điều khiển",
+        ));
+    }
+    Ok(Some(raw.to_string()))
+}
+
+/// (D52.1) Validate lựa chọn TikTok: `None`/`{}`/`null` ⇒ `None` (mặc định an
+/// toàn); sai field hoặc `privacy_level` lạ ⇒ 422 `invalid_tiktok_options`.
+fn validated_tiktok_options(
+    raw: Option<&serde_json::Value>,
+) -> Result<Option<TiktokPostOptions>, ApiFailure> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    TiktokPostOptions::from_json(raw).map_err(|detail| {
+        ApiFailure::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_tiktok_options",
+            detail,
+        )
+    })
+}
+
+/// (D52.1) Serialize lựa chọn TikTok để lưu DB: `None` ⇒ `{}` (mặc định an toàn).
+fn tiktok_options_json(options: Option<&TiktokPostOptions>) -> serde_json::Value {
+    options.map_or_else(
+        || serde_json::json!({}),
+        |options| serde_json::to_value(options).unwrap_or_else(|_| serde_json::json!({})),
+    )
+}
 
 /// `GET /api/social/posts` — toàn bộ bài đăng (không secret, mọi phiên đã đăng nhập xem được).
 pub(super) async fn social_posts_list(
@@ -52,6 +117,8 @@ pub(super) async fn social_posts_list(
                 platform_post_id: (!post.platform_post_id.is_empty())
                     .then_some(post.platform_post_id),
                 error: (!post.error.is_empty()).then_some(post.error),
+                file_path: (!post.file_path.is_empty()).then_some(post.file_path),
+                tiktok_options: Some(post.tiktok_options),
                 created_at: post.created_at,
                 updated_at: post.updated_at,
             })
@@ -97,11 +164,16 @@ pub(super) async fn social_post_create(
         )
     })?;
 
+    let file_path = validated_media_path(request.file_path.as_deref())?;
+    let tiktok_options = validated_tiktok_options(request.tiktok_options.as_ref())?;
+
     let new_post = NewSocialPost {
         account_id: request.account_id,
         text,
         title: request.title.clone().unwrap_or_default(),
         scheduled_at: request.scheduled_at.clone(),
+        file_path: file_path.clone().unwrap_or_default(),
+        tiktok_options: tiktok_options_json(tiktok_options.as_ref()),
         session_id: None,
         chat_id: None,
     };
@@ -197,11 +269,15 @@ pub(super) async fn social_post_update(
         ));
     }
 
+    let file_path = validated_media_path(request.file_path.as_deref())?;
+    let tiktok_options = validated_tiktok_options(request.tiktok_options.as_ref())?;
     let patch = SocialPostPatch {
         account_id: request.account_id,
         title: request.title,
         text,
         scheduled_at,
+        file_path,
+        tiktok_options: tiktok_options.map(|o| tiktok_options_json(Some(&o))),
     };
     let updated = state
         .store
@@ -344,6 +420,8 @@ fn post_to_dto(post: SocialPost) -> SocialPostDto {
         published_at: post.published_at,
         platform_post_id: (!post.platform_post_id.is_empty()).then_some(post.platform_post_id),
         error: (!post.error.is_empty()).then_some(post.error),
+        file_path: (!post.file_path.is_empty()).then_some(post.file_path),
+        tiktok_options: Some(post.tiktok_options),
         created_at: post.created_at,
         updated_at: post.updated_at,
     }

@@ -162,6 +162,12 @@ pub fn build_router(state: WebState) -> AxumRouter {
             "/social/accounts/{id}",
             patch(social_account_patch).delete(social_account_delete),
         )
+        // (M52/D52.1) creator-info TikTok — dữ liệu chỉ đọc để dựng form đăng
+        // đúng UX TikTok yêu cầu; admin, không step-up (giống oauth/start).
+        .route(
+            "/social/accounts/{id}/tiktok-creator-info",
+            get(crate::server::rest_social::social_tiktok_creator_info),
+        )
         // M37.5: kết nối OAuth 2.0 cho tài khoản MXH — start sinh URL ủy quyền
         // (admin), complete dán callback đổi token (admin + step-up, ghi secret);
         // refresh làm mới token từ refresh token đã lưu (cùng bước step-up).

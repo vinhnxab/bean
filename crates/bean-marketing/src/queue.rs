@@ -17,7 +17,9 @@ use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-use crate::{MarketingPublishParams, PublishAction, PublishClient};
+use crate::{
+    MAX_UPLOAD_BYTES, MarketingPublishParams, PublishAction, PublishClient, TiktokPostOptions,
+};
 
 /// Thời gian ticks của worker (giây) — cân bằng giữa độ trễ đăng và tải CPU.
 const QUEUE_TICK_SECS: u64 = 30;
@@ -108,16 +110,62 @@ pub async fn publish_due_once(
             continue;
         };
 
+        // (D52.1) Options TikTok do admin chọn qua UI; JSON lỗi ⇒ đánh failed
+        // với thông báo rõ thay vì đăng sai lựa chọn đã duyệt.
+        let tiktok_options = if post.tiktok_options.is_null() {
+            None
+        } else {
+            match TiktokPostOptions::from_json(&post.tiktok_options) {
+                Ok(options) => options,
+                Err(detail) => {
+                    warn!(post_id = post.id, %detail, "tiktok_options không hợp lệ");
+                    if let Err(e) = store
+                        .mark_social_post_failed(
+                            post.id,
+                            &format!("[invalid_tiktok_options] {detail}"),
+                        )
+                        .await
+                    {
+                        error!(post_id = post.id, error = %e, "không cập nhật failed");
+                    }
+                    notify_post_result(&store, &router, &post, false, &detail).await;
+                    processed += 1;
+                    continue;
+                }
+            }
+        };
+
         let params = MarketingPublishParams {
             text: post.text.clone(),
             title: Some(post.title.clone()),
             account_id: Some(post.account_id),
-            file_path: None,
+            file_path: (!post.file_path.is_empty()).then(|| post.file_path.clone()),
+            tiktok_options,
             action: PublishAction::default(),
             post_id: None,
         };
 
-        match client.publish(&params).await {
+        // (D52.1) Có file_path ⇒ đọc media qua workspace path-jail rồi đường
+        // upload (TikTok/YouTube); text thuần giữ nguyên đường cũ. Trần đọc =
+        // trần tổng: hàm upload từng nền tảng tự chặn trần riêng (TikTok 64MB,
+        // YouTube 256MB) — không đọc hẹp hơn làm video hợp lệ bị từ chối.
+        let media = match params.file_path.as_deref() {
+            None => None,
+            Some(path) => match client.read_workspace_media(path, MAX_UPLOAD_BYTES).await {
+                Ok(media) => Some(media),
+                Err(e) => {
+                    warn!(post_id = post.id, error = %e, "đọc media thất bại");
+                    if let Err(e) = store.mark_social_post_failed(post.id, &e.tagged()).await {
+                        error!(post_id = post.id, error = %e, "không cập nhật failed");
+                    }
+                    notify_post_result(&store, &router, &post, false, &e.tagged()).await;
+                    processed += 1;
+                    continue;
+                }
+            },
+        };
+
+        match client.publish_with_media(&params, media).await {
             Ok(response_body) => {
                 let platform_post_id = extract_platform_post_id(&response_body);
                 let published_at = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);

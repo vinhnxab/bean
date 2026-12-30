@@ -33,7 +33,8 @@ macro_rules! social_post_select {
     ($suffix:expr) => {
         concat!(
             "SELECT id, account_id, text, title, status, scheduled_at, published_at, \
-             platform_post_id, response_body, error, session_id, chat_id, created_at, updated_at FROM social_posts \
+             platform_post_id, response_body, error, session_id, chat_id, \
+             file_path, tiktok_options, created_at, updated_at FROM social_posts \
             ",
             $suffix
         )
@@ -56,6 +57,8 @@ pub(super) fn post_from_row(row: &PgRow) -> SocialPost {
         error: row.get::<String, _>("error"),
         session_id: row.get::<Option<i64>, _>("session_id"),
         chat_id: row.get::<Option<String>, _>("chat_id"),
+        file_path: row.get::<String, _>("file_path"),
+        tiktok_options: row.get::<serde_json::Value, _>("tiktok_options"),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }

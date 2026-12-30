@@ -74,6 +74,7 @@ import type {
   SocialPostDto,
   SocialPostsListResponse,
   SocialPostUpdateRequest,
+  SocialTiktokCreatorInfoResponse,
   StatusResponse,
   StreamerAnswerResponse,
   StreamerCamerasResponse,
@@ -853,6 +854,18 @@ export const api = {
     requestJson<SocialPostDeleteResponse>(`/api/social/posts/${id}`, {
       method: "DELETE",
       body: { password },
+    }),
+
+  /**
+   * (D52.1) Creator-info TikTok cho một tài khoản (admin, chỉ đọc) — UI dựng
+   * form đăng đúng UX TikTok bắt buộc: nickname, privacy options, toggles bị
+   * khoá, thời lượng video tối đa. Lỗi: 404 `account_not_found` /
+   * `marketing_disabled`, 409 `missing_token`, 422 `creator_info_unsupported`,
+   * 502 `upstream`.
+   */
+  socialTiktokCreatorInfo: (id: number, signal?: AbortSignal) =>
+    requestJson<SocialTiktokCreatorInfoResponse>(`/api/social/accounts/${id}/tiktok-creator-info`, {
+      signal,
     }),
 
   // --- Nháp marketing trong workspace (M24/M48) ---

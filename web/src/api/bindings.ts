@@ -127,6 +127,7 @@ export type { SocialPostDeleteResponse } from "./generated/SocialPostDeleteRespo
 export type { SocialPostDto } from "./generated/SocialPostDto";
 export type { SocialPostsListResponse } from "./generated/SocialPostsListResponse";
 export type { SocialPostUpdateRequest } from "./generated/SocialPostUpdateRequest";
+export type { SocialTiktokCreatorInfoResponse } from "./generated/SocialTiktokCreatorInfoResponse";
 export type { SocialWorkspaceDraftDto } from "./generated/SocialWorkspaceDraftDto";
 export type { StatusResponse } from "./generated/StatusResponse";
 export type { StreamerAnswerResponse } from "./generated/StreamerAnswerResponse";

@@ -81,6 +81,97 @@ pub struct MarketingPublishParams {
     /// `action` là `edit`/`delete`.
     #[serde(default)]
     pub post_id: Option<String>,
+    /// (D52.1) Lựa chọn TikTok cho đường upload video (privacy, toggles thương
+    /// mại). `None` ⇒ giữ mặc định an toàn `SELF_ONLY` như trước.
+    #[serde(default)]
+    pub tiktok_options: Option<TiktokPostOptions>,
+}
+
+/// Giá trị `privacy_level` TikTok chấp nhận (D52.1) — validate ở tầng nhập,
+/// không để giá trị lạ đi tới API.
+pub const TIKTOK_PRIVACY_LEVELS: [&str; 4] = [
+    "PUBLIC_TO_EVERYONE",
+    "MUTUAL_FOLLOW_FRIENDS",
+    "SELF_ONLY",
+    "FOLLOWER_OF_CREATOR",
+];
+
+/// (D52.1) Lựa chọn TikTok do **người dùng chọn qua UI** cho từng bài video —
+/// không default cứng trong code: thiếu `privacy_level` vẫn là `SELF_ONLY` an toàn,
+/// nhưng khi admin đã chọn thì tôn trọng lựa chọn đó.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct TiktokPostOptions {
+    /// `PUBLIC_TO_EVERYONE | MUTUAL_FOLLOW_FRIENDS | SELF_ONLY | FOLLOWER_OF_CREATOR`.
+    #[serde(default)]
+    pub privacy_level: Option<String>,
+    /// Tắt bình luận (TikTok dùng cờ `disable_*`: `true` = tắt).
+    #[serde(default)]
+    pub disable_comment: bool,
+    /// Tắt Duet.
+    #[serde(default)]
+    pub disable_duet: bool,
+    /// Tắt Stitch.
+    #[serde(default)]
+    pub disable_stitch: bool,
+    /// Công khai nội dung thương mại (brand toggle của chính creator).
+    #[serde(default)]
+    pub brand_content_toggle: bool,
+    /// Nội dung thương mại do bên thứ ba đặt hàng (chỉ gửi khi bật).
+    #[serde(default)]
+    pub brand_content_commercially_third_party: bool,
+}
+
+impl TiktokPostOptions {
+    /// Parse + validate JSON lưu trong cột `social_posts.tiktok_options`.
+    /// `null`/`{}` ⇒ `None` (mặc định an toàn); sai field hoặc `privacy_level`
+    /// lạ ⇒ `Err` với thông báo hiển thị được.
+    ///
+    /// # Errors
+    /// JSON có field lạ hoặc `privacy_level` không thuộc [`TIKTOK_PRIVACY_LEVELS`].
+    pub fn from_json(value: &serde_json::Value) -> Result<Option<Self>, String> {
+        match value {
+            serde_json::Value::Null => Ok(None),
+            serde_json::Value::Object(map) if map.is_empty() => Ok(None),
+            serde_json::Value::Object(_) => {
+                let options: Self = serde_json::from_value(value.clone())
+                    .map_err(|error| format!("tiktok_options không hợp lệ: {error}"))?;
+                if let Some(privacy) = &options.privacy_level
+                    && !TIKTOK_PRIVACY_LEVELS.contains(&privacy.as_str())
+                {
+                    return Err(format!(
+                        "privacy_level `{privacy}` không hợp lệ — chọn một trong: {}",
+                        TIKTOK_PRIVACY_LEVELS.join(", ")
+                    ));
+                }
+                Ok(Some(options))
+            }
+            _ => Err("tiktok_options phải là object".into()),
+        }
+    }
+}
+
+/// Thông tin creator TikTok (D52.1) — UI dùng để dựng form đăng đúng UX TikTok
+/// yêu cầu cho app review: nickname, các privacy được phép, toggles bị platform
+/// khoá, thời lượng video tối đa.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct TiktokCreatorInfo {
+    #[serde(default)]
+    pub creator_username: String,
+    #[serde(default)]
+    pub creator_nickname: String,
+    #[serde(default)]
+    pub privacy_level_options: Vec<String>,
+    #[serde(default)]
+    pub comment_disabled: bool,
+    #[serde(default)]
+    pub duet_disabled: bool,
+    #[serde(default)]
+    pub stitch_disabled: bool,
+    #[serde(default)]
+    pub max_video_post_duration_sec: i64,
 }
 
 /// Trần độ dài nội dung đăng (ký tự) — nhiều nền tảng chặn bài quá dài.
@@ -192,6 +283,20 @@ pub enum PublishError {
         /// Nền tảng/chế độ bị từ chối.
         platform: String,
     },
+    /// (D52.1) Endpoint creator-info chỉ tồn tại cho TikTok.
+    #[error("creator info chỉ hỗ trợ nền tảng `tiktok`, không phải `{platform}`")]
+    CreatorInfoUnsupported {
+        /// Nền tảng được hỏi.
+        platform: String,
+    },
+    /// (D52.1) Không đọc được file media trong workspace khi worker hàng đợi đăng.
+    #[error("không đọc được file `{path}` trong workspace: {detail}")]
+    FileUnreadable {
+        /// Đường dẫn tương đối workspace.
+        path: String,
+        /// Chi tiết lỗi I/O (đã qua path jail, không chứa đường tuyệt đối).
+        detail: String,
+    },
 }
 
 impl PublishError {
@@ -223,6 +328,8 @@ impl PublishError {
             Self::PostIdInvalid(_) => Cow::Borrowed("post_id_invalid"),
             Self::EditUnsupported { .. } => Cow::Borrowed("edit_unsupported"),
             Self::DeleteUnsupported { .. } => Cow::Borrowed("delete_unsupported"),
+            Self::CreatorInfoUnsupported { .. } => Cow::Borrowed("creator_info_unsupported"),
+            Self::FileUnreadable { .. } => Cow::Borrowed("file_unreadable"),
         }
     }
 }
@@ -473,19 +580,47 @@ const TIKTOK_INIT_URL: &str = "https://open.tiktokapis.com/v2/post/publish/video
 /// URL hỏi trạng thái xử lý video sau khi upload xong (TikTok xử lý bất đồng bộ).
 const TIKTOK_STATUS_URL: &str = "https://open.tiktokapis.com/v2/post/publish/status/fetch/";
 
+/// (D52.1) Endpoint creator-info — UI gọi để dựng form đăng đúng UX TikTok yêu cầu.
+const TIKTOK_CREATOR_INFO_URL: &str =
+    "https://open.tiktokapis.com/v2/post/publish/creator_info/query/";
+
 /// Trần byte upload TikTok một chunk: FILE_UPLOAD một chunk giới hạn 64MB —
 /// đa chunk (PULL_FROM_URL/multi-chunk) chưa làm ở v1, vượt trần bị từ chối.
 pub const TIKTOK_MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
 
 /// Body metadata của bước khởi tạo upload TikTok: tiêu đề từ `title`/`text`,
-/// `privacy_level` cố định `SELF_ONLY` — chỉ chính người dùng xem được, sandbox
-/// không bao giờ tự công khai video (nguyên tắc hành động không hoàn tác).
+/// `privacy_level` theo lựa chọn của admin qua UI (D52.1) — fallback `SELF_ONLY`
+/// khi không có lựa chọn (chỉ chính người dùng xem được, sandbox không bao giờ
+/// tự công khai video khi không được yêu cầu).
 fn tiktok_init_body(params: &MarketingPublishParams, video_size: usize) -> serde_json::Value {
+    let options = params.tiktok_options.as_ref();
+    let mut post_info = serde_json::json!({
+        "title": youtube_title(params),
+        "privacy_level": options
+            .and_then(|o| o.privacy_level.clone())
+            .filter(|level| TIKTOK_PRIVACY_LEVELS.contains(&level.as_str()))
+            .unwrap_or_else(|| "SELF_ONLY".to_string())
+    });
+    if let Some(options) = options {
+        // TikTok dùng cờ `disable_*` / `brand_*` — chỉ gửi khi bật để giữ body gọn.
+        if options.disable_comment {
+            post_info["disable_comment"] = serde_json::Value::Bool(true);
+        }
+        if options.disable_duet {
+            post_info["disable_duet"] = serde_json::Value::Bool(true);
+        }
+        if options.disable_stitch {
+            post_info["disable_stitch"] = serde_json::Value::Bool(true);
+        }
+        if options.brand_content_toggle {
+            post_info["brand_content_toggle"] = serde_json::Value::Bool(true);
+        }
+        if options.brand_content_commercially_third_party {
+            post_info["brand_content_commercially_third_party"] = serde_json::Value::Bool(true);
+        }
+    }
     serde_json::json!({
-        "post_info": {
-            "title": youtube_title(params),
-            "privacy_level": "SELF_ONLY"
-        },
+        "post_info": post_info,
         "source_info": {
             "source": "FILE_UPLOAD",
             "video_size": video_size,
@@ -789,6 +924,9 @@ pub struct PublishClient {
     http: Option<Arc<dyn BearerPoster>>,
     // Đường sổ tài khoản (M37) — `None` khi runner không inject (test cũ).
     accounts: Option<AccountSources>,
+    // (D52.1) Workspace path-jail cho worker hàng đợi đọc file media — `None`
+    // khi runner không inject (test cũ): bài có `file_path` sẽ fail rõ ràng.
+    workspace: Option<Arc<dyn bean_tools::WorkspaceFs>>,
 }
 
 /// Nguồn dữ liệu cho đường sổ tài khoản: store đọc tài khoản, resolver lấy token
@@ -837,6 +975,7 @@ impl PublishClient {
             key,
             http,
             accounts: None,
+            workspace: None,
         }
     }
 
@@ -858,6 +997,91 @@ impl PublishClient {
             resolve_token,
         });
         self
+    }
+
+    /// (D52.1) Cắm workspace path-jail để worker hàng đợi đọc được file media
+    /// của bài đăng (tool đọc qua `ToolCtx.workspace`, worker không có ctx).
+    #[must_use]
+    pub fn with_workspace(mut self, workspace: Arc<dyn bean_tools::WorkspaceFs>) -> Self {
+        self.workspace = Some(workspace);
+        self
+    }
+
+    /// (D52.1) Đọc file media trong workspace cho worker hàng đợi — blocking I/O
+    /// bọc `spawn_blocking` (mục 22.8), đọc tối đa `max_bytes` + 1 để phát file
+    /// vượt trần trước khi tốn bộ nhớ. Lỗi path jail/IO thành
+    /// [`PublishError::FileUnreadable`] với đường **tương đối** giữ nguyên.
+    ///
+    /// # Errors
+    /// [`PublishError::FileUnreadable`] khi không inject workspace, sai đường,
+    /// hoặc file lớn hơn `max_bytes`.
+    pub async fn read_workspace_media(
+        &self,
+        path: &str,
+        max_bytes: usize,
+    ) -> Result<UploadMedia, PublishError> {
+        let Some(workspace) = self.workspace.as_ref() else {
+            return Err(PublishError::FileUnreadable {
+                path: path.to_string(),
+                detail: "chưa cấu hình workspace cho worker hàng đợi".into(),
+            });
+        };
+        let workspace = Arc::clone(workspace);
+        let rel = path.to_string();
+        let bytes = tokio::task::spawn_blocking(move || {
+            workspace.read_range(&rel, 0, max_bytes as u64 + 1)
+        })
+        .await
+        .map_err(|error| PublishError::FileUnreadable {
+            path: path.to_string(),
+            detail: error.to_string(),
+        })?
+        .map_err(|error| PublishError::FileUnreadable {
+            path: path.to_string(),
+            detail: error.to_string(),
+        })?;
+        if bytes.len() > max_bytes {
+            return Err(PublishError::FileTooLarge {
+                size: bytes.len(),
+                limit: max_bytes,
+            });
+        }
+        Ok(UploadMedia {
+            path: path.to_string(),
+            bytes,
+        })
+    }
+
+    /// (D52.1) Hỏi creator-info TikTok cho một tài khoản trong sổ — UI dùng để
+    /// dựng form đăng đúng UX TikTok bắt buộc (privacy options, toggles bị khoá,
+    /// thời lượng tối đa). Chỉ platform `tiktok` mới có endpoint này.
+    ///
+    /// # Errors
+    /// [`PublishError::CreatorInfoUnsupported`] khi tài khoản không phải TikTok,
+    /// cùng các lỗi tài khoản/token/HTTP như [`Self::publish`].
+    pub async fn tiktok_creator_info(
+        &self,
+        account_id: i64,
+    ) -> Result<TiktokCreatorInfo, PublishError> {
+        let (sources, account, http) = self.enabled_account(account_id).await?;
+        if account.platform != "tiktok" {
+            return Err(PublishError::CreatorInfoUnsupported {
+                platform: account.platform,
+            });
+        }
+        let token = (sources.resolve_token)(&account.credential_env)
+            .ok_or_else(|| PublishError::MissingToken(account.credential_env.clone()))?;
+        let page = http
+            .post_bearer(TIKTOK_CREATOR_INFO_URL, &serde_json::json!({}), &token)
+            .await
+            .map_err(describe_publish_http)?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&page.body).map_err(|_| PublishError::NotUtf8)?;
+        let data = value
+            .get("data")
+            .cloned()
+            .ok_or(PublishError::UploadInitInvalid)?;
+        serde_json::from_value(data).map_err(|_| PublishError::UploadInitInvalid)
     }
 
     /// Đã có đường đăng thật nào chưa: legacy đủ cấu hình, hoặc sổ tài khoản
@@ -1476,6 +1700,7 @@ mod tests {
             title: title.map(str::to_string),
             account_id: Some(1),
             file_path: None,
+            tiktok_options: None,
             action: PublishAction::default(),
             post_id: None,
         }
@@ -1504,5 +1729,68 @@ mod tests {
         // Đuôi lạ ⇒ mặc định mp4 (nền tảng tự từ chối nếu sai).
         assert_eq!(video_content_type("clip.xyz"), "video/mp4");
         assert_eq!(video_content_type("không có đuôi"), "video/mp4");
+    }
+
+    #[test]
+    fn tiktok_init_body_defaults_to_self_only_without_options() {
+        // Không có options ⇒ giữ nguyên hành vi D49.2 (SELF_ONLY, không cờ nào).
+        let body = tiktok_init_body(&params("caption", Some("Tiêu đề")), 1024);
+        assert_eq!(body["post_info"]["privacy_level"], "SELF_ONLY");
+        assert!(body["post_info"].get("disable_comment").is_none());
+        assert_eq!(body["source_info"]["video_size"], 1024);
+    }
+
+    #[test]
+    fn tiktok_init_body_applies_user_options() {
+        // (D52.1) Options do admin chọn qua UI: privacy theo lựa chọn, cờ disable
+        // chỉ gửi khi bật, brand third-party chỉ khi cả hai bật.
+        let options = TiktokPostOptions {
+            privacy_level: Some("PUBLIC_TO_EVERYONE".into()),
+            disable_comment: true,
+            disable_duet: false,
+            disable_stitch: true,
+            brand_content_toggle: true,
+            brand_content_commercially_third_party: true,
+        };
+        let mut params = params("caption", Some("Tiêu đề"));
+        params.tiktok_options = Some(options);
+        let body = tiktok_init_body(&params, 2048);
+        assert_eq!(body["post_info"]["privacy_level"], "PUBLIC_TO_EVERYONE");
+        assert_eq!(body["post_info"]["disable_comment"], true);
+        assert_eq!(body["post_info"]["disable_stitch"], true);
+        assert!(body["post_info"].get("disable_duet").is_none());
+        assert_eq!(body["post_info"]["brand_content_toggle"], true);
+        assert_eq!(
+            body["post_info"]["brand_content_commercially_third_party"],
+            true
+        );
+    }
+
+    #[test]
+    fn tiktok_options_from_json_validates() {
+        // null/{} ⇒ None (mặc định an toàn).
+        assert_eq!(
+            TiktokPostOptions::from_json(&serde_json::json!(null)),
+            Ok(None)
+        );
+        assert_eq!(
+            TiktokPostOptions::from_json(&serde_json::json!({})),
+            Ok(None)
+        );
+        // privacy hợp lệ ⇒ Ok(Some).
+        let value = serde_json::json!({ "privacy_level": "FOLLOWER_OF_CREATOR" });
+        let parsed = TiktokPostOptions::from_json(&value).unwrap();
+        assert_eq!(
+            parsed.and_then(|o| o.privacy_level),
+            Some("FOLLOWER_OF_CREATOR".into())
+        );
+        // privacy lạ ⇒ lỗi có thông báo.
+        let bad = serde_json::json!({ "privacy_level": "EVERYWHERE" });
+        assert!(TiktokPostOptions::from_json(&bad).is_err());
+        // Field lạ ⇒ lỗi (deny_unknown_fields).
+        let unknown = serde_json::json!({ "hack": true });
+        assert!(TiktokPostOptions::from_json(&unknown).is_err());
+        // Không phải object ⇒ lỗi.
+        assert!(TiktokPostOptions::from_json(&serde_json::json!("x")).is_err());
     }
 }

@@ -68,7 +68,7 @@ pub(crate) async fn build_registry(
     let ws =
         CapWorkspace::open(config.agent.workspace.clone()).context("không mở được workspace")?;
     let ws: Arc<dyn bean_tools::WorkspaceFs> = Arc::new(ws);
-    let mut registry = ToolRegistry::with_workspace(ws);
+    let mut registry = ToolRegistry::with_workspace(Arc::clone(&ws));
 
     // (M21.1) Workspace riêng cho từng project profile. Mỗi project có `MEMORY.md`/
     // `USER.md`/thư mục làm việc riêng ⇒ hai project không lẫn bộ nhớ hay ghi đè file
@@ -425,7 +425,8 @@ pub(crate) async fn build_registry(
     // (M24/M46) Domain marketing — publish, sổ tài khoản, hàng đợi và live chat
     // YouTube; credential đọc từ biến môi trường RIÊNG (validate chặn dùng chung
     // với LLM/search/Telegram). Tách vào `registry/marketing.rs` (trần kiến trúc).
-    let publish_client = marketing::register(config, &mut registry, Arc::clone(&store))?;
+    let publish_client =
+        marketing::register(config, &mut registry, Arc::clone(&store), Arc::clone(&ws))?;
     // (M26) Domain browser nội bộ — nói thẳng CDP, không qua MCP/npm. Chỉ đăng ký
     // khi BẬT `browser.enabled` **và** nhóm tool `browser` bật; Chrome không được
     // khởi động lúc build registry, chỉ lúc tool đầu tiên thật sự được gọi.

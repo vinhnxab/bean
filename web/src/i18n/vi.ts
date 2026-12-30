@@ -469,6 +469,39 @@ export const vi = {
     "Chọn tài khoản và giờ đăng. Bài tạo ra ở trạng thái nháp — chưa đăng đến khi bạn duyệt (step-up).",
   "marketing.drafts.truncated": "Nội dung dài hơn trần hiển thị — đã cắt.",
   "marketing.drafts.truncatedNote": "(còn nữa)",
+  // (M52/D52.1) Tuỳ chọn TikTok bắt buộc cho app review — creator-info, privacy
+  // do người dùng chọn (không default), toggles, thương mại, khai báo nội dung.
+  "marketing.tiktok.section": "Tuỳ chọn TikTok (bắt buộc)",
+  "marketing.tiktok.creatorLoading": "Đang hỏi TikTok thông tin creator…",
+  "marketing.tiktok.creatorFailed":
+    "Không lấy được creator-info từ TikTok — kiểm tra token/ứng dụng rồi thử lại.",
+  "marketing.tiktok.creator": "Creator: {nickname} (@{username})",
+  "marketing.tiktok.fileLabel": "File video (tương đối trong workspace)",
+  "marketing.tiktok.filePlaceholder": "tiktok-post/bean-3d-1080x1920.mp4",
+  "marketing.tiktok.fileRequired": "TikTok chỉ nhận đăng video — bắt buộc nhập đường dẫn file.",
+  "marketing.tiktok.duration": "Thời lượng video tối đa: {seconds} giây.",
+  "marketing.tiktok.privacy": "Quyền riêng tư (Privacy status)",
+  "marketing.tiktok.privacyPlaceholder": "— Chọn quyền riêng tư —",
+  "marketing.tiktok.privacyHint": "Bạn phải chọn một giá trị; Bean không tự đặt mặc định.",
+  "marketing.tiktok.privacy.PUBLIC_TO_EVERYONE": "Công khai cho mọi người",
+  "marketing.tiktok.privacy.MUTUAL_FOLLOW_FRIENDS": "Bạn bè lẫn nhau",
+  "marketing.tiktok.privacy.SELF_ONLY": "Chỉ mình tôi",
+  "marketing.tiktok.privacy.FOLLOWER_OF_CREATOR": "Người theo dõi creator",
+  "marketing.tiktok.interaction": "Tương tác",
+  "marketing.tiktok.disableComment": "Tắt bình luận",
+  "marketing.tiktok.disableDuet": "Tắt Duet",
+  "marketing.tiktok.disableStitch": "Tắt Stitch",
+  "marketing.tiktok.commercial": "Nội dung thương mại",
+  "marketing.tiktok.commercialHelp":
+    "Bật khi video quảng bá thương hiệu hoặc do bên thứ ba đặt hàng — TikTok bắt buộc khai báo.",
+  "marketing.tiktok.brandToggle": "Video có nội dung thương mại",
+  "marketing.tiktok.brandYourself": "Your brand — thương hiệu của bạn",
+  "marketing.tiktok.brandThirdParty": "Branded content — do bên thứ ba đặt hàng",
+  "marketing.tiktok.preview": "Xem trước nội dung",
+  "marketing.tiktok.processing":
+    "Sau khi duyệt, TikTok xử lý video vài phút trước khi hiển thị — theo dõi ở cột Trạng thái.",
+  "marketing.tiktok.declaration":
+    "Bằng việc đăng, bạn đồng ý với Điều khoản Cộng đồng TikTok và chịu trách nhiệm về nội dung.",
   // --- Kế toán — sổ nhật ký, hóa đơn, báo cáo, danh mục (M41) ---------------
   "finance.title": "Kế toán",
   "finance.desc":

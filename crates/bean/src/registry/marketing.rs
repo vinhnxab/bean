@@ -22,6 +22,7 @@ pub(super) fn register(
     config: &Config,
     registry: &mut ToolRegistry,
     store: Arc<dyn bean_core::Store>,
+    workspace: Arc<dyn bean_tools::WorkspaceFs>,
 ) -> Result<Option<Arc<PublishClient>>> {
     if !config.marketing.enabled {
         return Ok(None);
@@ -52,7 +53,10 @@ pub(super) fn register(
         // (M37) Sổ tài khoản: token resolve từng lần gọi theo thứ tự
         // env > secrets.env (D19.3) — token thêm qua UI sau khi bean start
         // vẫn được dùng ngay, không cache trong client.
-        .with_accounts(store.clone(), Arc::clone(&resolve_token));
+        .with_accounts(store.clone(), Arc::clone(&resolve_token))
+        // (D52.1) Worker hàng đợi đọc file media của bài qua cùng path jail
+        // với tool (`ToolCtx.workspace`) — bài TikTok/YouTube có file đăng được.
+        .with_workspace(workspace);
     if !client.is_configured() {
         tracing::warn!(
             "marketing đang bật nhưng chưa có cấu hình [marketing] và sổ tài khoản đang trống — \

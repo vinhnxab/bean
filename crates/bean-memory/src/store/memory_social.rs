@@ -131,6 +131,8 @@ impl SocialStore for MemoryStore {
             text: post.text.clone(),
             title: post.title.clone(),
             status: SocialPostStatus::Draft,
+            file_path: post.file_path.clone(),
+            tiktok_options: post.tiktok_options.clone(),
             scheduled_at: post.scheduled_at.clone(),
             published_at: None,
             platform_post_id: String::new(),
@@ -170,6 +172,12 @@ impl SocialStore for MemoryStore {
         }
         if let Some(scheduled_at) = &patch.scheduled_at {
             post.scheduled_at = scheduled_at.clone();
+        }
+        if let Some(file_path) = &patch.file_path {
+            post.file_path = file_path.clone();
+        }
+        if let Some(tiktok_options) = &patch.tiktok_options {
+            post.tiktok_options = tiktok_options.clone();
         }
         post.updated_at = now_rfc3339();
         Ok(true)
