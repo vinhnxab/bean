@@ -78,6 +78,21 @@ describe("ConfirmCard", () => {
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
   });
 
+  it("uses a muted title and no visible status row for an expired confirmation", () => {
+    render(
+      <I18nProvider>
+        <ConfirmCard
+          confirm={pendingConfirm({ resolution: "expired", purpose: "Review expired action" })}
+          onDecision={vi.fn()}
+          onExpire={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveClass("sr-only");
+    expect(screen.getByText("Review expired action")).toHaveClass("text-ink-muted");
+    expect(screen.queryByRole("button", { name: "Allow" })).not.toBeInTheDocument();
+  });
+
   it("tô màu dòng diff: + xanh, - đỏ, header mờ (D27)", () => {
     render(
       <I18nProvider>

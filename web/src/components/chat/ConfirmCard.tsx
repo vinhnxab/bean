@@ -227,7 +227,9 @@ export function ConfirmCard({
   }, [confirm.confirm_id, confirm.receivedAt, confirm.resolution, confirm.timeout_seconds, onExpire]);
 
   const allowed = confirm.resolution === "allowed";
-  const resolved = allowed || confirm.resolution === "denied" || confirm.resolution === "expired";
+  const expired = confirm.resolution === "expired";
+  const resolved = allowed || expired || confirm.resolution === "denied";
+  const titleColor = allowed ? "text-live" : expired ? "text-ink-muted" : "";
   const status =
     confirm.resolution === "submitting"
       ? t("confirm.submitting")
@@ -290,7 +292,7 @@ export function ConfirmCard({
               aria-hidden="true"
               className={`size-3.5 shrink-0 text-ink-muted transition-transform ${collapsed ? "-rotate-90" : ""}`}
             />
-            <span className={`min-w-0 break-words ${allowed ? "text-live" : ""}`}>{title}</span>
+            <span className={`min-w-0 break-words ${titleColor}`}>{title}</span>
           </button>
         </h2>
         <span
@@ -335,7 +337,7 @@ export function ConfirmCard({
           })()}
         </pre>
       )}
-      {allowed ? (
+      {allowed || expired ? (
         <span className="sr-only" role="status">
           {status}
         </span>
