@@ -209,6 +209,15 @@ Mặc định chỉ nghe `127.0.0.1`. Không bind trực tiếp ra Internet. M�
 `HttpOnly`, `SameSite=Strict`, `Secure` khi origin HTTPS; mọi request thay đổi dữ liệu kiểm tra
 Origin/Host và `Content-Type: application/json`.
 
+## Chế độ Single và Multi
+
+Quản trị viên dùng nút Single/Multi trên thanh menu để đổi chế độ cho các lượt
+mới từ Web, Telegram, CLI và lịch chạy. Single dùng Bean và dashboard một agent.
+Multi bật điều phối các agent chuyên trách theo quyền hiện có và hiển thị sơ đồ
+agent. Mặc định là Multi. Các lượt đang chạy giữ chế độ lúc bắt đầu. Lựa chọn
+được lưu trong `data.dir/agent-mode.json` và dùng chung giữa các tiến trình có cùng
+`data.dir`.
+
 ## RBAC theo role
 
 Trong cấu hình mẫu, `designer` phụ trách UI/UX và không có tag mặc định. `ops` phụ trách vận hành với `infra-read`. Các tool MCP không gắn tag vẫn có thể được mọi role gọi.

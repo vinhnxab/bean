@@ -1,3 +1,5 @@
+import { BeanAvatar } from "@/components/brand/BeanAvatar";
+import { useAgentMode } from "@/features/agent-mode/queries";
 import { ConfirmQueue } from "@/features/hub/ConfirmQueue";
 import { Topology } from "@/features/hub/Topology";
 import { useI18n } from "@/i18n";
@@ -11,6 +13,7 @@ import { useI18n } from "@/i18n";
  */
 export function HubPage() {
   const { t } = useI18n();
+  const mode = useAgentMode();
 
   return (
     <div className="relative mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 md:pb-10">
@@ -22,7 +25,17 @@ export function HubPage() {
 
         {/* Main Content */}
         <div className="space-y-4">
-          <Topology />
+          {mode.data === "single" ? (
+            <section className="glass flex items-center gap-4 rounded-2xl border border-border p-6">
+              <BeanAvatar size={48} title="Bean" />
+              <div>
+                <h2 className="text-lg font-semibold">Bean</h2>
+                <p className="text-sm text-muted-foreground">{t("agentMode.singleDescription")}</p>
+              </div>
+            </section>
+          ) : (
+            <Topology />
+          )}
           <ConfirmQueue />
         </div>
       </div>

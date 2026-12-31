@@ -1,6 +1,7 @@
 import { BookOpenIcon, LogOutIcon, MenuIcon, PanelRightIcon } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 
+import { AgentModeToggle } from "@/components/AgentModeToggle";
 import { BeanAvatar } from "@/components/brand/BeanAvatar";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { NotifyToggle } from "@/components/NotifyToggle";
@@ -88,6 +89,7 @@ export function TopNav({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
+        <AgentModeToggle />
         <Link
           to="/docs"
           className={`flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-accent ${

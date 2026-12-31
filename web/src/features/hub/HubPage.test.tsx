@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentListResponse } from "@/api/bindings";
+import { AgentModeToggle } from "@/components/AgentModeToggle";
 import { BeanAvatar } from "@/components/brand/BeanAvatar";
 import { BeanMark } from "@/components/brand/BeanMark";
 import { RealtimeProvider } from "@/features/chat/RealtimeProvider";
@@ -77,6 +78,27 @@ function renderHub() {
 describe("HUB", () => {
   beforeEach(() => {
     stubWebSocket();
+  });
+
+  it("switches the shared dashboard to Bean only after saving Single", async () => {
+    mockAgents(AGENTS);
+    testServer.use(
+      http.put("/api/settings/agent-mode", async ({ request }) => {
+        expect(await request.json()).toBe("single");
+        return HttpResponse.json("single");
+      }),
+    );
+    renderManagement(
+      <RealtimeProvider>
+        <AgentModeToggle />
+        <HubPage />
+      </RealtimeProvider>,
+    );
+    const toggle = await screen.findByRole("switch");
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(toggle);
+    expect(await screen.findByRole("heading", { name: "Bean" })).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-checked", "false");
   });
 
   it("vẽ sơ đồ từ dữ liệu thật của /api/agents — node theo relation, không hardcode", async () => {

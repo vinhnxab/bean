@@ -153,7 +153,18 @@ impl Router {
         // role "default" không có trong `[[roles]]` ⇒ giữ nguyên provider toàn cục.
         // Đổi cả `[llm]` của run theo profile của role (model/max_tokens/api_key_env)
         // để usage, ngân sách theo model và nhãn stream ghi đúng model đang chạy.
-        let llm = match self.role_llm_effective(&config, &permissions.role) {
+        use bean_types::config::AgentMode;
+        let multi = match AgentMode::load(&config.data.dir) {
+            Ok(mode) => mode == AgentMode::Multi,
+            Err(error) => {
+                tracing::warn!(%error, "Agent mode could not be read, using Single");
+                false
+            }
+        };
+        let llm = match multi
+            .then(|| self.role_llm_effective(&config, &permissions.role))
+            .flatten()
+        {
             Some((provider, effective_llm)) => {
                 tracing::info!(
                     run_id = %queued.run_id,
@@ -168,32 +179,35 @@ impl Router {
         };
         // (S3) Dispatcher sub-agent cho run này: snapshot config + io + cancel của
         // Manager. `None` (test/CLI/MCP) ⇒ `spawn_agent` trả lỗi rõ ràng.
-        let subagents: Option<Arc<dyn bean_tools::SubagentRunner>> = Some(Arc::new(
-            SubagentDispatcher::new(crate::agent::subagent::SubagentDispatcherParams {
-                store: self.inner.store.clone(),
-                llm: llm.clone(),
-                registry: self.inner.registry.clone(),
-                config: config.clone(),
-                audit: self.inner.audit.clone(),
-                skills_index: skills_index.clone(),
-                alerts: self.alert_sink(),
-                checkpoints: self.inner.checkpoints.clone(),
-                parent_io: io.clone(),
-                parent_chat_id: queued.incoming.chat_id.clone(),
-                plan_mode: permissions.plan_mode,
-                // (D32) Agent con dùng chung policy phiên với Manager — allow của
-                // người dùng không bị reset mỗi lần spawn.
-                parent_policy: policy.clone(),
-                max_concurrent_subagents: crate::agent::subagent::MAX_CONCURRENT_SUBAGENTS,
-                // (M40/D37) Agent con resolve provider theo role của chính nó khi được spawn.
-                role_llm: Some(Arc::new({
-                    let router = self.clone();
-                    move |config: &bean_types::config::Config, role: &str| {
-                        router.role_llm_effective(config, role)
-                    }
-                })),
-            }),
-        ));
+        let subagents: Option<Arc<dyn bean_tools::SubagentRunner>> = multi.then(|| {
+            let dispatcher: Arc<dyn bean_tools::SubagentRunner> = Arc::new(
+                SubagentDispatcher::new(crate::agent::subagent::SubagentDispatcherParams {
+                    store: self.inner.store.clone(),
+                    llm: llm.clone(),
+                    registry: self.inner.registry.clone(),
+                    config: config.clone(),
+                    audit: self.inner.audit.clone(),
+                    skills_index: skills_index.clone(),
+                    alerts: self.alert_sink(),
+                    checkpoints: self.inner.checkpoints.clone(),
+                    parent_io: io.clone(),
+                    parent_chat_id: queued.incoming.chat_id.clone(),
+                    plan_mode: permissions.plan_mode,
+                    // (D32) Agent con dùng chung policy phiên với Manager — allow của
+                    // người dùng không bị reset mỗi lần spawn.
+                    parent_policy: policy.clone(),
+                    max_concurrent_subagents: crate::agent::subagent::MAX_CONCURRENT_SUBAGENTS,
+                    // (M40/D37) Agent con resolve provider theo role của chính nó khi được spawn.
+                    role_llm: Some(Arc::new({
+                        let router = self.clone();
+                        move |config: &bean_types::config::Config, role: &str| {
+                            router.role_llm_effective(config, role)
+                        }
+                    })),
+                }),
+            );
+            dispatcher
+        });
         let result = run_turn_outcome(RunTurnArgs {
             store: self.inner.store.as_ref(),
             registry: self.inner.registry.as_ref(),

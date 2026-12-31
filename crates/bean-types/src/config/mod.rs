@@ -105,6 +105,8 @@ pub use hardware::{
     MIN_SAMPLE_INTERVAL_SECONDS,
 };
 pub use hooks::{DEFAULT_HOOK_TIMEOUT_SECONDS, HookEntry, HookPhase, MAX_HOOK_TIMEOUT_SECONDS};
+mod agent_mode;
+pub use agent_mode::AgentMode;
 pub use integrations::{
     BrowserConfig, CameraFileEntry, LiveConfig, McpClientConfig, McpServerConfig,
     McpServerConfigSettings, StreamerConfig,

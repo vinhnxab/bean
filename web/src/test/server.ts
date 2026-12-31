@@ -2,6 +2,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 
 export const testServer = setupServer(
+  http.get("/api/settings/agent-mode", () => HttpResponse.json("multi")),
   http.get("/api/auth/me", () => HttpResponse.json({ user_id: "web:admin" })),
   http.get("/api/sessions", () => HttpResponse.json({ sessions: [] })),
   http.get("/api/sessions/:id/messages", () => HttpResponse.json({ messages: [] })),

@@ -14,6 +14,7 @@ use tower::Layer;
 use tower_http::services::{ServeDir, ServeFile};
 
 use super::guard::security_headers;
+use super::rest_agent_mode::{get_mode, set_mode};
 use super::rest_audit_tools::{
     list_audit, list_mcp_servers, list_project_allows, list_tools, revoke_project_allow,
     set_tool_enabled,
@@ -104,6 +105,7 @@ pub fn build_router(state: WebState) -> AxumRouter {
         .route("/project-allows", get(list_project_allows))
         .route("/project-allows/{tool}", delete(revoke_project_allow))
         .route("/settings", get(settings_list).patch(settings_patch))
+        .route("/settings/agent-mode", get(get_mode).put(set_mode))
         .route(
             "/settings/lan-access",
             get(lan_access_status).post(lan_access_update),

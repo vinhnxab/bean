@@ -177,7 +177,10 @@ impl<'a> Agent<'a> {
             // (M21.5) **Lọc danh sách tool TRƯỚC khi dựng request tới LLM** — không lọc sau khi
             // model đã "chọn" tool. Model không thấy tool ngoài quyền của role nên không thể gọi
             // nhầm, và cũng không bị dắt vào hướng dẫn bằng schema của tool bị cấm.
-            let tool_specs: Vec<ToolSpec> = registry.specs_visible_to(permissions);
+            let mut tool_specs: Vec<ToolSpec> = registry.specs_visible_to(permissions);
+            if self.subagents.is_none() {
+                tool_specs.retain(|spec| spec.name != "spawn_agent");
+            }
             let req = bean_llm::ChatRequest {
                 system: &system,
                 messages: &messages,

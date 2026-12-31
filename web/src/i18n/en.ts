@@ -1,6 +1,11 @@
 import type { MessageKey } from "@/i18n/vi";
 
 export const en: Record<MessageKey, string> = {
+  "agentMode.label": "System-wide multi-agent mode",
+  "agentMode.single": "Single",
+  "agentMode.multi": "Multi",
+  "agentMode.singleDescription": "Bean handles tasks directly.",
+  "agentMode.updateError": "Could not switch modes. This action requires admin access.",
   "app.title": "Bean",
   "app.tagline": "A self-hosted personal AI assistant",
   // --- HUB (operations hub) ------------------------------------------------

@@ -1,5 +1,10 @@
 /** Từ điển tiếng Việt (mặc định); mọi khoá phải có trong cả vi/en. */
 export const vi = {
+  "agentMode.label": "Chế độ nhiều agent toàn hệ thống",
+  "agentMode.single": "Single",
+  "agentMode.multi": "Multi",
+  "agentMode.singleDescription": "Bean xử lý tác vụ trực tiếp.",
+  "agentMode.updateError": "Không thể đổi chế độ. Cần quyền quản trị để thực hiện.",
   "app.title": "Bean",
   "app.tagline": "Trợ lý AI cá nhân, self-hosted",
   // --- HUB (trung tâm điều hành) -------------------------------------------
