@@ -244,7 +244,7 @@ impl<'a> Agent<'a> {
                     output_tokens = resp.usage.output_tokens,
                     ttft_ms = first_delta_at.map_or(0, |d| d.as_millis() as u64),
                     total_ms = step_started.elapsed().as_millis() as u64,
-                    "llm buoc xong"
+                    "LLM step completed"
                 );
                 return Ok(resp);
             }
