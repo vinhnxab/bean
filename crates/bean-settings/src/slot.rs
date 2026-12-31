@@ -146,6 +146,18 @@ impl SecretSlotRegistry {
                 "streamer".to_string(),
             );
         }
+        for camera in &config.cameras {
+            if let Some(variable) = &camera.password_env
+                && variable.starts_with("BEAN_STREAMER_")
+                && variable.ends_with("_PASSWORD")
+            {
+                push(
+                    variable,
+                    SlotGroup::Streamer,
+                    format!("camera: {}", camera.id),
+                );
+            }
+        }
         if config.live.enabled {
             push(
                 "BEAN_LIVE_TIKTOK_RTMP_URL",

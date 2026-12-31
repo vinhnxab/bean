@@ -3,7 +3,7 @@
 //! Nguồn chân lý của camera là **phía streamer**, không phải `bean.toml`
 //! (giữ nguyên D33.1: bean-streamer không đọc bean.toml, không cần cơ chế sync
 //! "stale config" giữa hai tiến trình). Mặc định là
-//! `~/.config/bean-streamer/cameras.toml`, dạng:
+//! `bean.toml`, dạng:
 //!
 //! ```toml
 //! [[cameras]]
@@ -23,22 +23,7 @@ use serde::Deserialize;
 
 use crate::rtsp::{RtspEndpoint, parse_endpoint};
 
-/// Một mục `[[cameras]]` trong cameras.toml — chưa resolve mật khẩu.
-#[derive(Debug, Deserialize)]
-struct CameraFileEntry {
-    /// Định danh ngắn, kebab-case — UI và `POST /api/offer` dùng tên này.
-    id: String,
-    /// Tên hiển thị; bỏ trống thì lấy `id`.
-    #[serde(default)]
-    name: Option<String>,
-    /// URL RTSP đầy đủ (`rtsp://`, không nhúng user:pass — như `--rtsp-url`).
-    url: String,
-    #[serde(default)]
-    username: Option<String>,
-    /// Tên biến môi trường chứa mật khẩu (đọc một lần lúc startup).
-    #[serde(default)]
-    password_env: Option<String>,
-}
+use bean_types::config::CameraFileEntry;
 
 #[derive(Debug, Deserialize)]
 struct CamerasFile {
@@ -79,17 +64,14 @@ pub struct CameraHandle {
 /// là lỗi nghiêm trọng (file có mà hỏng thì người dùng cần biết ngay) — relay
 /// thoát với thông báo rõ ràng thay vì im lặng chạy không camera.
 pub fn parse_cameras_file(text: &str) -> Result<Vec<CameraEntry>, String> {
-    let file: CamerasFile =
-        toml::from_str(text).map_err(|e| format!("cameras.toml không đọc được: {e}"))?;
+    let file: CamerasFile = toml::from_str(text)
+        .map_err(|e| format!("Cannot parse camera configuration: {}", e.message()))?;
     let mut ids = std::collections::HashSet::new();
     let mut out = Vec::new();
     for entry in file.cameras {
         validate_id(&entry.id)?;
         if !ids.insert(entry.id.clone()) {
-            return Err(format!(
-                "camera id '{}' bị trùng trong cameras.toml",
-                entry.id
-            ));
+            return Err(format!("Duplicate camera ID: {}", entry.id));
         }
         if !entry.url.starts_with("rtsp://") {
             return Err(format!(
@@ -219,6 +201,14 @@ url = "rtsp://100.100.7.9:554/stream1"
     }
 
     #[test]
+    fn reads_cameras_from_shared_config() {
+        let text = "[data]\ndir = '/tmp/bean'\n[[cameras]]\nid = 'front'\nurl = 'rtsp://192.168.1.16/live'";
+        let config: bean_types::config::Config = toml::from_str(text).unwrap();
+        let cameras = parse_cameras_file(text).unwrap();
+        assert_eq!(config.cameras[0].id, cameras[0].id);
+    }
+
+    #[test]
     fn rejects_duplicate_ids() {
         let text = r#"
 [[cameras]]
@@ -231,7 +221,7 @@ url = "rtsp://192.168.1.17/live"
 "#;
         let err = parse_cameras_file(text).unwrap_err();
         assert!(
-            err.contains("bị trùng"),
+            err.contains("Duplicate camera ID"),
             "thông báo phải nói rõ trùng id: {err}"
         );
     }
@@ -259,7 +249,7 @@ url = "rtsp://192.168.1.17/live"
     #[test]
     fn rejects_broken_toml_with_clear_error() {
         let err = parse_cameras_file("[[cameras\nid = \"cam\"").unwrap_err();
-        assert!(err.contains("không đọc được"), "{err}");
+        assert!(err.contains("Cannot parse camera configuration"), "{err}");
     }
 
     /// Mục camera hợp lệ dùng chung cho các test resolve — id/name tuỳ ý.

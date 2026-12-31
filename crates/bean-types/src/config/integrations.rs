@@ -269,3 +269,14 @@ impl Default for LiveConfig {
         }
     }
 }
+
+/// A camera declared in the shared Bean configuration.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraFileEntry {
+    pub id: String,
+    pub name: Option<String>,
+    pub url: String,
+    pub username: Option<String>,
+    pub password_env: Option<String>,
+}

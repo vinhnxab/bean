@@ -3,11 +3,7 @@
 # systemd --user, ĐÚNG MỘT instance. Binary nằm trong workspace bean
 # (target/release/bean-streamer, crate crates/bean-streamer).
 #
-# ĐA CAMERA: danh sách camera nằm trong ~/.config/bean-streamer/cameras.toml
-# ([[cameras]] với id/name/url/username/password_env — file KHÔNG chứa secret,
-# mật khẩu đặt trong data.dir/secrets.env dưới tên biến được camera tham chiếu).
-# File chưa tồn tại hoặc rỗng ⇒ relay rơi về cấu hình legacy một camera
-# (BEAN_STREAMER_RTSP_URL) — cài đặt cũ không bao giờ vỡ.
+# Camera entries are read from the shared bean.toml.
 #
 # Vòng đời delegate sang systemctl --user để systemd làm supervisor duy nhất
 # (tự restart khi lỗi, log vào journald, sống sót khi đóng terminal) — cùng mẫu
@@ -71,31 +67,6 @@ stop_manual() {
 }
 
 
-cameras_template() {
-  # Chỉ chú thích, không có [[cameras]] thật — relay rơi về legacy cho tới khi
-  # người dùng điền camera đầu tiên. File KHÔNG chứa secret (0600 không cần).
-  cat >"$ENV_DIR/cameras.toml" <<'CAMEOF'
-# Bean Streamer — danh sách camera (KHÔNG chứa secret ở đây).
-# Bỏ chú thích và điền camera thật rồi chạy: streamerctl restart
-#
-# [[cameras]]
-# id = "cua-truoc"
-# name = "Camera cửa trước"
-# url = "rtsp://192.168.1.16:554/live"
-# username = "admin"
-# password_env = "BEAN_STREAMER_CAM_CUA_TRUOC_PASSWORD"
-#
-# [[cameras]]
-# id = "som-ngoai"
-# name = "Camera ngoài quán"
-# url = "rtsp://100.100.7.9:554/stream1"
-# username = "admin"
-# password_env = "BEAN_STREAMER_CAM_SOM_NGOAI_PASSWORD"
-#
-# Lưu ý: camera qua VPN (Tailscale 100.x) được chấp nhận; IP public thật bị chặn.
-CAMEOF
-  chmod 0644 "$ENV_DIR/cameras.toml"
-}
 
 cmd_install() {
   echo "==> cargo build --release -p bean-streamer"
@@ -106,10 +77,6 @@ cmd_install() {
   local dir
   dir=$(bean_data_dir) || exit 1
   bean_check_paths "$dir"
-  if [ ! -f "$ENV_DIR/cameras.toml" ]; then
-    cameras_template
-    echo "==> Đã tạo $ENV_DIR/cameras.toml — bỏ chú thích để thêm camera (đa camera)."
-  fi
   # Dọn bản binary cũ cài tay tại ~/.local/bin (trước khi tích hợp vào repo).
   if [ -x "$HOME/.local/bin/bean-streamer" ]; then
     rm -f "$HOME/.local/bin/bean-streamer"
@@ -170,7 +137,7 @@ case "${1:-status}" in
     bean_check_paths "$dir"
     exec "$BIN" --secrets-file "$dir/secrets.env" \
       --legacy-env-file "$ENV_DIR/env" \
-      --cameras-file "$ENV_DIR/cameras.toml" \
+      --cameras-file "$CONFIG" \
       --password-env BEAN_STREAMER_CAMERA_PASSWORD
     ;;
   *) echo "Dùng: streamerctl {install|start|stop|restart|status|logs|run}" >&2; exit 2 ;;

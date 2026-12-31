@@ -106,8 +106,8 @@ pub use hardware::{
 };
 pub use hooks::{DEFAULT_HOOK_TIMEOUT_SECONDS, HookEntry, HookPhase, MAX_HOOK_TIMEOUT_SECONDS};
 pub use integrations::{
-    BrowserConfig, LiveConfig, McpClientConfig, McpServerConfig, McpServerConfigSettings,
-    StreamerConfig,
+    BrowserConfig, CameraFileEntry, LiveConfig, McpClientConfig, McpServerConfig,
+    McpServerConfigSettings, StreamerConfig,
 };
 pub use llm::{
     DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_PROFILE_NAME, EmbeddingConfig, LearningConfig, LlmConfig,
@@ -388,6 +388,9 @@ pub struct Config {
     pub web: WebConfig,
     /// `[telegram]`.
     pub telegram: TelegramConfig,
+    /// Cameras served by the separate streamer process.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cameras: Vec<CameraFileEntry>,
     /// `[[mcp_servers]]`.
     pub mcp_servers: Vec<McpServerConfig>,
     /// `[[mcp_clients]]` — client MCP nào được phép gọi vào Bean (M25).

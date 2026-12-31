@@ -101,8 +101,9 @@ Mật khẩu camera trong kho chung dùng tên `BEAN_STREAMER_*_PASSWORD`, ví d
 `BEAN_STREAMER_CAMERA_PASSWORD`. URL live dùng `BEAN_LIVE_TIKTOK_RTMP_URL`.
 Streamer tra biến môi trường trước, sau đó `data.dir/secrets.env`, cuối cùng file cũ
 `~/.config/bean-streamer/env` dạng `NAME=value` thuần. Không dùng cú pháp shell trong file này.
-Sau khi đổi secret, chạy `scripts/streamerctl restart`. Danh sách camera hiện vẫn ở
-`~/.config/bean-streamer/cameras.toml` (D33.10). Giữ file này khi dọn các file env cũ.
+Sau khi đổi secret, chạy `scripts/streamerctl restart`. Chép các khối `[[cameras]]`
+từ `~/.config/bean-streamer/cameras.toml` vào `bean.toml` trước khi cập nhật unit.
+Relay và Bean dùng chung file được xác định bởi quy tắc chọn cấu hình phía trên.
 
 Dùng `bean config migrate-secrets --from-env-file PATH` để xem trước các slot đã đăng ký,
 thêm `--apply` để ghi. Kiểm tra riêng các biến tùy chỉnh và URL/username RTSP cũ trước khi
