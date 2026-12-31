@@ -447,11 +447,11 @@ function ChatSession({ sessionId }: { sessionId: number }) {
             {!activeConfirm && liveRow}
             {/* Suy luận (thinking) của model reasoning đang stream — chỉ hiện cho
                 tới khi chữ trả lời đầu tiên xuất hiện (khi đó bubble live ở trên
-                là tín hiệu chính). Thu nhỏ theo dữ liệu: bó chiều cao, cuộn trong. */}
+                là tín hiệu chính). */}
             {runActive && !liveText && run?.reasoningText ? (
               <div className="mt-4">
                 <MessageRow author="assistant" headingId="msg-live-reasoning">
-                  <div className="max-h-40 overflow-y-auto rounded-lg border border-rule bg-surface/60 p-3 text-sm whitespace-pre-wrap text-ink-muted italic">
+                  <div className="rounded-lg border border-rule bg-surface/60 p-3 text-sm whitespace-pre-wrap text-ink-muted italic">
                     {reasoningTail(run.reasoningText)}
                   </div>
                 </MessageRow>

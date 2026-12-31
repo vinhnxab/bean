@@ -37,6 +37,13 @@ function renderSidebar() {
 }
 
 describe("ChatLayout sidebar", () => {
+  it("keeps conversation scrolling inside the message pane", async () => {
+    const user = renderSidebar();
+    expect(await screen.findByRole("main")).toHaveClass("overflow-hidden");
+    await user.click(screen.getByRole("link", { name: /Dashboard/ }));
+    await waitFor(() => expect(screen.getByRole("main")).toHaveClass("overflow-y-auto"));
+  });
+
   // Mọi test trong file đều phải bắt đầu từ trạng thái sidebar **mở rộng**.
   // `useSidebarCollapsed` đọc `localStorage`, nên lựa chọn của test trước sẽ rò
   // sang test sau và làm chúng fail tuỳ thứ tự chạy — cùng đúng cái

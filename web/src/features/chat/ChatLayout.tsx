@@ -107,6 +107,7 @@ export function ChatLayout() {
   // phải là "chuyển trang" (cùng khung chat, chỉ đổi ngữ cảnh) — remount cả khung
   // sẽ phá cuộn và trạng thái phiên đang chạy, nên gộp hai pathname về một khoá.
   const routeBase = location.pathname.replace(/\/sessions\/\d+$/, "/sessions");
+  const isConversation = routeBase === "/sessions";
   // Vào màn bằng animation chỉ khi tới từ đăng nhập: LoginPage truyền
   // `state: { dashEnter: true }` khi điều hướng. F5 hay mở tab mới không có
   // state này → khung hiện tạm thời (không phát lại hoạt ảnh gây mệt mắt).
@@ -303,7 +304,9 @@ export function ChatLayout() {
               trên mọi màn, tự biến mất khi không còn gì chờ restart. `shrink-0`
               để nội dung (main) co lại, không phá quy tắc một màn hình. */}
           <RestartBanner />
-          <main className="glass dash-anim-main flex min-w-0 flex-1 flex-col overflow-y-auto rounded-2xl border border-border">
+          <main
+            className={`glass dash-anim-main flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border ${isConversation ? "overflow-hidden" : "overflow-y-auto"}`}
+          >
             {/* `Suspense` đặt quanh `Outlet` chứ không quanh cả `ChatLayout` (ở `App.tsx`):
               khi đang tải chunk của màn, chỉ vùng nội dung được thay bằng skeleton —
               sidebar vẫn đứng yên. Bọc ở ngoài sẽ làm cả khung giao diện biến mất rồi

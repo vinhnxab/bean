@@ -308,7 +308,7 @@ export function ConfirmCard({
           {firstPromptLine}
         </p>
       ) : (
-        <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface-raised p-3 font-mono text-xs">
+        <pre className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg bg-surface-raised p-3 font-mono text-xs">
           {(() => {
             // (D27) Prompt có khối diff ⇒ tô màu từng dòng bằng <span> (React tự
             // escape, KHÔNG dangerouslySetInnerHTML — mục 12.3). Prompt thường
