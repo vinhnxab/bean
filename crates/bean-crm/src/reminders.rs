@@ -53,7 +53,7 @@ pub async fn run_tick(deps: &FollowupDeps, notified: &mut HashSet<(i64, NaiveDat
     {
         Ok(pairs) => pairs,
         Err(err) => {
-            tracing::warn!("nhắc follow-up CRM: không đọc được sổ: {err}");
+            tracing::warn!("CRM reminder failed to read records: {err}");
             return 0;
         }
     };
@@ -103,7 +103,7 @@ pub async fn run_tick(deps: &FollowupDeps, notified: &mut HashSet<(i64, NaiveDat
             risks: vec![detail],
         };
         if let Err(err) = sink.send_alert(&alert).await {
-            tracing::warn!("nhắc follow-up CRM: gửi thất bại: {err}");
+            tracing::warn!("CRM reminder delivery failed: {err}");
             continue; // không đánh dấu đã nhắc — tick sau thử lại
         }
         notified.insert((contact_id, today));

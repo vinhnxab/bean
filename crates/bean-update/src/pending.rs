@@ -80,7 +80,7 @@ pub fn clear_pending_marker(data_dir: &Path) {
         Err(error) => tracing::warn!(
             error = %error,
             dir = %data_dir.display(),
-            "không xoá được marker update-pending"
+            "Failed to remove update-pending marker"
         ),
     }
 }

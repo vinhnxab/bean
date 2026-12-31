@@ -163,7 +163,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_target_day_du_host_port_va_mat_khau() {
+    fn target_parses_host_port_and_password() {
         let target = parse_target("postgresql://bean:mat%40khau@127.0.0.1:5434/bean").unwrap();
         assert_eq!(target.host, "127.0.0.1");
         assert_eq!(target.port, "5434");
@@ -173,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_target_bo_qua_query_string_va_port_mac_dinh() {
+    fn target_ignores_query_and_defaults_port() {
         let target =
             parse_target("postgresql://bean:pw@localhost/bean_test?sslmode=disable").unwrap();
         assert_eq!(target.host, "localhost");
@@ -182,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_target_ipv6_va_url_sai_bao_loi_ro_rang() {
+    fn target_handles_ipv6_and_invalid_urls() {
         let target = parse_target("postgresql://bean:pw@[::1]:5434/bean").unwrap();
         assert_eq!(target.host, "[::1]");
         assert_eq!(target.port, "5434");

@@ -26,7 +26,7 @@ impl TelegramChannel {
             tracing::warn!(
                 user_id = message.user_id,
                 chat_id = message.chat_id,
-                "bỏ qua Telegram user ngoài allowlist"
+                "Ignoring Telegram user outside allowlist"
             );
             return;
         }
@@ -39,7 +39,7 @@ impl TelegramChannel {
         if !allowed {
             tracing::warn!(
                 chat_id = message.chat_id,
-                "bỏ qua Telegram message vượt rate limit"
+                "Ignoring rate-limited Telegram message"
             );
             return;
         }
@@ -61,7 +61,7 @@ impl TelegramChannel {
                 self.start_typing(&run_id, message.chat_id, shutdown).await;
             }
             Err(error) => tracing::warn!(chat_id = message.chat_id, error = %error,
-                "Router từ chối Telegram message"),
+                "Router rejected Telegram message"),
         }
     }
 
@@ -70,7 +70,7 @@ impl TelegramChannel {
         if !self.allowed_user_ids.contains(&callback.user_id) {
             tracing::warn!(
                 user_id = callback.user_id,
-                "bỏ qua Telegram callback ngoài allowlist"
+                "Ignoring Telegram callback outside allowlist"
             );
             return;
         }
@@ -131,7 +131,7 @@ impl TelegramChannel {
                 }
                 if let Err(error) = router.resolve_confirm(&parsed.id, decision, &actor).await {
                     tracing::debug!(confirm_id = %parsed.id, error = %error,
-                        "callback Telegram không resolve được confirm");
+                        "Telegram callback could not resolve confirmation");
                     self.answer_callback(&callback.callback_id, Some("Yêu cầu đã hết hạn"))
                         .await;
                 } else {
@@ -189,12 +189,12 @@ impl TelegramChannel {
                             .await
                         {
                             tracing::warn!(draft_id = %parsed.id, error = %error,
-                                "cập nhật thông báo draft Telegram thất bại");
+                                "Failed to update Telegram draft notification");
                         }
                     }
                     Err(error) => {
                         tracing::debug!(draft_id = %parsed.id, error = %error,
-                            "callback Telegram không xử lý được draft");
+                            "Telegram callback could not process draft");
                         self.answer_callback(
                             &callback.callback_id,
                             Some("Đề xuất không còn hợp lệ"),

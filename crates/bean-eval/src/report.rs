@@ -96,7 +96,9 @@ impl MetricsRecord {
             }
             match serde_json::from_str::<Self>(line) {
                 Ok(record) => records.push(record),
-                Err(error) => tracing::warn!(line = index, %error, "dòng metrics hỏng — bỏ qua"),
+                Err(error) => {
+                    tracing::warn!(line = index, %error, "Skipping malformed metrics record")
+                }
             }
         }
         Ok(records)

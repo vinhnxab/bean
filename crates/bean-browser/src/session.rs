@@ -129,9 +129,11 @@ impl SessionManager {
             return;
         }
         match verify_and_kill(pid, &self.profile_dir).await {
-            Ok(true) => tracing::warn!(pid, "đã dọn tiến trình Chrome mồ côi của lần chạy trước"),
+            Ok(true) => tracing::warn!(pid, "Reaped orphaned Chrome process"),
             Ok(false) => {}
-            Err(error) => tracing::debug!(pid, error = %error, "không dọn được Chrome mồ côi"),
+            Err(error) => {
+                tracing::debug!(pid, error = %error, "Failed to reap orphaned Chrome process")
+            }
         }
     }
 
@@ -150,7 +152,7 @@ impl SessionManager {
             .as_ref()
             .is_some_and(|running| !idle.is_zero() && running.last_used.elapsed() > idle);
         if stale {
-            tracing::info!("Chrome idle quá hạn — tắt và mở lại");
+            tracing::info!("Restarting idle Chrome instance");
             shut_down(guard.take()).await;
         }
 
@@ -339,12 +341,12 @@ async fn shut_down(running: Option<Running>) {
         let outcome = guard.kill().await;
         match outcome {
             Some(Ok(())) => {}
-            Some(Err(error)) => tracing::warn!(error = %error, "kill Chrome thất bại"),
+            Some(Err(error)) => tracing::warn!(error = %error, "Failed to kill Chrome"),
             // `None` = browser được `connect` (không spawn) ⇒ không có gì để dọn.
             None => {}
         }
     } else {
-        tracing::warn!("còn tool đang giữ Chrome lúc tắt — bỏ qua kill chủ động");
+        tracing::warn!("Skipping shutdown while a tool holds Chrome");
     }
     running.handler.abort();
 }
@@ -388,7 +390,7 @@ async fn verify_and_kill(pid: i32, profile_dir: &Path) -> Result<bool, String> {
     // Trong `/proc`, các argv được nối bằng byte NUL.
     let joined = String::from_utf8_lossy(&raw).replace('\0', " ");
     if !joined.contains("--user-data-dir") || !joined.contains(&profile_dir.display().to_string()) {
-        tracing::debug!(pid, "PID không thuộc Chrome của Bean — bỏ qua");
+        tracing::debug!(pid, "Skipping PID outside Bean Chrome session");
         return Ok(false);
     }
     kill_pid(pid).await

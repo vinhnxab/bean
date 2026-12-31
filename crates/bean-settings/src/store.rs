@@ -360,7 +360,7 @@ fn ensure_private_dir(dir: &Path) -> Result<(), SettingsError> {
         })?;
         tracing::warn!(
             dir = %dir.display(),
-            "thư mục chứa secret có quyền rộng — đã siết về 0700"
+            "Restricted secret directory permissions to 0700"
         );
     }
     Ok(())

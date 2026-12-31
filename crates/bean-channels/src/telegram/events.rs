@@ -114,7 +114,7 @@ impl TelegramChannel {
                         }
                     }
                     Err(error) => tracing::warn!(run_id = %run_id, error = %error,
-                        "gửi xác nhận Telegram thất bại"),
+                        "Failed to send Telegram confirmation"),
                 }
             }
             RunEvent::ConfirmResolved {
@@ -139,7 +139,7 @@ impl TelegramChannel {
                         .await
                 {
                     tracing::warn!(confirm_id = %confirm_id, error = %error,
-                        "cập nhật xác nhận Telegram thất bại");
+                        "Failed to update Telegram confirmation");
                 }
             }
             RunEvent::Final { text, .. } => {

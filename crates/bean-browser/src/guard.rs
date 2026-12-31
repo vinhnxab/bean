@@ -99,7 +99,7 @@ impl HostResolver for SystemResolver {
         match tokio::net::lookup_host((host, 80u16)).await {
             Ok(addrs) => addrs.map(|addr| addr.ip()).collect(),
             Err(error) => {
-                tracing::debug!(host, %error, "không phân giải được host khi kiểm guard browser");
+                tracing::debug!(host, %error, "Browser guard could not resolve host");
                 Vec::new()
             }
         }

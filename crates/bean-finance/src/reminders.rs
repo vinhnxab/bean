@@ -49,7 +49,7 @@ pub async fn run_tick(deps: &ReminderDeps, notified: &mut HashSet<(i64, NaiveDat
     let invoices = match deps.store.list_finance_invoices(500).await {
         Ok(invoices) => invoices,
         Err(err) => {
-            tracing::warn!("nhắc hạn công nợ: không đọc được hóa đơn: {err}");
+            tracing::warn!("Payment reminder failed to read invoices: {err}");
             return 0;
         }
     };
@@ -103,7 +103,7 @@ pub async fn run_tick(deps: &ReminderDeps, notified: &mut HashSet<(i64, NaiveDat
             risks: vec![detail],
         };
         if let Err(err) = sink.send_alert(&alert).await {
-            tracing::warn!("nhắc hạn công nợ: gửi thất bại: {err}");
+            tracing::warn!("Payment reminder delivery failed: {err}");
             continue; // không đánh dấu đã nhắc — tick sau thử lại
         }
         notified.insert((inv.id, today));

@@ -965,7 +965,7 @@ impl PublishClient {
         let http = match SafeHttpClient::new() {
             Ok(client) => Some(Arc::new(SafePoster(client)) as Arc<dyn BearerPoster>),
             Err(error) => {
-                tracing::warn!(%error, "không dựng được HTTP client cho marketing; tool sẽ chạy ở chế độ stub");
+                tracing::warn!(%error, "Marketing HTTP client unavailable, using stub");
                 None
             }
         };
@@ -1673,7 +1673,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_text_for_platform_cham_ket_qua() {
+    fn validate_platform_text_limits() {
         // facebook: dưới hạn ⇒ ok.
         assert!(validate_text_for_platform("facebook", "xin chào").is_ok());
         // facebook: vượt 63.206 ⇒ lỗi.

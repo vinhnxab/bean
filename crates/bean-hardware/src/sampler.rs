@@ -144,7 +144,7 @@ async fn run(deps: SamplerDeps, handle: HardwareHandle, firing_keys: FiringKeys)
         tokio::select! {
             biased;
             _ = sampler.deps.cancel.cancelled() => {
-                tracing::info!("sampler phần cứng dừng theo token huỷ");
+                tracing::info!("Hardware sampling cancelled");
                 break;
             }
             _ = tokio::time::sleep(interval) => {}
@@ -255,7 +255,7 @@ impl Sampler {
             )
             .await
         {
-            tracing::warn!(%error, "không ghi được mẫu phần cứng");
+            tracing::warn!(%error, "Failed to save hardware sample");
         }
         self.evaluate_alerts(&snapshot, now).await;
         self.prune_retention(now).await;
@@ -280,7 +280,7 @@ impl Sampler {
         let mut engine = Engine::new(rules, self.hostname.clone());
         match self.store.latest_event_per_rule().await {
             Ok(latest) => engine.restore(latest),
-            Err(error) => tracing::warn!(%error, "không khôi phục được trạng thái cảnh báo"),
+            Err(error) => tracing::warn!(%error, "Failed to restore alert state"),
         }
         self.engine = Some(engine);
     }
@@ -296,7 +296,7 @@ impl Sampler {
         }
         for event in &outcome.events {
             if let Err(error) = self.store.insert_alert_event(&to_row(event)).await {
-                tracing::warn!(%error, "không ghi được sự kiện cảnh báo phần cứng");
+                tracing::warn!(%error, "Failed to save hardware alert");
             }
         }
         for notification in &outcome.notifications {
@@ -325,7 +325,7 @@ impl Sampler {
                     record_alert_audit(audit, event);
                 }
             }
-            Err(error) => tracing::warn!(%error, "không gửi được cảnh báo phần cứng"),
+            Err(error) => tracing::warn!(%error, "Failed to send hardware alert"),
         }
     }
 
@@ -340,10 +340,10 @@ impl Sampler {
         let cutoff = now - ChronoDuration::hours(i64::from(self.deps.config.retention_hours));
         match self.store.prune_older_than(&rfc3339(cutoff)).await {
             Ok((samples, alerts)) if samples > 0 || alerts > 0 => {
-                tracing::debug!(samples, alerts, "đã dọn dữ liệu phần cứng hết hạn");
+                tracing::debug!(samples, alerts, "Pruned expired hardware data");
             }
             Ok(_) => {}
-            Err(error) => tracing::warn!(%error, "không dọn được retention phần cứng"),
+            Err(error) => tracing::warn!(%error, "Failed to prune hardware history"),
         }
     }
 }
@@ -379,7 +379,7 @@ fn record_alert_audit(audit: &AuditLog, event: &AlertEventRecord) {
         artifact: None,
     };
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(%error, "không ghi được audit cho cảnh báo phần cứng");
+        tracing::warn!(%error, "Failed to audit hardware alert");
     }
 }
 

@@ -109,14 +109,14 @@ impl ScanScope {
                     Some(range) => scope.items.push(ScopeItem { range, label }),
                     None => tracing::warn!(
                         target = value,
-                        "[[infra_scope]] bỏ qua CIDR không hợp lệ — mọi lần quét tới target này sẽ bị từ chối"
+                        "Ignoring invalid infra_scope CIDR, all scans of this target will be denied"
                     ),
                 },
                 ScanTargetKind::Ip => match value.parse::<IpAddr>() {
                     Ok(ip) => scope.exact.push((ip, label)),
                     Err(_) => tracing::warn!(
                         target = value,
-                        "[[infra_scope]] bỏ qua IP không hợp lệ — mọi lần quét tới target này sẽ bị từ chối"
+                        "Ignoring invalid infra_scope IP, all scans of this target will be denied"
                     ),
                 },
             }

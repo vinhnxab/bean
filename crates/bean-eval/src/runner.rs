@@ -184,13 +184,13 @@ pub async fn run_tasks(
         let record = MetricsRecord::from_result(&result);
         let metrics_path = options.out_dir.join("metrics.jsonl");
         if let Err(error) = record.append_to(&metrics_path) {
-            tracing::warn!(%error, "ghi metrics thất bại");
+            tracing::warn!(%error, "Failed to write metrics");
         }
         tracing::info!(
             task = %task.id,
             ok = result.ok,
             ms = result.duration_ms as u64,
-            "task eval hoàn tất"
+            "Evaluation task completed"
         );
         results.push(result);
     }
@@ -662,7 +662,7 @@ fn build_provider(
         .filter_map(|spec| match build_fallback_provider(spec, config) {
             Ok(provider) => Some(provider),
             Err(error) => {
-                tracing::warn!(name = %spec.name, error = %error, "không dựng được fallback provider cho eval — bỏ qua");
+                tracing::warn!(name = %spec.name, error = %error, "Skipping unavailable evaluation fallback provider");
                 None
             }
         })
@@ -702,9 +702,9 @@ fn write_trajectory(path: &Path, trajectory: &TrajectoryFile) {
     match serde_json::to_string_pretty(trajectory) {
         Ok(json) => {
             if let Err(error) = std::fs::write(path, json) {
-                tracing::warn!(%error, path = %path.display(), "ghi trajectory thất bại");
+                tracing::warn!(%error, path = %path.display(), "Failed to write trajectory");
             }
         }
-        Err(error) => tracing::warn!(%error, "serialize trajectory thất bại"),
+        Err(error) => tracing::warn!(%error, "Failed to serialize trajectory"),
     }
 }

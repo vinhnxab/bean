@@ -140,7 +140,7 @@ impl SpeechProvider for ElevenLabsSpeech {
                 voice_id = %primary_voice_id,
                 fallback_voice_id = %fallback_id,
                 status = status.as_u16(),
-                "giọng TTS bị ElevenLabs từ chối — rơi về giọng fallback"
+                "ElevenLabs rejected TTS voice, using fallback"
             );
             let fallback = self.post_tts(fallback_id, text).await?;
             let status = fallback.status();

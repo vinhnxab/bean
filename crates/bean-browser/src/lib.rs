@@ -61,8 +61,7 @@ pub fn build_tools(
     let whitelist = Arc::new(OriginWhitelist::parse(&settings.allowed_origins));
     if whitelist.is_empty() {
         tracing::warn!(
-            "[browser].allowed_origins rỗng — MỌI tool hành động ngoài loopback sẽ là \
-             Dangerous và địa chỉ mạng nội bộ sẽ bị chặn cứng"
+            "Empty browser.allowed_origins makes all non-loopback actions Dangerous and blocks private addresses"
         );
     }
     let guard = Arc::new(BrowserGuard::new(Arc::clone(&whitelist)));

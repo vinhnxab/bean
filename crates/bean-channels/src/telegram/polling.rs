@@ -58,9 +58,7 @@ impl TelegramChannel {
             match prepared {
                 Ok(()) => break,
                 Err(TelegramError::Conflict) => {
-                    tracing::error!(
-                        "Telegram 409: bot token đang được một instance khác sử dụng; dừng instance này"
-                    );
+                    tracing::error!("Telegram 409, another instance uses this token, stopping");
                     return Err(anyhow!(
                         "Telegram 409: bot token đang được một instance khác sử dụng; dừng instance này"
                     ));
@@ -69,7 +67,7 @@ impl TelegramChannel {
                     let delay = Duration::from_secs(u64::from(seconds));
                     tracing::warn!(
                         seconds,
-                        "Telegram yêu cầu tạm dừng trước khi khởi tạo lại polling"
+                        "Telegram requested backoff before polling initialization"
                     );
                     tokio::select! {
                         _ = shutdown.cancelled() => {
@@ -80,7 +78,7 @@ impl TelegramChannel {
                     }
                 }
                 Err(TelegramError::Network) => {
-                    tracing::warn!("Telegram chưa kết nối được; sẽ thử lại");
+                    tracing::warn!("Telegram connection failed, retrying");
                     tokio::select! {
                         _ = shutdown.cancelled() => {
                             self.stop_all_typing();
@@ -117,7 +115,7 @@ impl TelegramChannel {
                         Ok(None) => {}
                         Err(TelegramError::Conflict) => {
                             tracing::error!(
-                                "Telegram 409: bot token đang được một instance khác sử dụng; dừng instance này"
+                                "Telegram 409, another instance uses this token, stopping"
                             );
                             return Err(anyhow!(
                                 "Telegram 409: bot token đang được một instance khác sử dụng; dừng instance này"
@@ -125,7 +123,7 @@ impl TelegramChannel {
                         }
                         Err(TelegramError::RetryAfter(seconds)) => {
                             let delay = Duration::from_secs(u64::from(seconds));
-                            tracing::warn!(seconds, "Telegram yêu cầu tạm dừng trước khi polling lại");
+                            tracing::warn!(seconds, "Telegram requested polling backoff");
                             tokio::select! {
                                 _ = shutdown.cancelled() => {
                                     self.stop_all_typing();
@@ -135,7 +133,7 @@ impl TelegramChannel {
                             }
                         }
                         Err(error) => {
-                            tracing::warn!(error = %error, "Telegram polling lỗi; sẽ thử lại");
+                            tracing::warn!(error = %error, "Telegram polling failed, retrying");
                             tokio::select! {
                                 _ = shutdown.cancelled() => {
                                     self.stop_all_typing();

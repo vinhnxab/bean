@@ -105,7 +105,7 @@ pub async fn run_argv(argv: &[&str], timeout: Duration, cancel: &CancellationTok
             },
             Err(error) => {
                 let missing = error.kind() == std::io::ErrorKind::NotFound;
-                tracing::debug!(program, %error, "không chạy được chương trình đo phần cứng");
+                tracing::debug!(program, %error, "Cannot launch hardware probe");
                 ProcOutcome {
                     status_ok: false,
                     stdout: String::new(),

@@ -190,7 +190,7 @@ impl OriginWhitelist {
             .filter_map(|item| match parse_pattern(item) {
                 Ok(pattern) => Some(pattern),
                 Err(reason) => {
-                    tracing::warn!(pattern = %item, reason = %reason, "bỏ qua mẫu origin không hợp lệ");
+                    tracing::warn!(pattern = %item, reason = %reason, "Skipping invalid origin pattern");
                     None
                 }
             })

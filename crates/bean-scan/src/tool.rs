@@ -349,7 +349,7 @@ impl Tool for ScanTool {
                 risks: report.risks.clone(),
             };
             if let Err(error) = sink.send_alert(&alert).await {
-                tracing::warn!(error = %error, "gửi cảnh báo quét bảo mật thất bại");
+                tracing::warn!(error = %error, "Failed to deliver security scan alert");
             }
         }
 

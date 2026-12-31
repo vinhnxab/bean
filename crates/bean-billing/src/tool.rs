@@ -105,7 +105,7 @@ impl BillingClient {
             match SafeHttpClient::new() {
                 Ok(client) => Some(client),
                 Err(error) => {
-                    tracing::warn!(%error, "không dựng được HTTP client cho billing; tool sẽ chạy ở chế độ stub");
+                    tracing::warn!(%error, "Billing HTTP client unavailable, using stub");
                     None
                 }
             }

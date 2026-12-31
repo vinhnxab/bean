@@ -76,7 +76,7 @@ impl TelegramChannel {
     pub(super) async fn send_chat_text(&self, chat_id: i64, text: &str) {
         for part in split_text(text, MAX_MESSAGE_CHARS) {
             if let Err(error) = self.transport.send_text(chat_id, &part).await {
-                tracing::warn!(chat_id, error = %error, "gửi text Telegram thất bại");
+                tracing::warn!(chat_id, error = %error, "Failed to send Telegram text");
             }
         }
     }
@@ -149,7 +149,7 @@ impl TelegramChannel {
                         };
                         if let Err(error) = result {
                             tracing::warn!(run_id = %run_key, chat_id, error = %error,
-                                "gửi typing Telegram thất bại");
+                                "Failed to send Telegram typing indicator");
                         }
                     }
                 }
@@ -178,7 +178,7 @@ impl TelegramChannel {
 
     pub(super) async fn answer_callback(&self, callback_id: &str, text: Option<&str>) {
         if let Err(error) = self.transport.answer_callback(callback_id, text).await {
-            tracing::warn!(callback_id, error = %error, "trả lời callback Telegram thất bại");
+            tracing::warn!(callback_id, error = %error, "Failed to answer Telegram callback");
         }
     }
 }
