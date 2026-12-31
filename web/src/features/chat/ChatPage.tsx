@@ -341,6 +341,48 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     void history.fetchNextPage();
   }
 
+  const activeConfirm = flow.find(
+    (item) =>
+      item.kind === "confirm" &&
+      item.confirm.run_id === run?.runId &&
+      (item.confirm.resolution === "pending" || item.confirm.resolution === "submitting"),
+  );
+  const latestMessage = messages
+    .slice()
+    .reverse()
+    .find((message) => {
+      const parsed = parseStoredMessage(message);
+      return parsed?.role === "user" || parsed?.role === "assistant";
+    });
+  const latestAssistant = latestMessage ? parseStoredMessage(latestMessage) : null;
+  const alreadyStored =
+    latestAssistant?.role === "assistant" && latestAssistant.text.trim() === liveText.trim();
+  const optimisticRow = optimistic ? (
+    <div className="mt-6">
+      <MessageRow author="user" headingId={`msg-optimistic-${optimistic.afterId}`}>
+        <div className="space-y-2">
+          {optimistic.image ? (
+            <img
+              src={`data:${optimistic.image.media_type};base64,${optimistic.image.data}`}
+              alt=""
+              className="max-h-72 w-auto max-w-full rounded-lg border border-border object-contain"
+            />
+          ) : null}
+          {optimistic.text ? <SafeMarkdown>{optimistic.text}</SafeMarkdown> : null}
+        </div>
+      </MessageRow>
+    </div>
+  ) : null;
+  const liveRow =
+    !alreadyStored &&
+    (liveText ? (
+      <div className="mt-6">
+        <MessageRow author="assistant" headingId="msg-live-stream">
+          <SafeMarkdown>{liveText}</SafeMarkdown>
+        </MessageRow>
+      </div>
+    ) : null);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Vùng cuộn nằm gọn trong đảo nội dung: nav đã là đảo riêng phía trên
@@ -378,13 +420,15 @@ function ChatSession({ sessionId }: { sessionId: number }) {
                 if (item.kind === "confirm") {
                   const confirm = item.confirm;
                   return (
-                    <Enter key={confirm.confirm_id} kind="pop">
+                    <div key={confirm.confirm_id} className="space-y-4">
+                      {item === activeConfirm && optimisticRow}
+                      {item === activeConfirm && liveRow}
                       <ConfirmCard
                         confirm={confirm}
                         onDecision={(decision) => decide(confirm.confirm_id, decision)}
                         onExpire={expire}
                       />
-                    </Enter>
+                    </div>
                   );
                 }
                 // `HistoryMessage` tự trả `null` cho tin quá trình (lời gọi tool,
@@ -399,35 +443,8 @@ function ChatSession({ sessionId }: { sessionId: number }) {
                 );
               })}
             </div>
-            {/* Bubble optimistic của tin user: hiện ngay khi gửi, biến mất khi
-                lịch sử REST mang bản thật (dedupe trong effect phía trên) —
-                không bọc `Enter` vì nội dung không đổi trong lượt chạy. */}
-            {optimistic ? (
-              <div className="mt-6">
-                <MessageRow author="user" headingId={`msg-optimistic-${optimistic.afterId}`}>
-                  <div className="space-y-2">
-                    {optimistic.image ? (
-                      <img
-                        src={`data:${optimistic.image.media_type};base64,${optimistic.image.data}`}
-                        alt=""
-                        className="max-h-72 w-auto max-w-full rounded-lg border border-border object-contain"
-                      />
-                    ) : null}
-                    {optimistic.text ? <SafeMarkdown>{optimistic.text}</SafeMarkdown> : null}
-                  </div>
-                </MessageRow>
-              </div>
-            ) : null}
-            {/* Text đang stream (M17): chữ hiện dần theo delta thay vì đợi toàn
-                bộ câu trả lời. Khi `final` tới run bị xoá và lịch sử REST đã
-                refetch thay thế — hai nguồn không bao giờ cùng hiển thị. */}
-            {liveText ? (
-              <div className="mt-6">
-                <MessageRow author="assistant" headingId="msg-live-stream">
-                  <SafeMarkdown>{liveText}</SafeMarkdown>
-                </MessageRow>
-              </div>
-            ) : null}
+            {!activeConfirm && optimisticRow}
+            {!activeConfirm && liveRow}
             {/* Suy luận (thinking) của model reasoning đang stream — chỉ hiện cho
                 tới khi chữ trả lời đầu tiên xuất hiện (khi đó bubble live ở trên
                 là tín hiệu chính). Thu nhỏ theo dữ liệu: bó chiều cao, cuộn trong. */}

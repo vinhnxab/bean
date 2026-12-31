@@ -172,6 +172,7 @@ impl Router {
         // Phát đúng những gì đã lưu trong sổ (`timeout`, `role`) — không tính lại,
         // nếu lệch thì UI đếm ngược và HUB gắn agent sẽ sai.
         self.emit(RunEvent::ConfirmRequest {
+            requested_at: announce.requested_at,
             session_id: announce.session_id,
             run_id: announce.run_id,
             confirm_id: announce.confirm_id.clone(),

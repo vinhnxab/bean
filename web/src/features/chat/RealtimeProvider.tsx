@@ -141,6 +141,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       onMessage: (message: ServerMsg) => {
         if (message.type === "pong" || message.type === "sync") return;
         const effect = applyServerMessage(message);
+        if (message.type === "confirm_request") {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.messages(message.session_id) });
+        }
         if (effect) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.messages(effect.sessionId) });
           if (message.type === "final" || message.type === "notification") {

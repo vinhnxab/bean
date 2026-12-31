@@ -4,7 +4,11 @@ import type { RiskDto } from "./RiskDto";
 /**
  * Confirm đang chờ trong snapshot.
  */
-export type PendingConfirm = { confirm_id: string, session_id: number, run_id: string, prompt: string, risk: RiskDto, allow_session_option: boolean, 
+export type PendingConfirm = { 
+/**
+ * Server time when approval was requested.
+ */
+requested_at?: string, confirm_id: string, session_id: number, run_id: string, prompt: string, risk: RiskDto, allow_session_option: boolean, 
 /**
  * (D32) Có được hiện nút "Luôn cho phép (project)" không.
  */

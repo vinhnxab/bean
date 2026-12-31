@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, ShieldAlertIcon, ShieldCheckIcon, ShieldIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { DecisionDto } from "@/api/bindings";
@@ -238,12 +238,13 @@ export function ConfirmCard({
             ? t("confirm.denied")
             : t("confirm.expired")
         : `${t("confirm.expires")} ${formatSeconds(remaining)}`;
-  // TINH TẾ: không viền, không shadow, không accent — chỉ một lớp wash rất nhạt
-  // mang màu ngữ nghĩa; chấm màu ở badge lo phần còn lại. Thêm khung là quay
-  // lại kiểu "thẻ SaaS" giữa luồng chat đã nhiều đường kẻ.
-  const riskClass = confirm.risk === "dangerous" ? "bg-alert/8" : "bg-need/8";
-  // Nhãn rủi ro hết lặng hơn pill nền đặc: chấm màu + chữ màu. Chữ trên nền
-  // app dùng đúng token `-alert`/`-need` của từng chủ đề, không hardcode.
+  const riskClass = resolved
+    ? "border-rule"
+    : confirm.risk === "dangerous"
+      ? "border-alert/30"
+      : "border-need/30";
+  const StatusIcon =
+    confirm.resolution === "allowed" ? ShieldCheckIcon : resolved ? ShieldIcon : ShieldAlertIcon;
   const riskTextClass = confirm.risk === "dangerous" ? "text-alert" : "text-need";
   const riskDotClass = confirm.risk === "dangerous" ? "bg-alert" : "bg-need";
   const riskText = t(`confirm.risk.${confirm.risk}`);
@@ -266,11 +267,11 @@ export function ConfirmCard({
 
   return (
     <section
-      className={`glass-sheen rounded-lg px-3 py-2.5 ${riskClass}`}
+      className={`min-w-0 rounded-xl border bg-surface px-4 py-3 ${riskClass}`}
       role="alertdialog"
       aria-labelledby={`confirm-${confirm.confirm_id}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {/* Nút thu gọn theo mẫu accordion (WAI-ARIA): nút nằm trong heading,
             `aria-expanded` báo trạng thái — không dùng phím tắt, không tự focus. */}
         <h2 id={`confirm-${confirm.confirm_id}`} className="flex min-w-0 items-center text-sm font-semibold">
@@ -279,19 +280,24 @@ export function ConfirmCard({
             onClick={() => setManualCollapsed(!collapsed)}
             aria-expanded={!collapsed}
             title={collapsed ? t("confirm.expand") : t("confirm.collapse")}
-            className="flex min-w-0 items-center gap-1 rounded text-left transition-colors hover:text-ink"
+            className="flex min-w-0 items-center gap-2 rounded-md text-left transition-colors hover:text-ink focus-visible:outline-ring"
           >
+            <span
+              className={`grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised ${resolved ? "text-ink-muted" : riskTextClass}`}
+            >
+              <StatusIcon className="size-4" aria-hidden="true" />
+            </span>
             <ChevronDownIcon
               aria-hidden="true"
               className={`size-3.5 shrink-0 text-ink-muted transition-transform ${collapsed ? "-rotate-90" : ""}`}
             />
-            <span className="truncate">{title}</span>
+            <span className="min-w-0 break-words">{title}</span>
           </button>
         </h2>
         <span
-          className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide ${riskTextClass}`}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-md bg-surface-raised px-2 py-1 text-xs font-medium ${riskTextClass}`}
         >
-          <span aria-hidden="true" className={`size-1.5 rounded-full ${riskDotClass}`} />
+          <span aria-hidden="true" className={`size-1.5 rounded-md ${riskDotClass}`} />
           {riskText}
         </span>
       </div>
@@ -303,7 +309,7 @@ export function ConfirmCard({
           {firstPromptLine}
         </p>
       ) : (
-        <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-surface-raised px-2.5 py-2 font-mono text-xs">
+        <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface-raised p-3 font-mono text-xs">
           {(() => {
             // (D27) Prompt có khối diff ⇒ tô màu từng dòng bằng <span> (React tự
             // escape, KHÔNG dangerouslySetInnerHTML — mục 12.3). Prompt thường
@@ -330,7 +336,7 @@ export function ConfirmCard({
           })()}
         </pre>
       )}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
         <span className={`hub-num text-xs font-medium ${statusClass}`} aria-live="polite">
           {status}
         </span>
@@ -340,7 +346,7 @@ export function ConfirmCard({
               type="button"
               onClick={() => decide("allow")}
               disabled={confirm.resolution === "submitting" || remaining === 0}
-              className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink hover:bg-brand-strong disabled:opacity-50"
+              className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink hover:bg-brand-strong disabled:opacity-50"
             >
               {t("confirm.allow")}
             </button>
@@ -349,7 +355,7 @@ export function ConfirmCard({
                 type="button"
                 onClick={() => decide("allow_in_session")}
                 disabled={confirm.resolution === "submitting" || remaining === 0}
-                className="rounded-full border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+                className="rounded-md border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
               >
                 {t("confirm.allowSession")}
               </button>
@@ -362,7 +368,7 @@ export function ConfirmCard({
                 type="button"
                 onClick={() => decide("allow_in_project")}
                 disabled={confirm.resolution === "submitting" || remaining === 0}
-                className="rounded-full border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+                className="rounded-md border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
               >
                 {t("confirm.allowProject")}
               </button>
@@ -371,7 +377,7 @@ export function ConfirmCard({
               type="button"
               onClick={() => decide("deny")}
               disabled={confirm.resolution === "submitting" || remaining === 0}
-              className="rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-50"
+              className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-50"
             >
               {t("confirm.deny")}
             </button>

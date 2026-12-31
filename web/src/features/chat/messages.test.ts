@@ -80,7 +80,7 @@ describe("parseStoredMessage — khối ảnh (M26)", () => {
 });
 
 describe("isWorkMessage — ẩn quá trình làm việc của Bean trong dòng chat", () => {
-  it("assistant kèm lời gọi tool là suy nghĩ trung gian → ẩn", () => {
+  it("keeps assistant text sent before a tool call", () => {
     const parsed = parseStoredMessage(
       dto({
         role: "assistant",
@@ -88,7 +88,7 @@ describe("isWorkMessage — ẩn quá trình làm việc của Bean trong dòng 
         tool_calls: [{ id: "c1", name: "read_file", args: {} }],
       }),
     );
-    expect(parsed && isWorkMessage(parsed)).toBe(true);
+    expect(parsed && isWorkMessage(parsed)).toBe(false);
   });
 
   it("assistant không gọi tool là câu trả lời cuối → hiện", () => {
@@ -222,19 +222,19 @@ describe("mergeConfirmFlow — thẻ xác nhận nằm đúng dòng thời gian"
     expect(flow.every((item) => item.kind === "message")).toBe(true);
   });
 
-  it("thẻ seed từ REST (S4, receivedAt = resolved_at) xếp đúng vị trí sau tin kích hoạt", () => {
-    // Trường hợp mở lại phiên: hydrateConfirms đặt receivedAt = Date.parse(resolved_at)
-    // — hợp lệ RFC3339 "Z" lẫn "+00:00" (định dạng `to_rfc3339()` của chrono).
-    const receivedAt = Date.parse("2026-11-30T01:00:05+00:00");
-    expect(Number.isNaN(receivedAt)).toBe(false);
-    const flow = mergeConfirmFlow(
-      [
-        msgDto(1, 1, "user", "làm giúp", "2026-11-30T01:00:00+00:00"),
-        msgDto(2, 2, "assistant", "xong rồi", "2026-11-30T01:00:10+00:00"),
-      ],
-      [confirmState({ receivedAt, resolution: "allowed" })],
+  it("uses server request time over client arrival and preserves sub-millisecond order", () => {
+    const messages = [
+      msgDto(1, 1, "assistant", "Before the first request", "2026-11-30T01:00:00.000100Z"),
+      msgDto(2, 2, "assistant", "Between requests", "2026-11-30T01:00:00.000300Z"),
+      msgDto(3, 3, "assistant", "Finished", "2026-11-30T01:00:00.000500Z"),
+    ];
+    const receivedAt = Date.parse("2026-11-30T01:00:10Z");
+    const flow = mergeConfirmFlow(messages, [
+      confirmState({ confirm_id: "second", requested_at: "2026-11-30T01:00:00.000400Z", receivedAt }),
+      confirmState({ confirm_id: "first", requested_at: "2026-11-30T01:00:00.000200Z", receivedAt }),
+    ]);
+    expect(flow.map((item) => (item.kind === "message" ? item.message.id : item.confirm.confirm_id))).toEqual(
+      [1, "first", 2, "second", 3],
     );
-
-    expect(flow.map((item) => item.kind)).toEqual(["message", "confirm", "message"]);
   });
 });

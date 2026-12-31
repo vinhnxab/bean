@@ -359,6 +359,7 @@ fn sync_msg(router: &Router, config: &Config, user_id: &str) -> ServerMsg {
             .into_iter()
             .filter(|item| visible(&item.role))
             .map(|item| PendingConfirm {
+                requested_at: Some(item.requested_at),
                 confirm_id: item.confirm_id.as_str().to_string(),
                 session_id: item.session_id.get(),
                 run_id: item.run_id.as_str().to_string(),
@@ -488,6 +489,7 @@ fn map_run_event(event: RunEvent) -> Option<ServerMsg> {
             steps: steps.into_iter().map(PlanStepDto::from_core).collect(),
         },
         RunEvent::ConfirmRequest {
+            requested_at,
             session_id,
             run_id,
             confirm_id,
@@ -499,6 +501,7 @@ fn map_run_event(event: RunEvent) -> Option<ServerMsg> {
             role,
             purpose,
         } => ServerMsg::ConfirmRequest {
+            requested_at: Some(requested_at),
             session_id: session_id.get(),
             run_id: run_id.as_str().into(),
             confirm_id: confirm_id.as_str().into(),

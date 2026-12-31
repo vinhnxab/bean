@@ -93,6 +93,7 @@ pub(super) struct Resolved {
 /// Tách riêng để `Router` không phải tính lại `timeout`/tra lại `role` — hai thứ
 /// phải khớp *chính xác* với bản ghi đã lưu, nếu lệch thì UI đếm ngược sai.
 pub(super) struct Announce {
+    pub requested_at: String,
     /// Session sở hữu run.
     pub session_id: SessionId,
     /// Run đang chờ duyệt.
@@ -172,6 +173,7 @@ impl ConfirmRegistry {
             },
         );
         let announce = Announce {
+            requested_at: requested_at.to_owned(),
             session_id,
             run_id,
             confirm_id,
@@ -282,6 +284,7 @@ impl ConfirmRegistry {
             .confirms
             .iter()
             .map(|(id, pending)| PendingConfirmInfo {
+                requested_at: pending.requested_at.clone(),
                 confirm_id: id.clone(),
                 session_id: pending.session_id,
                 run_id: pending.run_id.clone(),

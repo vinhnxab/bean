@@ -185,6 +185,10 @@ impl PlanStepDto {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PendingConfirm {
+    /// Server time when approval was requested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub requested_at: Option<String>,
     pub confirm_id: String,
     pub session_id: i64,
     pub run_id: String,
@@ -306,6 +310,10 @@ pub enum ServerMsg {
         steps: Vec<PlanStepDto>,
     },
     ConfirmRequest {
+        /// Server time when approval was requested.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        requested_at: Option<String>,
         session_id: i64,
         run_id: String,
         confirm_id: String,

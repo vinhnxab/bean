@@ -420,9 +420,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const next = { ...state.confirmsById };
       for (const item of confirms) {
         if (item.session_id !== sessionId) continue;
-        // Confirm đã có ở store (đang chờ, đang gửi hay đã chốt từ WS) — giữ nguyên:
-        // dữ liệu live luôn thắng REST history, và seed lặp lại không ghi đè.
-        if (next[item.confirm_id]) continue;
+        // Keep live state and use the persisted request time to position the card.
+        const existing = next[item.confirm_id];
+        if (existing) {
+          next[item.confirm_id] = { ...existing, requested_at: item.created_at };
+          continue;
+        }
         next[item.confirm_id] = {
           confirm_id: item.confirm_id,
           session_id: item.session_id,
@@ -433,7 +436,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
           allow_project_option: false,
           timeout_seconds: 0,
           role: item.role || null,
-          receivedAt: Date.parse(item.resolved_at) || Date.now(),
+          requested_at: item.created_at,
+          receivedAt: Date.parse(item.created_at) || Date.now(),
           resolution: resolutionFromOutcome(item.outcome),
         };
       }

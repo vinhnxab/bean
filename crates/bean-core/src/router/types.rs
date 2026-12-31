@@ -425,6 +425,8 @@ pub enum ApiKeyUpdate {
 /// Confirm đang chờ, dùng để đồng bộ sau reconnect.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PendingConfirmInfo {
+    /// Server time when approval was requested.
+    pub requested_at: String,
     /// ID confirm.
     pub confirm_id: ConfirmId,
     /// Session của run.

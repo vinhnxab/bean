@@ -85,51 +85,43 @@ export function deduplicateMessages(messages: MessageDto[]): MessageDto[] {
   return [...byId.values()].sort((left, right) => left.seq - right.seq);
 }
 
-/**
- * Tin "quá trình làm việc" của Bean: tin assistant kèm lời gọi tool (suy nghĩ
- * trung gian) và kết quả tool. Dòng chat chỉ hiện kết quả cuối cùng nên các tin
- * này bị ẩn. Riêng kết quả tool kèm ảnh (M26 — `browser_screenshot`) vẫn hiện:
- * ảnh là nội dung người dùng cần xem, không phải nhiễu quá trình.
- */
+/** Hide tool plumbing while preserving assistant text and user-visible tool images. */
 export function isWorkMessage(message: StoredMessage): boolean {
   if (message.role === "tool") return message.image === null;
-  if (message.role === "assistant") return message.toolCalls.length > 0;
+  if (message.role === "assistant") return !message.text.trim() && message.toolCalls.length > 0;
   return false;
 }
 
 /** Một phần tử trong luồng chat: tin từ DB hoặc thẻ xác nhận đến trực tiếp qua WS. */
 export type FlowItem = { kind: "message"; message: MessageDto } | { kind: "confirm"; confirm: ConfirmState };
 
-/**
- * Gộp thẻ xác nhận vào dòng thời gian của tin nhắn theo thứ tự phát sinh.
- *
- * Thẻ xác nhận là trạng thái trực tiếp (WS) còn tin là lịch sử (REST): nếu render
- * thẻ luôn ở cuối danh sách thì khi `final` nạp lại lịch sử, câu trả lời cuối
- * chen lên TRƯỚC thẻ — sai dòng thời gian vì hành động xác nhận xảy ra trước
- * câu trả lời. So sánh `receivedAt` (client, epoch ms) với `created_at` (server,
- * RFC3339): thẻ chèn vào trước tin đầu tiên được tạo sau nó.
- *
- * Lệch đồng hồ client/server chỉ làm thẻ lệch vị trí về mặt hiển thị (agent cá
- * nhân: client thường cùng máy với server); sau khi tải lại trang thẻ xác nhận
- * biến mất nên sai lệch không tích tụ. Thẻ đang chờ (`receivedAt` = bây giờ) luôn
- * mới hơn mọi tin đã có → tự nằm đáy, đúng hành vi khi run đang chạy.
- */
+/** Merge approvals at request time, independently of resolution and client clock. */
 export function mergeConfirmFlow(messages: MessageDto[], confirms: ConfirmState[]): FlowItem[] {
-  const ordered = [...confirms].sort((left, right) => left.receivedAt - right.receivedAt);
+  const ordered = confirms
+    .map((confirm) => ({ confirm, order: timestampOrder(confirm.requested_at, confirm.receivedAt) }))
+    .sort((left, right) => left.order - right.order);
   const items: FlowItem[] = [];
   let cursor = 0;
   for (const message of messages) {
-    const at = Date.parse(message.created_at);
+    const at = timestampOrder(message.created_at, Number.NaN);
     if (!Number.isNaN(at)) {
-      while (cursor < ordered.length && ordered[cursor].receivedAt <= at) {
-        items.push({ kind: "confirm", confirm: ordered[cursor] });
+      while (cursor < ordered.length && ordered[cursor].order < at) {
+        items.push({ kind: "confirm", confirm: ordered[cursor].confirm });
         cursor += 1;
       }
     }
     items.push({ kind: "message", message });
   }
   for (; cursor < ordered.length; cursor += 1) {
-    items.push({ kind: "confirm", confirm: ordered[cursor] });
+    items.push({ kind: "confirm", confirm: ordered[cursor].confirm });
   }
   return items;
+}
+
+function timestampOrder(value: string | undefined, fallback: number): number {
+  if (!value) return fallback * 1000;
+  const millis = Date.parse(value);
+  if (Number.isNaN(millis)) return fallback * 1000;
+  const fraction = /\.(\d+)/.exec(value)?.[1] ?? "";
+  return millis * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
 }

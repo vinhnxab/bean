@@ -125,6 +125,8 @@ pub enum RunEvent {
     },
     /// Router đang chờ người dùng xác nhận hành động.
     ConfirmRequest {
+        /// Server time when approval was requested.
+        requested_at: String,
         /// Session của run.
         session_id: SessionId,
         /// Run đang chờ.

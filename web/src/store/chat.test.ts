@@ -423,7 +423,7 @@ describe("confirm log S4", () => {
     expect(state.resolution).toBe("allowed");
     expect(state.session_id).toBe(7);
     expect(state.prompt).toBe(logRow.prompt);
-    expect(state.receivedAt).toBe(Date.parse(logRow.resolved_at));
+    expect(state.receivedAt).toBe(Date.parse(logRow.created_at));
     expect(state.timeout_seconds).toBe(0);
     expect(state.allow_session_option).toBe(false);
     expect(state.allow_project_option).toBe(false);
