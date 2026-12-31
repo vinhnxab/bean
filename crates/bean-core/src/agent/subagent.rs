@@ -280,7 +280,7 @@ impl SubagentRunner for SubagentDispatcher {
                     role = %request.role,
                     session_id = child_session.get(),
                     error = %error,
-                    "run agent con thất bại"
+                    "Subagent run failed"
                 );
                 Ok(report_error(error.to_string(), Some(child_session)))
             }

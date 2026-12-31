@@ -53,7 +53,7 @@ where
                     max_retries,
                     delay_ms = delay.as_millis() as u64,
                     error = %err,
-                    "lỗi tạm thời khi gọi provider — thử lại"
+                    "Transient provider error, retrying"
                 );
                 attempt += 1;
                 sleep(delay).await;

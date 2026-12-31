@@ -36,7 +36,7 @@ pub async fn repair_interrupted_runs(pool: &bean_db::DbPool) -> Result<usize, St
         match repair_session_tail(pool, session_id).await {
             Ok(count) => repaired += count,
             Err(error) => {
-                tracing::warn!(session_id, error = %error, "không vá được đuôi phiên — bỏ qua");
+                tracing::warn!(session_id, error = %error, "Skipping failed session tail repair");
             }
         }
     }

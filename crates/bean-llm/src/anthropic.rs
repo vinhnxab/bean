@@ -328,7 +328,7 @@ impl AnthropicStreamParser {
                     Some(other) => {
                         tracing::debug!(
                             content_type = other,
-                            "bỏ qua Anthropic content block chưa biết"
+                            "Skipping unknown Anthropic content block"
                         );
                     }
                 }
@@ -371,7 +371,7 @@ impl AnthropicStreamParser {
                     }
                     Some("signature_delta") | None => {}
                     Some(other) => {
-                        tracing::debug!(delta_type = other, "bỏ qua Anthropic delta chưa biết");
+                        tracing::debug!(delta_type = other, "Skipping unknown Anthropic delta");
                     }
                 }
             }
@@ -403,7 +403,7 @@ impl AnthropicStreamParser {
                 )));
             }
             other => {
-                tracing::debug!(event_type = other, "bỏ qua Anthropic event chưa biết");
+                tracing::debug!(event_type = other, "Skipping unknown Anthropic event");
             }
         }
         Ok(deltas)
@@ -668,7 +668,7 @@ pub fn parse_response(text: &str) -> Result<LlmResponse, LlmError> {
                 tool_calls.push(ToolCall::new(id.clone(), name.clone(), args));
             }
             WireContentBlock::Other => {
-                tracing::debug!("bỏ qua content block không nhận diện được từ Anthropic");
+                tracing::debug!("Skipping unrecognized Anthropic content block");
             }
         }
     }

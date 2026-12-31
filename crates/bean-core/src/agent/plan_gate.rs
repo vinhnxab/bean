@@ -63,7 +63,7 @@ impl<'a> Agent<'a> {
              rồi gọi `request_plan_approval` để xin duyệt.",
             call.name
         );
-        tracing::info!(tool = %call.name, role = %permissions.role, "chặn tool ghi trong plan mode");
+        tracing::info!(tool = %call.name, role = %permissions.role, "Blocked write tool in plan mode");
         let mut audit = entry_now(turn.session.get(), turn.channel, &call.name, &call.args);
         audit.decision = "deny";
         audit.decided_by = "policy".into();
@@ -110,7 +110,7 @@ impl<'a> Agent<'a> {
                 Nếu nhiệm vụ cần ghi file/chạy lệnh, hãy làm trực tiếp — \
                 hành động sẽ đi qua xác nhận như bình thường."
                 .to_string();
-            tracing::info!("request_plan_approval ngoài plan mode — trả lỗi cho model");
+            tracing::info!("Rejected request_plan_approval outside plan mode");
             audit.decision = "deny";
             audit.decided_by = "policy".into();
             record_audit(self.audit.as_ref(), &audit);

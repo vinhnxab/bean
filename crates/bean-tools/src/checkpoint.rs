@@ -105,7 +105,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn summary_gom_theo_nhom_va_cat_tran() {
+    fn summary_groups_and_truncates_changes() {
         let changes = ChangeList {
             added: (0..25).map(|i| format!("new-{i}.txt")).collect(),
             modified: vec!["a.md".into()],
@@ -119,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn summary_rong_khi_khong_thay_doi() {
+    fn summary_empty_without_changes() {
         assert!(ChangeList::default().summary().is_empty());
         assert!(ChangeList::default().is_empty());
     }

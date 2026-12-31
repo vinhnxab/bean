@@ -38,7 +38,7 @@ pub fn today_in(timezone: &str) -> String {
     match timezone.parse::<chrono_tz::Tz>() {
         Ok(tz) => Utc::now().with_timezone(&tz).format("%Y-%m-%d").to_string(),
         Err(_) => {
-            tracing::warn!(timezone, "múi giờ không hợp lệ — ngày chi tiêu theo UTC");
+            tracing::warn!(timezone, "Invalid timezone, using UTC for spending dates");
             today_utc()
         }
     }
@@ -51,7 +51,7 @@ pub fn today_date_in(timezone: &str) -> chrono::NaiveDate {
     match timezone.parse::<chrono_tz::Tz>() {
         Ok(tz) => Utc::now().with_timezone(&tz).date_naive(),
         Err(_) => {
-            tracing::warn!(timezone, "múi giờ không hợp lệ — ngày nhắc việc theo UTC");
+            tracing::warn!(timezone, "Invalid timezone, using UTC for reminders");
             Utc::now().date_naive()
         }
     }

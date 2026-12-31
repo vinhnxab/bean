@@ -385,7 +385,7 @@ impl Router {
                     user_id,
                     tool = tool_name,
                     ?decision,
-                    "từ chối gọi tool qua MCP server"
+                    "Denied MCP server tool call"
                 );
                 return Err(RouterError::ToolNotExposed(tool_name.to_string()));
             }
@@ -422,7 +422,7 @@ impl Router {
             entry.decided_by = user_id.to_string();
             entry.error = result.as_ref().err().map(ToString::to_string);
             if let Err(error) = log.record(&entry) {
-                tracing::warn!(error = %error, "không ghi được audit MCP");
+                tracing::warn!(error = %error, "Failed to write MCP audit");
             }
         }
         result.map_err(|error| RouterError::Internal(error.to_string()))

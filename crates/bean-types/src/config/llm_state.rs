@@ -32,14 +32,14 @@ impl LlmState {
             Ok(raw) => raw,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
             Err(error) => {
-                tracing::warn!(path = %path.display(), error = %error, "không đọc được llm-state");
+                tracing::warn!(path = %path.display(), error = %error, "Cannot read legacy LLM state");
                 return None;
             }
         };
         match serde_json::from_str::<Self>(&raw) {
             Ok(state) => Some(state),
             Err(error) => {
-                tracing::warn!(path = %path.display(), error = %error, "llm-state hỏng — bỏ qua");
+                tracing::warn!(path = %path.display(), error = %error, "Ignoring invalid legacy LLM state");
                 None
             }
         }

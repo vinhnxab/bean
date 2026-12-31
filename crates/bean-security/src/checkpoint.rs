@@ -487,7 +487,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn roundtrip_khoi_phuc_dung_noi_dung_file() {
+    async fn round_trip_restores_file_contents() {
         let temp = tempfile::tempdir().unwrap();
         let ws = temp.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
@@ -529,7 +529,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn workspace_qua_tran_thi_tu_choi_khoi_tao_snapshot() {
+    async fn oversized_workspace_rejects_snapshot() {
         let temp = tempfile::tempdir().unwrap();
         let ws = temp.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
@@ -548,7 +548,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prune_giu_dung_so_checkpoint_moi_nhat() {
+    async fn pruning_keeps_latest_checkpoints() {
         let temp = tempfile::tempdir().unwrap();
         let ws = temp.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
@@ -570,7 +570,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn capture_that_khong_de_lai_partial() {
+    async fn failed_capture_leaves_no_partial_files() {
         let temp = tempfile::tempdir().unwrap();
         let ws = temp.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
@@ -592,7 +592,7 @@ mod tests {
         #![proptest_config(proptest::prelude::ProptestConfig::with_cases(16))]
 
         #[test]
-        fn roundtrip_cay_ngau_nhien_khoi_phuc_byte_for_byte(
+        fn random_tree_round_trip_restores_exact_bytes(
             n in 1_usize..12,
             seeds in proptest::prelude::prop::collection::vec(
                 ("[a-zàáạăâđèéêôơư0-9_]{1,12}", "[a-z0-9 🌟]{0,20}"), 1..8

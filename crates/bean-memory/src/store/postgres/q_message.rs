@@ -232,7 +232,7 @@ impl MessageStore for PostgresStore {
         // đọc qua đây, nên RAM mỗi lần dựng context không còn tỉ lệ với tổng số
         // ảnh trong phiên (OOM 2026-12-27). SQL là literal tĩnh (sqlx 0.9 yêu cầu
         // `&'static str`); ghi chú nhúng trực tiếp — test
-        // `sql_strip_giu_dung_ghi_chu` (q_message_history.rs) chặn lệch const
+        // `strip_queries_preserve_image_note` (q_message_history.rs) chặn lệch const
         // với `MemoryStore`.
         let rows = if let Some(before) = before_seq {
             sqlx::query(SQL_STRIP_BEFORE)

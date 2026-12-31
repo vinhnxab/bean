@@ -159,7 +159,7 @@ impl LlmProvider for FailoverProvider {
                             provider = provider.name(),
                             attempt = idx + 1,
                             total,
-                            "failover: provider dự phòng trả lời thành công"
+                            "Fallback provider responded successfully"
                         );
                     }
                     return Ok(response);
@@ -171,7 +171,7 @@ impl LlmProvider for FailoverProvider {
                     tracing::warn!(
                         provider = provider.name(),
                         error = %error,
-                        "provider lỗi tạm thời — chuyển sang provider dự phòng"
+                        "Transient provider error, switching to fallback"
                     );
                     self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);
@@ -206,7 +206,7 @@ impl LlmProvider for FailoverProvider {
                     tracing::warn!(
                         provider = provider.name(),
                         error = %error,
-                        "provider lỗi tạm thời (model override) — chuyển sang provider dự phòng"
+                        "Transient model override error, switching to fallback"
                     );
                     self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);
@@ -231,7 +231,7 @@ impl LlmProvider for FailoverProvider {
                     tracing::warn!(
                         provider = provider.name(),
                         error = %error,
-                        "provider lỗi tạm thời (streaming) — chuyển sang provider dự phòng"
+                        "Transient streaming error, switching to fallback"
                     );
                     self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);
@@ -266,7 +266,7 @@ impl LlmProvider for FailoverProvider {
                     tracing::warn!(
                         provider = provider.name(),
                         error = %error,
-                        "provider lỗi tạm thời (streaming + model override) — chuyển sang provider dự phòng"
+                        "Transient streaming model override error, switching to fallback"
                     );
                     self.notify_switch(provider.name(), idx, &error);
                     last = Some(error);

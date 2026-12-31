@@ -386,7 +386,7 @@ impl Config {
         }
         if sandbox.mode == SandboxMode::Host && sandbox.host_allow_programs.is_empty() {
             tracing::warn!(
-                "security.sandbox.mode = \"host\": mọi lệnh shell sẽ bị coi là Dangerous (agents.md mục 15.2) — đặt host_allow_programs để whitelist các lệnh chạy thẳng (Q8)"
+                "security.sandbox.mode = \"host\": all shell commands are Dangerous unless listed in host_allow_programs"
             );
         }
 
@@ -408,7 +408,7 @@ impl Config {
         }
         if self.web.bind.ip().is_loopback() && self.web.allow_remote {
             tracing::warn!(
-                "web.allow_remote = true nhưng web.bind vẫn là loopback — kiểm tra lại reverse proxy/Tailscale"
+                "Remote access enabled with loopback binding, check reverse proxy or Tailscale"
             );
         }
         if self.web.session_ttl_hours == 0 {
@@ -425,9 +425,7 @@ impl Config {
             ));
         }
         if self.web.trust_proxy {
-            tracing::warn!(
-                "web.trust_proxy = true: chỉ dùng khi Bean nằm sau reverse proxy tin cậy (D4.3)"
-            );
+            tracing::warn!("Enable web.trust_proxy only behind a trusted reverse proxy");
         }
 
         if self.telegram.enabled {

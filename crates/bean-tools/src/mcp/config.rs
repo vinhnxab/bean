@@ -182,7 +182,7 @@ pub(crate) fn inherited_env(
                 server = %server.name,
                 variable = %name,
                 source = "secrets.env",
-                "inherit_env resolve từ kho secret (biến môi trường không có)"
+                "Resolved inherit_env from secret store because environment variable was unset"
             );
             push_inherited(server, name, value, &mut resolved);
             continue;
@@ -192,8 +192,7 @@ pub(crate) fn inherited_env(
         tracing::warn!(
             server = %server.name,
             variable = %name,
-            "inherit_env khai báo biến không tồn tại trong môi trường tiến trình \
-             lẫn kho secret; bỏ qua"
+            "Skipping inherit_env variable absent from both environment and secret store"
         );
     }
     resolved
@@ -212,8 +211,7 @@ fn push_inherited(
         tracing::warn!(
             server = %server.name,
             variable = %name,
-            "kế thừa biến có tên nhạy cảm cho MCP server; \
-             nếu đây là secret, cân nhắc khai báo qua `env` để kiểm soát rõ ràng"
+            "Inheriting sensitive variable for MCP server, review credential access"
         );
     }
     resolved.push((name.to_string(), value));

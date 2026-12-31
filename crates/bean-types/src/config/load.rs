@@ -37,7 +37,7 @@ impl Config {
             Some(path) => Self::load(path),
             None => {
                 tracing::warn!(
-                    "chưa có bean.toml — dùng giá trị mặc định; xem bean.example.toml để cấu hình đầy đủ"
+                    "Missing bean.toml, using defaults from application, see bean.example.toml"
                 );
                 let mut config = Self::default();
                 config.validate()?;

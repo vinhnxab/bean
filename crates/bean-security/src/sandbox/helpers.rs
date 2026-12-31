@@ -165,7 +165,7 @@ pub async fn kill_container(name: &str) {
         .status()
         .await;
     if let Err(err) = res {
-        tracing::warn!("không kill được container {name}: {err}");
+        tracing::warn!("Failed to kill container {name}: {err}");
     }
 }
 

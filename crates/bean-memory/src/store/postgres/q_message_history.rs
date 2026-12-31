@@ -39,7 +39,7 @@ pub(super) const SQL_STRIP_ALL: &str = r#"SELECT seq, role,
 /// Chặn lệch giữa ghi chú nhúng trong SQL literal và const dùng bởi `MemoryStore`:
 /// hai bản cài đặt phải trả đúng cùng một text cho ảnh đã strip (test parity).
 #[test]
-fn sql_strip_giu_dung_ghi_chu() {
+fn strip_queries_preserve_image_note() {
     assert!(SQL_STRIP_BEFORE.contains(crate::store::shared::IMAGE_STRIPPED_NOTE));
     assert!(SQL_STRIP_ALL.contains(crate::store::shared::IMAGE_STRIPPED_NOTE));
 }

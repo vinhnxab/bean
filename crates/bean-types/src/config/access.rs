@@ -36,7 +36,7 @@ impl Config {
         let Some(role_name) = self.agent.user_roles.get(user_id) else {
             tracing::warn!(
                 user_id,
-                "user không có trong agent.user_roles — dùng role no-access (không thấy tool nào)"
+                "User missing from agent.user_roles, denying all tools"
             );
             return RolePermissions::deny_all(NO_ACCESS_ROLE);
         };
@@ -46,7 +46,7 @@ impl Config {
             }
             None => {
                 tracing::error!(user_id, role = %role_name,
-                    "user_roles trỏ tới role không tồn tại — dùng no-access");
+                    "Unknown role in user_roles, denying access");
                 RolePermissions::deny_all(NO_ACCESS_ROLE)
             }
         }

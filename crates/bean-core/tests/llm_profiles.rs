@@ -561,7 +561,7 @@ impl KeyCaptureFactory {
 }
 
 #[test]
-fn key_dan_vao_ui_vao_secrets_env_khong_vao_toml() {
+fn ui_key_goes_to_secret_store_only() {
     let setup = setup(false);
     let mut with_key = new_profile("paid", "anthropic/claude-opus-5");
     with_key.provider = LlmProviderKind::Anthropic;
@@ -600,7 +600,7 @@ fn key_dan_vao_ui_vao_secrets_env_khong_vao_toml() {
 }
 
 #[test]
-fn env_thieu_tra_none_khi_khong_co_key_file() {
+fn missing_env_and_key_file_return_none() {
     let setup = setup(false);
     // Profile không key file + biến env chưa từng tồn tại ⇒ resolve None. Đường
     // env được consult sau đường file; giá trị env thật không test được vì
@@ -688,7 +688,7 @@ fn update_key_set_keep_clear() {
 }
 
 #[test]
-fn update_set_key_rong_bi_chuan_hoa_thanh_clear() {
+fn empty_key_update_normalizes_to_clear() {
     // Set chuỗi chỉ khoảng trắng bị coi như Clear — không lưu slot giá trị trắng.
     let setup = setup(false);
     let mut edited = new_profile("ollama", "qwen3:32b");
@@ -704,7 +704,7 @@ fn update_set_key_rong_bi_chuan_hoa_thanh_clear() {
 }
 
 #[test]
-fn key_co_ky_tu_dieu_khien_bi_tu_choi_khi_update() {
+fn update_rejects_control_characters_in_key() {
     let setup = setup(false);
     let mut bad = new_profile("ollama", "qwen3:32b");
     bad.allowed_models = vec!["qwen3:32b".to_string()];

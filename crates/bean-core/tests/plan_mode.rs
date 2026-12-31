@@ -290,7 +290,7 @@ async fn last_tool_texts(store: &MemoryStore) -> Vec<(bool, String)> {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn plan_mode_chan_tool_confirm_truoc_khi_chay() {
+async fn plan_mode_blocks_confirm_tools_before_execution() {
     let probe = Probe::confirm();
     let (_dir, reg) = registry_with_probe(probe.clone());
     let io = TestIo::new(None); // không ai phản hồi confirm — nhưng gate không hỏi
@@ -325,7 +325,7 @@ async fn plan_mode_chan_tool_confirm_truoc_khi_chay() {
 }
 
 #[tokio::test]
-async fn plan_mode_tool_safe_van_chay() {
+async fn plan_mode_allows_safe_tools() {
     let probe = Probe::safe();
     let (_dir, reg) = registry_with_probe(probe.clone());
     let io = TestIo::allow_all();
@@ -349,7 +349,7 @@ async fn plan_mode_tool_safe_van_chay() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn duyet_khoai_mo_khoa_tool_ghi_va_prompt_dung_tu_ke_hoach() {
+async fn plan_approval_unlocks_writes_and_uses_plan_prompt() {
     let probe = Probe::confirm();
     let (_dir, reg) = registry_with_probe(probe.clone());
     let io = TestIo::allow_all();
@@ -402,7 +402,7 @@ async fn duyet_khoai_mo_khoa_tool_ghi_va_prompt_dung_tu_ke_hoach() {
 }
 
 #[tokio::test]
-async fn tu_choi_ke_hoach_thi_tool_ghi_van_bi_chan() {
+async fn plan_rejection_keeps_writes_blocked() {
     let probe = Probe::confirm();
     let (_dir, reg) = registry_with_probe(probe.clone());
     let io = TestIo::new(Some(Decision::Deny));
@@ -447,7 +447,7 @@ async fn tu_choi_ke_hoach_thi_tool_ghi_van_bi_chan() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn ngoai_plan_mode_xin_duyet_tra_loi() {
+async fn approval_request_outside_plan_mode_fails() {
     let probe = Probe::confirm();
     let (_dir, reg) = registry_with_probe(probe.clone());
     let io = TestIo::allow_all();
@@ -482,7 +482,7 @@ async fn ngoai_plan_mode_xin_duyet_tra_loi() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn system_prompt_co_huong_dan_plan_mode() {
+async fn system_prompt_includes_plan_mode_instructions() {
     let probe = Probe::safe();
     let (_dir, reg) = registry_with_probe(probe);
     let store = MemoryStore::new();

@@ -64,14 +64,14 @@ impl SettingsState {
             Ok(raw) => raw,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
             Err(error) => {
-                tracing::warn!(path = %path.display(), error = %error, "không đọc được settings-state");
+                tracing::warn!(path = %path.display(), error = %error, "Cannot read settings state");
                 return None;
             }
         };
         match serde_json::from_str::<Self>(&raw) {
             Ok(state) => Some(state),
             Err(error) => {
-                tracing::warn!(path = %path.display(), error = %error, "settings-state hỏng — bỏ qua");
+                tracing::warn!(path = %path.display(), error = %error, "Ignoring invalid settings state");
                 None
             }
         }
@@ -128,7 +128,7 @@ impl SettingsState {
                     profile = profile_name,
                     model = %self.llm_model,
                     fallback = %profile.model,
-                    "model trong settings-state không còn được phép — fallback về model mặc định của profile"
+                    "Saved model no longer allowed, using profile default"
                 );
                 profile.model.clone()
             };
@@ -139,7 +139,7 @@ impl SettingsState {
         } else {
             tracing::warn!(
                 profile = profile_name,
-                "settings-state trỏ tới profile không còn trong bean.toml — dùng cấu hình mặc định"
+                "Saved profile missing from bean.toml, using defaults"
             );
             applied_llm = false;
         }
@@ -160,9 +160,7 @@ impl SettingsState {
 
         // enabled áp sau cùng — chỉ nhận khi `[voice]` đã đủ cấu hình sau khi gộp.
         if self.voice_enabled && !config.voice_configured() {
-            tracing::warn!(
-                "settings-state bật voice nhưng `[voice]` thiếu cấu hình — bỏ qua cờ enabled, giữ seed từ bean.toml"
-            );
+            tracing::warn!("Incomplete voice config, ignoring saved enabled flag");
             return false;
         }
         config.voice.enabled = self.voice_enabled;
@@ -208,7 +206,7 @@ impl SettingsState {
         if (llm_legacy.is_file() || voice_legacy.is_file())
             && let Err(error) = Self::save(&target, &state)
         {
-            tracing::warn!(error = %error, "migrate settings-state thất bại");
+            tracing::warn!(error = %error, "Settings state migration failed");
             return false;
         }
 
@@ -217,13 +215,13 @@ impl SettingsState {
         if llm_legacy.is_file()
             && let Err(error) = std::fs::remove_file(&llm_legacy)
         {
-            tracing::warn!(path = %llm_legacy.display(), error = %error, "không xoá được llm-state.json legacy");
+            tracing::warn!(path = %llm_legacy.display(), error = %error, "Cannot remove legacy llm-state.json");
             ok = false;
         }
         if voice_legacy.is_file()
             && let Err(error) = std::fs::remove_file(&voice_legacy)
         {
-            tracing::warn!(path = %voice_legacy.display(), error = %error, "không xoá được voice-state.json legacy");
+            tracing::warn!(path = %voice_legacy.display(), error = %error, "Cannot remove legacy voice-state.json");
             ok = false;
         }
         ok

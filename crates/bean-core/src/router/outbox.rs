@@ -66,7 +66,7 @@ impl OutboxWorker {
                             inner: Arc::downgrade(&inner),
                         };
                         if let Err(error) = worker.process_once().await {
-                            tracing::warn!(error = %error, "worker outbox lỗi");
+                            tracing::warn!(error = %error, "Outbox worker failed");
                         }
                     }
                 }

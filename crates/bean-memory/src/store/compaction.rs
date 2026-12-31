@@ -108,7 +108,7 @@ pub(crate) async fn compact_via(
                 session = %session,
                 exact = tokens,
                 heuristic,
-                "compaction: đo token context"
+                "Measuring context tokens for compaction"
             );
             tokens
         }
@@ -116,7 +116,7 @@ pub(crate) async fn compact_via(
             tracing::debug!(
                 session = %session,
                 error = %err,
-                "compaction: không đếm token chính xác được — dùng ước lượng chars/4"
+                "Exact token count unavailable, estimating with chars/4"
             );
             heuristic
         }
@@ -127,7 +127,7 @@ pub(crate) async fn compact_via(
 
     let Some(start) = find_compaction_start(&messages, COMPACT_KEEP_RECENT) else {
         // Không có ranh giới an toàn (hiếm): giữ nguyên còn hơn làm hỏng cặp tool.
-        tracing::debug!(session = %session, "compaction: không tìm được ranh giới an toàn");
+        tracing::debug!(session = %session, "No safe compaction boundary found");
         return Ok(());
     };
     if start == 0 {
@@ -144,7 +144,7 @@ pub(crate) async fn compact_via(
         Ok(text) => text,
         Err(error @ StoreError::BudgetExceeded { .. }) => return Err(error),
         Err(err) => {
-            tracing::warn!(session = %session, error = %err, "compaction thất bại — giữ nguyên lịch sử");
+            tracing::warn!(session = %session, error = %err, "Compaction failed, preserving history");
             return Ok(());
         }
     };
@@ -158,7 +158,7 @@ pub(crate) async fn compact_via(
         session = %session,
         removed = start,
         kept = messages.len().saturating_sub(start),
-        "đã nén lịch sử hội thoại"
+        "Compacted conversation history"
     );
     Ok(())
 }

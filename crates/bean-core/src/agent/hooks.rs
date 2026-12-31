@@ -108,7 +108,7 @@ impl HookRunner {
                         tracing::warn!(
                             matcher = %entry.matcher,
                             %error,
-                            "bỏ qua hook vì matcher không phải regex hợp lệ"
+                            "Skipping hook with invalid matcher regex"
                         );
                         continue;
                     }
@@ -233,7 +233,7 @@ async fn spawn_hook(hook: &CompiledHook, payload: &HookPayload<'_>, cwd: &Path) 
             tracing::warn!(
                 command = %hook.command,
                 %error,
-                "hook không chạy được — bỏ qua (fail-open)"
+                "Hook launch failed, proceeding"
             );
             return SpawnedHook {
                 decision: "warn",
@@ -257,7 +257,7 @@ async fn spawn_hook(hook: &CompiledHook, payload: &HookPayload<'_>, cwd: &Path) 
     let output = match tokio::time::timeout(hook.timeout, child.wait_with_output()).await {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {
-            tracing::warn!(command = %hook.command, %error, "hook lỗi I/O — bỏ qua (fail-open)");
+            tracing::warn!(command = %hook.command, %error, "Hook I/O failed, proceeding");
             return SpawnedHook {
                 decision: "warn",
                 error: Some(format!("hook lỗi I/O: {error}")),
@@ -268,7 +268,7 @@ async fn spawn_hook(hook: &CompiledHook, payload: &HookPayload<'_>, cwd: &Path) 
             tracing::warn!(
                 command = %hook.command,
                 timeout_seconds = hook.timeout.as_secs(),
-                "hook hết thời gian cho phép — bỏ qua (fail-open)"
+                "Hook timed out, proceeding"
             );
             return SpawnedHook {
                 decision: "warn",
@@ -309,7 +309,7 @@ async fn spawn_hook(hook: &CompiledHook, payload: &HookPayload<'_>, cwd: &Path) 
                 command = %hook.command,
                 exit = code,
                 stderr = %stderr,
-                "hook thoát mã khác 0 — chỉ cảnh báo, tool vẫn chạy"
+                "Hook exited with nonzero status, running tool"
             );
             SpawnedHook {
                 decision: "warn",
@@ -319,7 +319,7 @@ async fn spawn_hook(hook: &CompiledHook, payload: &HookPayload<'_>, cwd: &Path) 
         }
         // Bị tín hiệu giết (không có exit code) — hành xử như warn.
         None => {
-            tracing::warn!(command = %hook.command, "hook bị tín hiệu kết thúc — chỉ cảnh báo");
+            tracing::warn!(command = %hook.command, "Hook terminated by signal, proceeding");
             SpawnedHook {
                 decision: "warn",
                 error: Some("hook bị tín hiệu kết thúc (không có exit code)".to_string()),

@@ -49,17 +49,17 @@ impl McpRuntime {
             match self.register_server(server, registry, timeouts).await {
                 Ok(0) => tracing::warn!(
                     server = %server.name,
-                    "MCP server không có tool hợp lệ; bỏ qua"
+                    "Skipping MCP server without valid tools"
                 ),
                 Ok(count) => tracing::info!(
                     server = %server.name,
                     tool_count = count,
-                    "đã đăng ký MCP tools"
+                    "Registered MCP tools"
                 ),
                 Err(error) => tracing::warn!(
                     server = %server.name,
                     %error,
-                    "bỏ qua MCP server lỗi; agent vẫn khởi động"
+                    "Skipping failed MCP server, continuing startup"
                 ),
             }
         }
@@ -130,7 +130,7 @@ impl McpRuntime {
                 Err(error) => tracing::warn!(
                     server = %server.name,
                     %error,
-                    "bỏ qua MCP tool trùng tên"
+                    "Skipping duplicate MCP tool name"
                 ),
             }
         }
@@ -146,7 +146,7 @@ impl McpRuntime {
     pub async fn close(&self) {
         for connection in &self.connections {
             if let Err(error) = connection.close().await {
-                tracing::warn!(server = %connection.server_name(), %error, "không đóng sạch MCP server");
+                tracing::warn!(server = %connection.server_name(), %error, "MCP server shutdown failed");
             }
         }
     }

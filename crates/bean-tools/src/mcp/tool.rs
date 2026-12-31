@@ -192,7 +192,7 @@ impl Tool for McpTool {
                         server = %self.connection.server_name(),
                         tool = %self.spec.name,
                         ?failure,
-                        "MCP transport rớt; thực hiện reconnect một lần"
+                        "MCP transport disconnected, reconnecting once"
                     );
                     if let Err(error) = self.connection.reconnect().await {
                         return Err(ToolError::Mcp(format!(

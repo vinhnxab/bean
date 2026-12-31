@@ -107,7 +107,7 @@ impl BeanMcpHandler {
             if let Some(log) = log
                 && let Err(error) = log.record(&entry)
             {
-                tracing::warn!(error = %error, file = target, "không ghi được audit MCP");
+                tracing::warn!(error = %error, file = target, "Failed to write MCP audit");
             }
         }
     }
@@ -208,7 +208,7 @@ impl ServerHandler for BeanMcpHandler {
             entry.decided_by = self.deps.identity.user_id.clone();
             entry.error = result.as_ref().err().map(ToString::to_string);
             if let Err(error) = log.record(&entry) {
-                tracing::warn!(error = %error, "không ghi được mcp.jsonl");
+                tracing::warn!(error = %error, "Failed to write mcp.jsonl");
             }
         }
         Ok(match result {
@@ -221,7 +221,7 @@ impl ServerHandler for BeanMcpHandler {
                     client = %self.deps.identity.name,
                     tool = %tool_name,
                     error = %error,
-                    "MCP tool call thất bại"
+                    "MCP tool call failed"
                 );
                 CallToolResult::error(vec![ContentBlock::text(error.to_string())]).into()
             }

@@ -178,12 +178,12 @@ impl PostgresStore {
             Ok(_) => {
                 tracing::warn!(
                     expected = self.embedding_dims,
-                    "embedding trả sai số chiều — best-effort bỏ qua (D31.3)"
+                    "Skipping embedding with unexpected dimensions"
                 );
                 None
             }
             Err(error) => {
-                tracing::warn!(%error, "nhúng embedding lỗi — best-effort bỏ qua (D31.3)");
+                tracing::warn!(%error, "Skipping failed embedding");
                 None
             }
         }
@@ -213,14 +213,12 @@ async fn probe_vector_columns(pool: &DbPool) -> bool {
     {
         Ok(ready) => {
             if !ready {
-                tracing::info!(
-                    "cột embedding chưa có (pgvector chưa cài?) — hybrid search tắt, FTS thuần"
-                );
+                tracing::info!("Embedding column missing, using full-text search only");
             }
             ready
         }
         Err(error) => {
-            tracing::warn!(%error, "không probe được cột embedding — hybrid search tắt");
+            tracing::warn!(%error, "Embedding column probe failed, disabling hybrid search");
             false
         }
     }

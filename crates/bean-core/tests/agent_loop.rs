@@ -785,7 +785,7 @@ async fn wrong_and_unknown_args_rejected() {
 
 /// 7. Cắt output > 20.000 ký tự: không panic với tiếng Việt/emoji, cắt đúng ranh giới.
 #[tokio::test]
-async fn truncate_output_utf8_safe_viet_emoji() {
+async fn truncate_output_preserves_vietnamese_and_emoji_boundaries() {
     // Tool trả chuỗi dài gồm emoji 4 byte xen tiếng Việt.
     struct Big {
         body: String,
@@ -1161,7 +1161,7 @@ async fn parallel_group_then_confirm_stays_sequential() {
 /// (D25) Model gọi `update_plan` → agent loop phải phát kế hoạch qua `on_plan`
 /// **trước khi** tool chạy, và lịch sử vẫn giữ cặp tool_use/tool_result như mọi tool.
 #[tokio::test]
-async fn update_plan_phat_ke_hoach_qua_run_io() {
+async fn plan_update_emits_through_run_io() {
     let (_ws, reg) = registry_with(bean_tools::builtin::plan::tool());
     let io = TestIo::allow_all();
     let store = MemoryStore::new();
@@ -1215,7 +1215,7 @@ async fn update_plan_phat_ke_hoach_qua_run_io() {
 
 /// (D25) Args sai schema → không phát kế hoạch ra UI; tool trả lỗi rõ ràng để model tự sửa.
 #[tokio::test]
-async fn update_plan_args_sai_khong_phat_su_kien() {
+async fn invalid_plan_arguments_emit_no_events() {
     let (_ws, reg) = registry_with(bean_tools::builtin::plan::tool());
     let io = TestIo::allow_all();
     let store = MemoryStore::new();

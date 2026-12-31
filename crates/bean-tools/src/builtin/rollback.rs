@@ -183,7 +183,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn khong_co_checkpoint_thi_tra_loi_ro_rang() {
+    async fn missing_checkpoint_returns_clear_error() {
         let tool = tool();
         let ctx = ctx_with(None);
         let error = tool
@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn co_checkpoint_thi_khoi_phuc_va_bao_cao() {
+    async fn existing_checkpoint_restores_and_reports_changes() {
         let fake = Arc::new(FakeCheckpoint {
             restores: std::sync::atomic::AtomicUsize::new(0),
         });
@@ -207,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn risk_la_confirm_va_ten_dung() {
+    fn tool_name_and_confirm_risk_match() {
         let tool = tool();
         assert_eq!(tool.spec().name, "rollback_workspace");
         assert_eq!(tool.risk(&serde_json::json!({})), Risk::Confirm);
@@ -215,7 +215,7 @@ mod tests {
 
     /// Tham số thừa phải bị từ chối (`deny_unknown_fields`).
     #[tokio::test]
-    async fn tham_so_thua_bi_tu_choi() {
+    async fn unexpected_arguments_are_rejected() {
         let tool = tool();
         let ctx = ctx_with(None);
         let error = tool

@@ -100,7 +100,7 @@ impl PostgresStore {
         let rows = match rows_result {
             Ok(rows) => rows,
             Err(error) => {
-                tracing::warn!(%error, "truy vấn vector lỗi — chỉ dùng kết quả FTS");
+                tracing::warn!(%error, "Vector query failed, using full-text results only");
                 return Vec::new();
             }
         };

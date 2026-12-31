@@ -109,7 +109,7 @@ pub(crate) async fn reflect(
                 session = %args.session.get(),
                 error = %first_error,
                 stop = stop_description(response.stop),
-                "reflection parse lỗi — gọi lại đúng một lần"
+                "Reflection parsing failed, retrying once"
             );
             let retried = match drive_reflection(&args, request, &usage_day).await? {
                 Some(response) => response,
@@ -129,7 +129,7 @@ pub(crate) async fn reflect(
             // đề xuất?") — log INFO để eval (K17) và vận hành traced được.
             tracing::info!(
                 session = %args.session.get(),
-                "reflection: model đánh giá quy trình không tái sử dụng — không sinh skill nháp"
+                "Model found no reusable workflow, skipping draft"
             );
             Ok(None)
         } else {

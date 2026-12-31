@@ -17,7 +17,7 @@ impl Router {
             Err(error) => {
                 tracing::warn!(
                     error = %error,
-                    "không đọc được secrets.env — key chỉ resolve từ biến môi trường"
+                    "Cannot read secrets.env, using environment only"
                 );
                 None
             }
@@ -119,7 +119,7 @@ impl Router {
             tracing::warn!(
                 role,
                 profile = profile_name,
-                "role trỏ tới profile không tồn tại — dùng provider toàn cục"
+                "Role profile missing, using global provider"
             );
             return None;
         };
@@ -133,7 +133,7 @@ impl Router {
                 role,
                 profile = profile_name,
                 model = %model,
-                "role.model không nằm trong allowed_models của profile — dùng provider toàn cục"
+                "Role model outside allowed_models, using global provider"
             );
             return None;
         }
@@ -166,7 +166,7 @@ impl Router {
                     profile = profile_name,
                     model = %model,
                     error = %error,
-                    "không dựng được provider chuyên trách cho role — dùng provider toàn cục"
+                    "Role provider initialization failed, using global provider"
                 );
                 return None;
             }

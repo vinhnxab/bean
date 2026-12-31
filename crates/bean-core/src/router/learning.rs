@@ -48,7 +48,7 @@ impl LearningGate {
             // Đề xuất gần nhất của catalog chưa tới hạn ⇒ chờ.
             Ok(Some(last)) => {
                 let Ok(last) = chrono::DateTime::parse_from_rfc3339(&last) else {
-                    tracing::warn!("state learning có timestamp không hợp lệ");
+                    tracing::warn!("Invalid learning state timestamp");
                     return None;
                 };
                 if now < last.with_timezone(&chrono::Utc) + cooldown {
@@ -57,7 +57,7 @@ impl LearningGate {
             }
             Ok(None) => {}
             Err(error) => {
-                tracing::warn!(error = %error, "state learning không hợp lệ; bỏ qua reflection");
+                tracing::warn!(error = %error, "Invalid learning state, skipping reflection");
                 return None;
             }
         }

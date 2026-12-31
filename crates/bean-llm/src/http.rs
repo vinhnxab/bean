@@ -84,7 +84,7 @@ pub fn parse_retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duratio
     match raw.trim().parse::<u64>() {
         Ok(seconds) => Some(Duration::from_secs(seconds)),
         Err(_) => {
-            tracing::debug!(value = raw, "Retry-After không phải số giây — bỏ qua");
+            tracing::debug!(value = raw, "Ignoring nonnumeric Retry-After");
             None
         }
     }

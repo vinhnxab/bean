@@ -84,7 +84,7 @@ impl<'a> Agent<'a> {
                 tool = %call.name,
                 role = %permissions.role,
                 reason = %reason,
-                "chặn tool call ở tầng thực thi"
+                "Blocked tool call at execution"
             );
             append_run_message(
                 store,
@@ -108,7 +108,7 @@ impl<'a> Agent<'a> {
                  không thử gọi lại tool này.",
                 call.name
             );
-            tracing::warn!(tool = %call.name, "chặn tool call bị tắt runtime");
+            tracing::warn!(tool = %call.name, "Blocked tool disabled at runtime");
             append_run_message(
                 store,
                 session,
@@ -138,7 +138,7 @@ impl<'a> Agent<'a> {
                  hỏi người dùng gõ thay vì nói.",
                 call.name
             );
-            tracing::warn!(tool = %call.name, role = %permissions.role, "chặn tool nguy hiểm trong lượt voice (safe_only)");
+            tracing::warn!(tool = %call.name, role = %permissions.role, "Blocked unsafe tool during voice turn");
             append_run_message(
                 store,
                 session,
@@ -274,7 +274,7 @@ impl<'a> Agent<'a> {
                 } else {
                     pre.block_reason.clone()
                 };
-                tracing::warn!(tool = %call.name, reason = %reason, "pre-hook chặn tool call");
+                tracing::warn!(tool = %call.name, reason = %reason, "Pre-hook blocked tool call");
                 // Entry chính của tool: deny bởi hook (mục 15.8) — riêng phần entry của
                 // từng hook đã ghi phía trên.
                 let mut audit = entry_now(session.get(), channel, &call.name, &call.args);
@@ -318,7 +318,7 @@ impl<'a> Agent<'a> {
                     tool = %call.name,
                     matcher = %run.matcher,
                     error = ?run.error,
-                    "pre-hook cảnh báo — tool vẫn chạy"
+                    "Pre-hook warned, running tool"
                 );
             }
         }
@@ -396,7 +396,7 @@ impl<'a> Agent<'a> {
                     tracing::warn!(
                         tool = %call.name,
                         session = session.get(),
-                        "từ chối tool ghi vì không chụp được checkpoint"
+                        "Denied write tool because checkpoint failed"
                     );
                     append_run_message(
                         store,

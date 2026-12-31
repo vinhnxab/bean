@@ -195,7 +195,7 @@ fn tool_error_texts(outcome: &bean_core::agent::RunOutcome) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn rollback_tra_workspace_ve_truoc_khi_model_ghi() {
+async fn rollback_restores_workspace_before_model_write() {
     let env = env_with_checkpoints();
     let io = AutoIo::allow();
     let outcome = run(
@@ -227,7 +227,7 @@ async fn rollback_tra_workspace_ve_truoc_khi_model_ghi() {
 }
 
 #[tokio::test]
-async fn rollback_khi_chua_co_gi_thay_doi_thi_tra_loi_ro_rang() {
+async fn rollback_without_changes_returns_clear_error() {
     let env = env_with_checkpoints();
     let io = AutoIo::allow();
     let outcome = run(
@@ -253,7 +253,7 @@ async fn rollback_khi_chua_co_gi_thay_doi_thi_tra_loi_ro_rang() {
 }
 
 #[tokio::test]
-async fn checkpoint_tat_thi_tool_ghi_van_chay_va_khong_tao_thu_muc() {
+async fn disabled_checkpoints_allow_writes_without_creating_directory() {
     let temp = tempfile::tempdir().unwrap();
     let ws = temp.path().join("ws");
     std::fs::create_dir_all(&ws).unwrap();
@@ -294,7 +294,7 @@ async fn checkpoint_tat_thi_tool_ghi_van_chay_va_khong_tao_thu_muc() {
 }
 
 #[tokio::test]
-async fn rollback_duoi_scheduler_bi_tu_choi_tu_dong() {
+async fn scheduler_denies_rollback() {
     let env = env_with_checkpoints();
     // Scheduler không có người duyệt: confirm trả None ⇒ DENY (mục 14).
     let io = AutoIo::background();

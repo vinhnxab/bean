@@ -94,9 +94,7 @@ impl StreamResponseBuilder {
         let stop = match self.stop {
             Some(stop) => stop,
             None if !self.text.is_empty() || !self.tool_calls.is_empty() => {
-                tracing::warn!(
-                    "provider streaming kết thúc không có finish_reason — coi như kết thúc bình thường"
-                );
+                tracing::warn!("Stream ended without finish_reason, assuming normal completion");
                 StopReason::Other
             }
             None => {
@@ -215,7 +213,7 @@ impl<'a> Agent<'a> {
                                 elapsed_ms = step_started.elapsed().as_millis() as u64,
                                 ttft_ms = first_delta_at.map_or(0, |d| d.as_millis() as u64),
                                 error = %error_str,
-                                "loi giua dong khi nhan stream provider — thu lai"
+                                "Provider stream interrupted, retrying"
                             );
                             break;
                         }
@@ -227,7 +225,7 @@ impl<'a> Agent<'a> {
                             elapsed_ms = step_started.elapsed().as_millis() as u64,
                             ttft_ms = first_delta_at.map_or(0, |d| d.as_millis() as u64),
                             error = %error_str,
-                            "loi giua dong khi nhan stream provider — het luot retry"
+                            "Provider stream interrupted, retries exhausted"
                         );
                         return Err(AgentError::Llm(error_str));
                     }
@@ -382,7 +380,7 @@ mod stream_cap_tests {
     /// OOM 2026-12-27: provider/endpoint lỗi có thể đổ delta vô hạn — text tích
     /// luỹ vượt trần phải bị từ chối rõ ràng ở `finish`, không phình RAM/context.
     #[test]
-    fn text_vuot_tran_bi_tu_choi() {
+    fn oversized_text_is_rejected() {
         let io = SilentIo::new();
         let mut builder = StreamResponseBuilder::default();
         let chunk = "x".repeat(1024);
@@ -400,7 +398,7 @@ mod stream_cap_tests {
     }
 
     #[test]
-    fn tool_args_vuot_tran_bi_tu_choi() {
+    fn oversized_tool_arguments_are_rejected() {
         let io = SilentIo::new();
         let mut builder = StreamResponseBuilder::default();
         let chunk = "y".repeat(1024);
@@ -427,7 +425,7 @@ mod stream_cap_tests {
 
     /// Ghép nhỏ hơn trần vẫn hoạt động bình thường (không đổi hành vi cũ).
     #[test]
-    fn ghep_delta_duoi_tran_van_ok() {
+    fn merge_deltas_below_limit_succeeds() {
         let io = SilentIo::new();
         let mut builder = StreamResponseBuilder::default();
         builder.push(text_delta("xin "), &io);

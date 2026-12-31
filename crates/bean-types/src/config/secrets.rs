@@ -248,7 +248,7 @@ impl Config {
         {
             tracing::warn!(
                 env = %self.tools.web_search.api_key_env,
-                "nhóm tool `web` đang bật nhưng chưa đặt biến môi trường cho key tìm kiếm — tool `web_search` sẽ báo lỗi khi được gọi"
+                "Web tools enabled without search credentials, web_search will fail"
             );
         }
 

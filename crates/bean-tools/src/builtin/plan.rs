@@ -193,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_steps_hop_le_tra_dung_thu_tu() {
+    fn valid_steps_keep_order() {
         let args =
             json!({ "steps": [step("a", "done"), step("b", "in_progress"), step("c", "pending")] });
         let steps = parse_plan_steps(&args).unwrap_or_default();
@@ -205,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_steps_sai_schema_hoac_vi_pham_rang_buoc_tra_none() {
+    fn invalid_step_schema_or_constraints_return_none() {
         assert!(parse_plan_steps(&json!({ "steps": "không phải mảng" })).is_none());
         // `deny_unknown_fields`: trường thừa ở từng bước phải bị từ chối, không lọt.
         assert!(
@@ -227,7 +227,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tool_tu_choi_danh_sach_rong_va_vuot_tran() {
+    async fn tool_rejects_empty_and_oversized_lists() {
         let tool = tool();
         let ctx = test_ctx();
         let empty = tool.call(&ctx, json!({ "steps": [] })).await;
@@ -240,7 +240,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tool_tu_choi_tieu_de_rong_va_qua_dai() {
+    async fn tool_rejects_empty_and_oversized_titles() {
         let tool = tool();
         let ctx = test_ctx();
         let empty_title = tool
@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tom_tat_dem_dung_trang_thai() {
+    async fn summary_counts_statuses() {
         let args = json!({
             "steps": [step("xong", "done"), step("đang", "in_progress"), step("chưa", "pending")]
         });

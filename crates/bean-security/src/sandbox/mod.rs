@@ -60,11 +60,11 @@ impl Sandbox {
         if cfg.mode == SandboxMode::Host {
             if cfg.host_allow_programs.is_empty() {
                 tracing::warn!(
-                    "sandbox mode = HOST: mọi lệnh run_shell là Dangerous và chạy trực tiếp trên máy host"
+                    "HOST sandbox mode treats all run_shell commands as Dangerous and runs them directly on the host"
                 );
             } else {
                 tracing::warn!(
-                    "sandbox mode = HOST: lệnh ngoài whitelist ({}) là Dangerous và chạy trực tiếp trên máy host (Q8)",
+                    "HOST sandbox mode treats commands outside the allowlist ({}) as Dangerous and runs them directly on the host",
                     cfg.host_allow_programs.join(", ")
                 );
             }

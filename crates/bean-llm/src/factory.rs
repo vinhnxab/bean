@@ -84,7 +84,7 @@ pub fn build_fallback_providers(
         let Some(profile) = config.profile(name) else {
             // validate.rs đã chặn tên lạ lúc khởi động; nếu vẫn tới đây (config bị
             // sửa tay runtime) thì bỏ qua thay vì chết.
-            tracing::warn!(profile = %name, "fallback profile không tồn tại — bỏ qua");
+            tracing::warn!(profile = %name, "Skipping missing fallback profile");
             continue;
         };
         let mut candidate = config.clone();
@@ -93,7 +93,7 @@ pub fn build_fallback_providers(
         match build_provider(&candidate, key) {
             Ok(provider) => out.push(provider),
             Err(error) => {
-                tracing::warn!(profile = %name, error = %error, "không dựng được fallback provider — bỏ qua");
+                tracing::warn!(profile = %name, error = %error, "Skipping unavailable fallback provider");
             }
         }
     }

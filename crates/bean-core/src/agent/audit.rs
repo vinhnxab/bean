@@ -11,7 +11,7 @@ pub(super) fn record_audit(log: Option<&Arc<AuditLog>>, entry: &AuditEntry) {
     if let Some(log) = log
         && let Err(err) = log.record(entry)
     {
-        tracing::warn!("ghi audit log thất bại: {err}");
+        tracing::warn!("Failed to write audit log: {err}");
     }
 }
 

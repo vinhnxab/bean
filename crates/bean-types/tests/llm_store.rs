@@ -45,7 +45,7 @@ api_key_env = "ANTHROPIC_API_KEY"
 "#;
 
 #[test]
-fn round_trip_giu_nguyen_phan_khong_dung_toi() {
+fn round_trip_preserves_unrelated_sections() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bean.toml");
     std::fs::write(&path, SAMPLE_TOML).unwrap();
@@ -89,7 +89,7 @@ fn round_trip_giu_nguyen_phan_khong_dung_toi() {
 }
 
 #[test]
-fn xoa_profile_giu_phan_con_lai_va_comment() {
+fn profile_removal_preserves_remaining_entries_and_comments() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bean.toml");
     std::fs::write(&path, SAMPLE_TOML).unwrap();
@@ -106,7 +106,7 @@ fn xoa_profile_giu_phan_con_lai_va_comment() {
 }
 
 #[test]
-fn file_chua_co_llm_tao_moi_phan_llm() {
+fn missing_llm_section_is_created() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bean.toml");
     std::fs::write(&path, "[agent]\nmax_steps = 25\n").unwrap();
@@ -119,7 +119,7 @@ fn file_chua_co_llm_tao_moi_phan_llm() {
 }
 
 #[test]
-fn file_chua_ton_tai_tao_moi() {
+fn missing_file_is_created() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bean.toml");
 
@@ -130,7 +130,7 @@ fn file_chua_ton_tai_tao_moi() {
 }
 
 #[test]
-fn danh_sach_rong_xoa_khoa_providers() {
+fn empty_list_removes_providers_key() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bean.toml");
     std::fs::write(&path, SAMPLE_TOML).unwrap();
@@ -146,7 +146,7 @@ fn danh_sach_rong_xoa_khoa_providers() {
 }
 
 #[test]
-fn llm_inline_table_duoc_thay_bang_bang_day_du() {
+fn inline_llm_table_becomes_full_table() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bean.toml");
     std::fs::write(&path, "llm = { provider = \"anthropic\" }\n").unwrap();
@@ -160,7 +160,7 @@ fn llm_inline_table_duoc_thay_bang_bang_day_du() {
 }
 
 #[test]
-fn file_toml_hong_tra_loi_invalid_data() {
+fn invalid_toml_returns_invalid_data() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bean.toml");
     std::fs::write(&path, "khong phai toml [").unwrap();
@@ -171,7 +171,7 @@ fn file_toml_hong_tra_loi_invalid_data() {
 }
 
 #[test]
-fn validate_profile_trong_luu_tru() {
+fn validate_stored_profile() {
     // model rỗng.
     let mut invalid = profile("ok", "");
     assert_eq!(invalid.validate_for_storage().unwrap_err().field, "model");
@@ -218,7 +218,7 @@ fn validate_profile_trong_luu_tru() {
 }
 
 #[test]
-fn validate_ten_profile() {
+fn profile_name_validation_rules() {
     let existing = vec![profile("ollama", "m")];
     // Hợp lệ.
     assert!(validate_profile_name("openrouter-2", &existing).is_ok());
@@ -232,7 +232,7 @@ fn validate_ten_profile() {
 }
 
 #[test]
-fn validate_api_key_trong_luu_tru() {
+fn validate_stored_api_key() {
     // Key hợp lệ.
     let mut valid = profile("ok", "m");
     valid.api_key = Some(SecretString::from("sk-or-v1-abc123"));
@@ -257,7 +257,7 @@ fn validate_api_key_trong_luu_tru() {
 }
 
 #[test]
-fn debug_config_khong_bao_gio_lo_api_key() {
+fn config_debug_redacts_api_keys() {
     // K30: `Config`/`LlmProfile` derive `Debug` nhưng key bọc `SecretString` nên
     // `{:?}`-log nguyên struct không bao giờ lộ giá trị key.
     let mut paid = profile("paid", "m");
@@ -273,7 +273,7 @@ fn debug_config_khong_bao_gio_lo_api_key() {
 }
 
 #[test]
-fn api_key_khong_bao_gio_ghi_vao_toml_m29() {
+fn api_key_never_written_to_toml() {
     use std::os::unix::fs::PermissionsExt;
 
     let dir = tempfile::tempdir().unwrap();

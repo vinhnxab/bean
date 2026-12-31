@@ -55,7 +55,7 @@ pub(super) async fn resolve(
             tracing::info!(
                 tool,
                 project,
-                "tool đã được allowlist cho project (D32) — bỏ qua confirm"
+                "Skipping confirmation for project-approved tool"
             );
             (PolicyDecision::Allowed, true)
         }
@@ -64,7 +64,7 @@ pub(super) async fn resolve(
             tracing::warn!(
                 error = %error,
                 tool,
-                "không tra được project-allow — hỏi xác nhận như thường"
+                "Project approval lookup failed, requesting confirmation"
             );
             (decision, false)
         }
@@ -87,14 +87,14 @@ pub(super) async fn persist(
         .await
     {
         Ok(()) => {
-            tracing::info!(tool, project, "đã lưu allowlist project (D32)");
+            tracing::info!(tool, project, "Saved project approval");
             ("allow_in_project", decided_by.to_string())
         }
         Err(error) => {
             tracing::warn!(
                 error = %error,
                 tool,
-                "không ghi được project-allow — lần sau sẽ hỏi lại"
+                "Failed to save project approval, will prompt again"
             );
             ("allow", decided_by.to_string())
         }

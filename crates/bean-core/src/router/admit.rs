@@ -120,7 +120,7 @@ impl Router {
             match receiver.recv().await {
                 Ok(event) => return Some(event),
                 Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                    tracing::warn!(skipped, "subscriber Router bị lag; tiếp tục stream");
+                    tracing::warn!(skipped, "Router subscriber lagged, continuing stream");
                 }
                 Err(broadcast::error::RecvError::Closed) => return None,
             }
@@ -274,7 +274,7 @@ impl Router {
             .iter()
             .any(|allowed| allowed == &incoming.user_id)
         {
-            tracing::warn!(user_id = %incoming.user_id, "từ chối user ngoài allowlist");
+            tracing::warn!(user_id = %incoming.user_id, "Rejected user outside allowlist");
             return Err(RouterError::Forbidden(incoming.user_id.clone()));
         }
         let prefix = format!("{}:", incoming.channel);

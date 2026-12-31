@@ -40,11 +40,13 @@ impl PostgresStore {
                             .execute(&pool)
                             .await
                     {
-                        tracing::warn!(id, %error, "không cập nhật được embedding của message");
+                        tracing::warn!(id, %error, "Failed to update message embedding");
                     }
                 }
-                Ok(_) => tracing::warn!(id, "embedding message sai số chiều — bỏ qua"),
-                Err(error) => tracing::warn!(id, %error, "nhúng embedding message lỗi — bỏ qua"),
+                Ok(_) => {
+                    tracing::warn!(id, "Skipping message embedding with unexpected dimensions")
+                }
+                Err(error) => tracing::warn!(id, %error, "Skipping failed message embedding"),
             }
         });
     }

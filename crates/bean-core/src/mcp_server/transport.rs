@@ -158,7 +158,7 @@ impl ServeContext {
             if let Some(log) = log
                 && let Err(error) = log.record(&entry)
             {
-                tracing::warn!(error = %error, file = target, "không ghi được audit MCP");
+                tracing::warn!(error = %error, file = target, "Failed to write MCP audit");
             }
         }
     }
@@ -226,7 +226,7 @@ pub async fn serve_stdio(ctx: ServeContext) -> Result<(), McpServerError> {
         .map_err(|_| McpServerError::Auth(crate::mcp_server::auth::McpAuthError::InvalidToken))?;
     // Đường stdio **không** đi qua limiter (K24) — xem `authenticate_stdio`.
     let identity = ctx.authenticate_stdio(&token).await?;
-    tracing::info!(client = %identity.name, role = %identity.role, "MCP server stdio sẵn sàng");
+    tracing::info!(client = %identity.name, role = %identity.role, "MCP stdio server ready");
     let handler = ctx.handler_for(identity)?;
     handler.audit_event("mcp_handshake", true, None);
     let (read, write) = stdio();

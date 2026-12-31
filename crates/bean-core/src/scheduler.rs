@@ -145,7 +145,7 @@ impl Scheduler {
                 _ = shutdown.cancelled() => break,
                 _ = ticker.tick() => {
                     if let Err(error) = self.run_once().await {
-                        tracing::warn!(error = %error, "scheduler tick lỗi");
+                        tracing::warn!(error = %error, "Scheduler tick failed");
                     }
                 }
             }
@@ -165,7 +165,7 @@ impl Scheduler {
                 Ok(false) => {}
                 Err(error) => {
                     let _ = self.store.set_task_status(task_id, "error").await;
-                    tracing::warn!(task_id, error = %error, "scheduler không xử lý được task");
+                    tracing::warn!(task_id, error = %error, "Scheduler could not process task");
                 }
             }
         }

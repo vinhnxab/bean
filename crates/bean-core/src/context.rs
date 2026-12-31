@@ -260,7 +260,7 @@ fn read_memory_file(workspace: &dyn WorkspaceFs, name: &str) -> String {
     match workspace.read_text(name) {
         Ok(text) => truncate_chars(&text, MAX_MEMORY_FILE_CHARS),
         Err(err) => {
-            tracing::debug!(file = name, error = %err, "không đọc được file bộ nhớ (bỏ qua)");
+            tracing::debug!(file = name, error = %err, "Skipping unreadable memory file");
             String::new()
         }
     }

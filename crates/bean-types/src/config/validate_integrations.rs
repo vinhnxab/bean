@@ -498,8 +498,7 @@ impl Config {
             tracing::warn!(
                 configured = self.qa.sandbox.network,
                 effective = wants_network,
-                "[qa].sandbox.network bị ghi đè theo runner (D17.2): cargo_test cần mạng để \
-                 tải crate, vitest/pytest chạy offline. Giá trị trong file không có tác dụng"
+                "QA runner overrides sandbox.network, cargo_test downloads crates while vitest and pytest run offline"
             );
             self.qa.sandbox.network = wants_network;
         }

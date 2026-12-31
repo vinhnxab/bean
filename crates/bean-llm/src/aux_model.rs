@@ -38,7 +38,7 @@ pub async fn chat_aux_or_main(
             tracing::warn!(
                 small_model = small,
                 error = %error,
-                "small_model lỗi — tác vụ phụ lùi về model chính"
+                "Small model failed, using primary model for auxiliary task"
             );
             llm.chat_with_model(request, main_model).await
         }

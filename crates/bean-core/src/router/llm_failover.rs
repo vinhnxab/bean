@@ -39,7 +39,7 @@ pub(super) fn failover_hook(inner: &Weak<RouterInner>) -> bean_llm::FailoverHook
     let inner = Weak::clone(inner);
     Arc::new(move |event| {
         let Some(inner) = inner.upgrade() else {
-            tracing::debug!(from = %event.from, to = %event.to, "Router đã tắt — bỏ thông báo failover");
+            tracing::debug!(from = %event.from, to = %event.to, "Router stopped, dropping failover notification");
             return;
         };
         tokio::spawn(deliver_failover_notice(inner, event));
@@ -68,7 +68,7 @@ fn failover_notify_allowed(log: &Mutex<FailoverNotifyLog>, clock: &dyn Clock, ke
 pub(super) async fn deliver_failover_notice(inner: Arc<RouterInner>, event: FailoverEvent) {
     let key = format!("{}→{}", event.from, event.to);
     if !failover_notify_allowed(&inner.failover_notify_at, inner.clock.as_ref(), &key) {
-        tracing::debug!(%key, "failover lặp trong cooldown — không gửi thêm tin");
+        tracing::debug!(%key, "Suppressing repeated failover during cooldown");
         return;
     }
     let targets = failover_targets(&inner).await;
@@ -76,7 +76,7 @@ pub(super) async fn deliver_failover_notice(inner: Arc<RouterInner>, event: Fail
         tracing::info!(
             from = %event.from,
             to = %event.to,
-            "failover ngoài run active — chỉ log, không gửi tin"
+            "No active run, logging failover only"
         );
         return;
     }
@@ -89,7 +89,7 @@ pub(super) async fn deliver_failover_notice(inner: Arc<RouterInner>, event: Fail
             tracing::warn!(
                 channel = %channel,
                 error = %error,
-                "gửi thông báo failover lỗi (đã qua outbox nếu kênh còn đăng ký)"
+                "Failover notification failed, queued if channel still registered"
             );
         }
     }

@@ -136,7 +136,7 @@ impl Router {
             user_id = %queued.incoming.user_id,
             role = %permissions.role,
             project = %project,
-            "resolve quyền cho run"
+            "Resolving run permissions"
         );
         // Clone Arc khỏi RwLock ra local: borrow của `Arc<dyn LlmProvider>` sống đến
         // hết await (run_turn_outcome) mà không giữ read-lock qua `.await`.
@@ -159,7 +159,7 @@ impl Router {
                     run_id = %queued.run_id,
                     role = %permissions.role,
                     model = %effective_llm.model,
-                    "run dùng provider chuyên trách theo role"
+                    "Using role provider for run"
                 );
                 config.llm = effective_llm;
                 provider
@@ -244,7 +244,7 @@ impl Router {
                             tracing::warn!(
                                 run_id = %queued.run_id,
                                 error = %error,
-                                "TTS thất bại"
+                                "TTS failed"
                             );
                         }
                     }
@@ -268,7 +268,7 @@ impl Router {
                     } else {
                         tracing::info!(
                             session_id = %queued.session_id,
-                            "learning: bỏ qua reflection (learning tắt hoặc chưa tới hạn cooldown)"
+                            "Reflection disabled or cooling down"
                         );
                     }
                 }
@@ -284,7 +284,7 @@ impl Router {
                     channel = %queued.incoming.channel,
                     code,
                     error = %error,
-                    "run thất bại"
+                    "Run failed"
                 );
                 self.emit_error(&queued, code, &error.to_string());
             }
@@ -317,12 +317,12 @@ impl Router {
             Ok(Err(error)) => {
                 tracing::warn!(
                     error = %error,
-                    "không đọc được đề xuất reflection chờ; giữ lại cho lượt sau"
+                    "Cannot read pending reflection, retaining for next turn"
                 );
                 return;
             }
             Err(error) => {
-                tracing::warn!(error = %error, "spawn_blocking đọc đề xuất chờ lỗi");
+                tracing::warn!(error = %error, "Pending proposal read task failed");
                 return;
             }
         };
@@ -333,7 +333,7 @@ impl Router {
             tracing::info!(
                 session_id = %session_id,
                 count = proposals.len(),
-                "learning: lượt kế tiếp mang phản hồi tiêu cực — bỏ đề xuất đang chờ"
+                "Negative feedback received, discarding pending proposal"
             );
             self.audit_learning_candidate_discard(queued, proposals.len());
             return;
@@ -347,7 +347,7 @@ impl Router {
                         .await
                 }
                 None => {
-                    tracing::warn!(skill = %name, "mất catalog giữa lúc thăng hạng — bỏ đề xuất chờ");
+                    tracing::warn!(skill = %name, "Catalog unavailable during promotion, dropping pending proposal");
                     continue;
                 }
             };
@@ -366,11 +366,11 @@ impl Router {
                     tracing::warn!(
                         skill = %name,
                         error = %error,
-                        "bỏ đề xuất chờ: tạo draft không hợp lệ lúc thăng hạng"
+                        "Invalid draft during promotion, dropping pending proposal"
                     );
                 }
                 Err(error) => {
-                    tracing::warn!(error = %error, "spawn_blocking tạo draft lúc thăng hạng lỗi");
+                    tracing::warn!(error = %error, "Draft promotion task failed");
                 }
             }
         }
@@ -394,7 +394,7 @@ impl Router {
             &args,
         );
         if let Err(error) = log.record(&entry) {
-            tracing::warn!(error = %error, "không ghi được audit bỏ đề xuất learning");
+            tracing::warn!(error = %error, "Failed to audit discarded proposal");
         }
     }
 
@@ -438,11 +438,11 @@ impl Router {
                     }),
                 };
                 if let Err(error) = self.notify(channel, chat_id, outbound).await {
-                    tracing::warn!(error = %error, "gửi thông báo skill nháp thất bại");
+                    tracing::warn!(error = %error, "Failed to send skill draft notification");
                 }
             }
             Err(error) => {
-                tracing::warn!(error = %error, "không lưu thông báo skill nháp");
+                tracing::warn!(error = %error, "Failed to save skill draft notification");
             }
         }
     }
@@ -466,7 +466,7 @@ impl Router {
             let llm = match read_lock(&router.inner.llm) {
                 Ok(provider) => provider.clone(),
                 Err(error) => {
-                    tracing::warn!(error = %error, "không đọc được provider cho reflection");
+                    tracing::warn!(error = %error, "Cannot access reflection provider");
                     router.inner.learning_gate.release(reservation);
                     return;
                 }
@@ -497,25 +497,25 @@ impl Router {
                         Ok(Ok(())) => {
                             tracing::info!(
                                 session_id = %queued.session_id,
-                                "reflection lưu đề xuất ở trạng thái chờ — thăng hạng ở đầu lượt kế tiếp (K16)"
+                                "Saved pending reflection for promotion next turn"
                             );
                         }
                         Ok(Err(error)) => {
                             tracing::warn!(
                                 error = %error,
-                                "không lưu được đề xuất chờ; nhả chỗ cooldown"
+                                "Failed to save pending proposal, releasing cooldown"
                             );
                             router.inner.learning_gate.release(reservation);
                         }
                         Err(error) => {
-                            tracing::warn!(error = %error, "spawn_blocking lưu đề xuất chờ lỗi");
+                            tracing::warn!(error = %error, "Pending proposal save task failed");
                             router.inner.learning_gate.release(reservation);
                         }
                     }
                 }
                 Ok(None) => router.inner.learning_gate.release(reservation),
                 Err(error) => {
-                    tracing::warn!(error = %error, "reflection M15 thất bại; run chính vẫn hoàn tất");
+                    tracing::warn!(error = %error, "Reflection failed, main run completed");
                     router.inner.learning_gate.release(reservation);
                 }
             }
@@ -556,7 +556,7 @@ impl Router {
                 resolved_at: bean_types::time::rfc3339(self.inner.clock.now()),
             };
             if let Err(error) = self.inner.store.record_confirm(&entry).await {
-                tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log (run kết thúc)");
+                tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "Failed to log confirmation at run end");
             }
             self.emit(RunEvent::ConfirmResolved {
                 session_id: closed.session_id,

@@ -69,7 +69,7 @@ impl Router {
         entry.decided_by = actor.to_string();
         entry.error = result.as_ref().err().map(ToString::to_string);
         if let Err(error) = log.record(&entry) {
-            tracing::warn!(error = %error, "không ghi được audit quyết định draft");
+            tracing::warn!(error = %error, "Failed to audit draft decision");
         }
     }
 
@@ -131,7 +131,7 @@ impl Router {
             resolved_at: bean_types::time::rfc3339(self.inner.clock.now()),
         };
         if let Err(error) = self.inner.store.record_confirm(&entry).await {
-            tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log");
+            tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "Failed to write confirmation log");
         }
         self.emit(RunEvent::ConfirmResolved {
             session_id: resolved.session_id,
@@ -216,7 +216,7 @@ impl Router {
             resolved_at: bean_types::time::rfc3339(self.inner.clock.now()),
         };
         if let Err(error) = self.inner.store.record_confirm(&entry).await {
-            tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "không ghi được confirm_log (hết hạn)");
+            tracing::warn!(error = %error, confirm_id = %entry.confirm_id, "Failed to log expired confirmation");
         }
         self.emit(RunEvent::ConfirmResolved {
             session_id: closed.session_id,

@@ -17,7 +17,7 @@ impl Router {
             match adapter.send(chat_id, out.clone()).await {
                 Ok(()) => delivered = true,
                 Err(error) => {
-                    tracing::warn!(channel, error = %error, "gửi outbound lỗi; lưu outbox");
+                    tracing::warn!(channel, error = %error, "Outbound delivery failed, saving to outbox");
                 }
             }
         }

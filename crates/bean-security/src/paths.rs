@@ -146,7 +146,7 @@ fn walk_dir_recursive(dir: &Dir, prefix: &Path, depth: usize, out: &mut Vec<Stri
     let entries = match dir.entries() {
         Ok(entries) => entries,
         Err(err) => {
-            tracing::debug!("bỏ qua thư mục không đọc được ({prefix:?}): {err}");
+            tracing::debug!("Skipping unreadable directory ({prefix:?}): {err}");
             return;
         }
     };
@@ -154,7 +154,7 @@ fn walk_dir_recursive(dir: &Dir, prefix: &Path, depth: usize, out: &mut Vec<Stri
         let entry = match entry {
             Ok(e) => e,
             Err(err) => {
-                tracing::debug!("bỏ qua mục không đọc được: {err}");
+                tracing::debug!("Skipping unreadable entry: {err}");
                 continue;
             }
         };
@@ -273,7 +273,7 @@ impl WorkspaceFs for CapWorkspace {
             let entry = match entry {
                 Ok(e) => e,
                 Err(err) => {
-                    tracing::debug!("bỏ qua mục không đọc được trong `{rel}`: {err}");
+                    tracing::debug!("Skipping unreadable entry in `{rel}`: {err}");
                     continue;
                 }
             };
@@ -338,11 +338,11 @@ impl WorkspaceFs for CapWorkspace {
             let bytes = match self.dir.read(&file_rel) {
                 Ok(bytes) if bytes.len() as u64 <= self.max_file_bytes => bytes,
                 Ok(_) => {
-                    tracing::debug!("grep bỏ qua file quá lớn: {file_rel}");
+                    tracing::debug!("Grep skipped oversized file: {file_rel}");
                     continue;
                 }
                 Err(err) => {
-                    tracing::debug!("grep bỏ qua file lỗi `{file_rel}`: {err}");
+                    tracing::debug!("Grep skipped unreadable file `{file_rel}`: {err}");
                     continue;
                 }
             };
