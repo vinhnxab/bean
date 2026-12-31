@@ -932,6 +932,8 @@ export const en: Record<MessageKey, string> = {
   "voice.panelHint":
     "Toggle the mic button in the chat composer. Changes take effect immediately — no restart needed.",
   "voice.freehand": "Freehand",
+  "voice.freehandEnable": "Enable Freehand",
+  "voice.freehandDisable": "Disable Freehand",
   "voice.freehandHint": "Read replies aloud after microphone turns in this browser.",
   "voice.pushToTalk": "Microphone recording",
   "voice.state.on": "On",

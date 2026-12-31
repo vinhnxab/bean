@@ -226,7 +226,7 @@ pub(super) async fn voice_update(
             return Err(ApiFailure::new(
                 StatusCode::CONFLICT,
                 "voice_not_configured",
-                "voice chưa cấu hình đủ — chế độ `local` cần whisper/piper model, chế độ `api` cần đủ endpoint/model; bổ sung trong bean.toml hoặc nhập API key ở form trên",
+                "Voice is not fully configured. Local voice needs TinyASR or Whisper for recognition and Piper for playback. API voice needs an endpoint and models. Review the voice configuration.",
             ));
         }
         let api_key = match &key_intent {

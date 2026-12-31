@@ -3,6 +3,7 @@ import { ArrowUpIcon, ListTodoIcon, PaperclipIcon, SquareIcon, XIcon } from "luc
 import { useLayoutEffect, useRef } from "react";
 import type { ContextUsageDto } from "@/api/bindings";
 import { ContextIndicator } from "@/components/chat/ContextIndicator";
+import { FreehandButton } from "@/components/chat/FreehandButton";
 import { VoiceButton } from "@/components/chat/VoiceButton";
 import { useI18n } from "@/i18n";
 import { Enter, useGsapAnimate } from "@/lib/anim";
@@ -235,6 +236,7 @@ export function Composer({
               </>
             ) : null}
             {voiceEnabled && onVoice ? <VoiceButton disabled={disabled} onResult={onVoice} /> : null}
+            {voiceEnabled && onVoice ? <FreehandButton /> : null}
             <textarea
               ref={ref}
               value={value}

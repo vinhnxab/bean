@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ErrorState, LoadingState, Panel } from "@/components/ui/Page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { isFreehandEnabled, setFreehandEnabled } from "@/features/chat/freehand";
+import { setFreehandEnabled, useFreehandEnabled } from "@/features/chat/freehand";
 import { useUpdateVoice, useVoiceStatus } from "@/features/chat/queries";
 import { ConnectionTestButton } from "@/features/settings/ConnectionTestButton";
 import { useI18n } from "@/i18n";
@@ -26,7 +26,7 @@ import { useI18n } from "@/i18n";
 export function VoicePanel() {
   const { t } = useI18n();
   const status = useVoiceStatus();
-  const [freehand, setFreehand] = useState(isFreehandEnabled);
+  const freehand = useFreehandEnabled();
   const updateVoice = useUpdateVoice();
   const data = status.data;
 
@@ -44,14 +44,7 @@ export function VoicePanel() {
           <span className="text-sm font-medium">{t("voice.freehand")}</span>
           <HelpHint showOnHover title={t("voice.freehand")} text={t("voice.freehandHint")} />
         </div>
-        <Switch
-          checked={freehand}
-          aria-label={t("voice.freehand")}
-          onCheckedChange={(enabled) => {
-            setFreehandEnabled(enabled);
-            setFreehand(enabled);
-          }}
-        />
+        <Switch checked={freehand} aria-label={t("voice.freehand")} onCheckedChange={setFreehandEnabled} />
       </div>
       <VoiceForm
         // Mount lại (reset bản nháp về snapshot) mỗi khi cấu hình hiệu lực trên

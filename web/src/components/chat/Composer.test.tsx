@@ -24,6 +24,22 @@ function renderComposer(props: Partial<React.ComponentProps<typeof Composer>> = 
 }
 
 describe("Composer", () => {
+  it("toggles the shared Freehand preference from the composer", async () => {
+    window.localStorage.removeItem("bean.voice.freehand");
+    try {
+      renderComposer({ voiceEnabled: true, onVoice: vi.fn() });
+      const button = screen.getByRole("button", { name: "Freehand" });
+      expect(button).toHaveAttribute("aria-pressed", "false");
+      await userEvent.click(button);
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(window.localStorage.getItem("bean.voice.freehand")).toBe("1");
+      await userEvent.click(button);
+      expect(button).toHaveAttribute("aria-pressed", "false");
+    } finally {
+      window.localStorage.removeItem("bean.voice.freehand");
+    }
+  });
+
   it("Enter gửi tin, Shift+Enter xuống dòng", async () => {
     const onSubmit = vi.fn();
     const user = userEvent.setup();
