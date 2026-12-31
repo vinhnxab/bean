@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerMsg } from "@/api/bindings";
 import { api } from "@/api/client";
 import { queryKeys } from "@/features/auth/queries";
+import { setFreehandEnabled } from "@/features/chat/freehand";
 import { RealtimeProvider, useRealtime } from "@/features/chat/RealtimeProvider";
 import { resetAudioContextForTests } from "@/lib/attention";
 import { NOTIFY_STORAGE_KEY } from "@/lib/notify";
@@ -165,10 +166,16 @@ describe("RealtimeProvider — notification (M13)", () => {
 });
 
 /** Nút gọi `sendStart` với đúng tham số test cần kiểm trên wire. */
-function StartButton({ image }: { image?: { media_type: string; data: string } }) {
+function StartButton({
+  image,
+  voice = false,
+}: {
+  image?: { media_type: string; data: string };
+  voice?: boolean;
+}) {
   const { sendStart } = useRealtime();
   return (
-    <button type="button" onClick={() => sendStart(7, "nội dung", false, image)}>
+    <button type="button" onClick={() => sendStart(7, "nội dung", voice, image)}>
       send
     </button>
   );
@@ -178,6 +185,33 @@ describe("RealtimeProvider — gửi Start (gửi ảnh từ chat)", () => {
   beforeEach(() => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
     lastSocket = null;
+  });
+
+  it("synthesizes microphone replies only when Freehand is enabled", async () => {
+    setFreehandEnabled(false);
+    const synthesize = vi.spyOn(api, "synthesize").mockRejectedValue(new Error("No test audio"));
+    try {
+      renderManagement(
+        <RealtimeProvider>
+          <StartButton voice />
+        </RealtimeProvider>,
+      );
+      await waitFor(() => expect(lastSocket).not.toBeNull());
+      lastSocket?.onopen?.();
+      const button = screen.getByRole("button", { name: "send" });
+      await userEvent.click(button);
+      expect(lastSocket?.sent.some((frame) => frame.includes('"voice":true'))).toBe(true);
+      lastSocket?.receive({ type: "final", session_id: 7, run_id: "run-1", message_id: 1, text: "First" });
+      expect(synthesize).not.toHaveBeenCalled();
+
+      setFreehandEnabled(true);
+      await userEvent.click(button);
+      lastSocket?.receive({ type: "final", session_id: 7, run_id: "run-2", message_id: 2, text: "Second" });
+      expect(synthesize).toHaveBeenCalledExactlyOnceWith({ text: "Second" });
+    } finally {
+      synthesize.mockRestore();
+      setFreehandEnabled(false);
+    }
   });
 
   it("kèm ảnh: ClientMsg Start đúng shape ImageDto trên wire", async () => {

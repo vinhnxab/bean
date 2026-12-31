@@ -932,6 +932,8 @@ export const vi = {
   // --- Cài đặt giọng nói (màn /settings/voice) ------------------------------
   "voice.panelTitle": "Giọng nói (push-to-talk)",
   "voice.panelHint": "Bật/tắt nút mic trong ô chat. Đổi có hiệu lực ngay, không cần khởi động lại Bean.",
+  "voice.freehand": "Freehand",
+  "voice.freehandHint": "Đọc câu trả lời sau lượt dùng mic trên trình duyệt này.",
   "voice.pushToTalk": "Ghi âm bằng micro",
   "voice.state.on": "Đang bật",
   "voice.state.off": "Đang tắt",

@@ -13,6 +13,7 @@ import type { DecisionDto, ImageDto, ServerMsg } from "@/api/bindings";
 import { api } from "@/api/client";
 import { ChatSocket, type SocketStatus } from "@/api/ws";
 import { queryKeys } from "@/features/auth/queries";
+import { isFreehandEnabled } from "@/features/chat/freehand";
 import {
   maybeAlertServerMessage,
   notifyPendingConfirms,
@@ -111,10 +112,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
    */
   const speakReply = useCallback(async (text: string) => {
     const spoken = text.trim();
-    if (!spoken) return;
+    if (!spoken || !isFreehandEnabled()) return;
     try {
       const result = await api.synthesize({ text: spoken });
-      await playBase64Audio(result.audio_base64, result.mime);
+      if (isFreehandEnabled()) await playBase64Audio(result.audio_base64, result.mime);
     } catch {
       // Im lặng có chủ đích.
     }
