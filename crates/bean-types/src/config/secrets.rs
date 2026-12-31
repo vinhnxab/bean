@@ -1,8 +1,11 @@
-//! Giải secret từ biến môi trường (bọc `secrecy::SecretString`).
+//! Resolve secrets from environment variables and `data.dir/secrets.env` (wrapped in `secrecy::SecretString`).
 
 use secrecy::SecretString;
 
 use super::*;
+
+/// Canonical filename for the unified secret store inside `data.dir`.
+pub const SECRETS_FILE: &str = "secrets.env";
 
 impl Config {
     /// Đọc secret từ biến môi trường của tiến trình hiện tại.

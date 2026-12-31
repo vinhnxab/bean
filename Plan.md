@@ -389,8 +389,7 @@ không xoá, expiry ≥ effective); bean-types validate D39.1; hạn kê khai te
 
 ---
 
-## 7. Câu hỏi mở còn lại
-## ✅ 5.5 Hardening M41 — công nợ AR/AP + nhắc hạn (D38.9, duyệt 2026-12-17, HOÀN THÀNH cùng ngày)
+## 5.5 Hardening M41 — công nợ AR/AP + nhắc hạn (D38.9, duyệt 2026-12-17, HOÀN THÀNH cùng ngày)
 
 > ✅ Duyệt 2026-12-17. Công nợ là **báo cáo suy dẫn của sổ M41**, không phải domain mới.
 > Tách **biết nợ** (kế toán) khỏi **đòi nợ** (marketing/CRM — M43): kế toán báo số,

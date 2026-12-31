@@ -1,5 +1,7 @@
 # Báo cáo trạng thái Bean
 
+> Cập nhật 2026-12-31. Mẫu cấu hình tách `designer` (UI/UX, không có tag) và `ops` (vận hành, `infra-read`). M29 lưu secret trong `data.dir/secrets.env` và lựa chọn runtime trong `settings-state.json` (đều 0600). K30 đã đóng với `SecretString`.
+
 > **Ghi chú đổi tên (2026-09-28).** Đổi tên `BeanAgent`/`beanagent-*` → `bean`/`bean-*` trên
 > toàn repo (xem `docs/decisions.md`, mục 19 — D18.x). Báo cáo này mô tả trạng thái tại
 > commit `62e8350`; sau rename, **lệnh và tên crate trong báo cáo đã được cập nhật sang tên
@@ -255,8 +257,8 @@ Dependency chain: `teloxide 0.17.0` → `aquamarine 0.6.0` → `proc-macro-error
 - Có binary release tại `target/release/bean`.
 - Đã tạo `~/.bean/auth.toml` với quyền `0600`.
 - ~~**Chưa có `bean.toml`**~~ — **cập nhật 2026-11-02:** đã có, kèm RBAC (`[agent.user_roles]` +
-  4 role). Provider đang dùng là OpenRouter qua `openai_compat`; key qua UI/env. Hai file trạng
-  thái runtime `llm-state.json`/`voice-state.json` **thắng** `bean.toml` lúc khởi động.
+  4 role). Provider đang dùng là OpenRouter qua `openai_compat`; key qua UI/env. Trạng
+  thái runtime không chứa secret trong `settings-state.json` thắng `bean.toml`. Các key nhập qua UI nằm trong `secrets.env` (0600).
 - `auth.toml` đã có, nên bước xác thực Web đã sẵn sàng.
 - Để chạy fake/demo không cần key:
 

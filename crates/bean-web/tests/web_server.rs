@@ -1547,6 +1547,7 @@ async fn mcp_endpoint_derives_connection_and_never_leaks_env() {
                 call_timeout_seconds: Some(300),
                 inherit_env: vec![],
                 tool_tags: vec!["infra-read".to_string()],
+                allow_untagged: false,
             });
             config.mcp_servers.push(McpServerConfig {
                 name: "dead".to_string(),
@@ -1557,6 +1558,7 @@ async fn mcp_endpoint_derives_connection_and_never_leaks_env() {
                 call_timeout_seconds: None,
                 inherit_env: vec![],
                 tool_tags: vec![],
+                allow_untagged: true,
             });
         },
         // Tool duy nhất mang tiền tố `mcp__siem__` ⇒ server `siem` được coi là đã

@@ -24,22 +24,25 @@ pub enum SlotGroup {
     Billing,
     /// Đăng bài marketing (M24).
     Marketing,
-    /// Biến môi trường MCP server khai báo qua `[[mcp_servers]].inherit_env`.
+    /// MCP server environment variables declared in `[[mcp_servers]].inherit_env`.
     Mcp,
+    /// Camera streamer and livestream ingest secrets (`bean-streamer`).
+    Streamer,
 }
 
 impl SlotGroup {
-    /// Nhãn hiển thị cho người dùng (màn Cài đặt chia mục theo nhóm này).
+    /// Display label for UI and CLI grouping.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Llm => "Mô hình & provider",
-            Self::Voice => "Giọng nói",
+            Self::Llm => "Models & providers",
+            Self::Voice => "Voice",
             Self::Telegram => "Telegram",
-            Self::Search => "Tìm kiếm web",
+            Self::Search => "Web search",
             Self::Billing => "Billing",
             Self::Marketing => "Marketing",
             Self::Mcp => "MCP server",
+            Self::Streamer => "Streamer & Live",
         }
     }
 }
@@ -133,6 +136,22 @@ impl SecretSlotRegistry {
             for variable in &server.inherit_env {
                 push(variable, SlotGroup::Mcp, format!("mcp: {}", server.name));
             }
+        }
+        // Consolidate streamer & livestream secrets into the single `data.dir/secrets.env`
+        // store so operators do not need a separate `~/.config/bean-streamer/env`.
+        if config.streamer.enabled {
+            push(
+                "BEAN_STREAMER_CAMERA_PASSWORD",
+                SlotGroup::Streamer,
+                "streamer".to_string(),
+            );
+        }
+        if config.live.enabled {
+            push(
+                "BEAN_LIVE_TIKTOK_RTMP_URL",
+                SlotGroup::Streamer,
+                "live".to_string(),
+            );
         }
 
         slots.sort_by(|left, right| left.name.cmp(&right.name));
@@ -286,6 +305,7 @@ mod tests {
                 env: BTreeMap::new(),
                 trust: false,
                 tool_tags: Vec::new(),
+                allow_untagged: false,
                 call_timeout_seconds: None,
                 inherit_env: vec![
                     "GITHUB_PERSONAL_ACCESS_TOKEN".to_string(),

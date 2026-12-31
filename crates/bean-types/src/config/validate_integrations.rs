@@ -39,6 +39,15 @@ impl Config {
             for variable in &server.inherit_env {
                 validate_inherited_env_name(&server.name, variable)?;
             }
+            if !self.agent.user_roles.is_empty()
+                && server.tool_tags.is_empty()
+                && !server.allow_untagged
+            {
+                tracing::warn!(
+                    server = %server.name,
+                    "MCP server has empty `tool_tags` while RBAC is enabled (K39); every role can call its tools. Set `tool_tags` to restrict access, or set `allow_untagged = true` if strictly read-only."
+                );
+            }
         }
         Ok(())
     }

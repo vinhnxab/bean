@@ -39,9 +39,7 @@ use std::fmt;
 ///
 /// * Deserialize: nhận chuỗi thô từ TOML/JSON rồi bọc [`SecretString`] ngay tại biên —
 ///   sau khi nạp, không còn `String` plaintext nào trong `Config`.
-/// * Serialize: lộ plaintext — chỉ hợp lệ cho file 0600 do Bean tự quản
-///   (`voice-state.json`, luồng nhập key qua UI — quyết định Q6). `write_llm_providers`
-///   dùng `toml_edit` nên không bao giờ serialize key ra `bean.toml`.
+/// * Serialization exposes plaintext. UI credentials belong in the secret store.
 /// * `Debug` của `SecretString` luôn redact, nên `{:?}`-log `Config` không lộ key.
 pub(crate) mod secret_serde {
     use secrecy::{ExposeSecret, SecretString};
@@ -122,6 +120,7 @@ pub use products::{
     ScanScopeEntry, SecurityScanConfig,
 };
 pub use roles_store::{roles_to_array_of_tables, write_roles, write_user_roles};
+pub use secrets::SECRETS_FILE;
 pub use settings_state::{
     SETTINGS_STATE_FILE, SettingsState, apply_persisted_settings_state, settings_state_path,
     settings_state_path_from_config,

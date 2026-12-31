@@ -45,10 +45,8 @@ pub struct VoiceConfig {
     /// Nguồn chuẩn là `secrets.env` (M29); key nhập từ UI nằm ở đó, không còn ghi
     /// vào file state nào. Đường legacy qua `voice-state.json` chỉ còn để migration
     /// đọc file cũ — key legacy bị bỏ qua khi gộp, không kéo sang file mới.
-    /// Cùng quy ước `[llm] api_key` (M25); `bean.toml` cũng chấp nhận trường này
-    /// nhưng `skip_serializing` để key không bao giờ được serialize ra ngoài.
-    /// Bọc [`SecretString`] (K30): `Debug` redact, serialize chỉ qua `secret_serde`
-    /// (plaintext chỉ đích danh file `voice-state.json` 0600 — quyết định Q6).
+    /// Legacy inline values use SecretString for redacted Debug output.
+    /// Explicit serialization via secret_serde can expose plaintext.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

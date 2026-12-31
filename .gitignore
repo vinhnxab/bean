@@ -23,6 +23,8 @@ web/.vite/
 # [[mcp_servers]] graphify-bean)
 /graphify-out/
 bean.toml
+bean.toml.bak*
+*.bak-*
 auth.toml
 
 # Secret / log / môi trường

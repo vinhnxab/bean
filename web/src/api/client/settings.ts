@@ -6,6 +6,7 @@ import type {
   LanAccessDto,
   LanAccessMutateResponse,
   LanAccessRequest,
+  SecretMutateResponse,
   SecretsListResponse,
   SettingsListResponse,
   SettingsPatchRequest,
@@ -24,9 +25,8 @@ import type { HostModeMutateResponse } from "@/api/generated/HostModeMutateRespo
 import type { HostModeRequest } from "@/api/generated/HostModeRequest";
 
 /**
- * Body PUT secret — viết tại đây thay vì dùng `SecretPutRequest` của generated vì
- * `api.putSecret` nhận tham số rời (value, password) và người gọi **không được** giữ
- * object này trong cache/state nào sau khi gửi.
+ * PUT secret payload — defined here so callers never cache `{ value, password }`
+ * longer than the single request.
  */
 export interface SecretPutRequestPayload {
   value: string;
@@ -115,19 +115,16 @@ export const settingsApi = {
    */
   secrets: (signal?: AbortSignal) => requestJson<SecretsListResponse>("/api/secrets", { signal }),
 
-  /**
-   * Lưu secret vào `secrets.env` (step-up mật khẩu, D19.5). Lỗi: 401
-   * `invalid_password`, 429 `rate_limited`, 422 `unknown_slot`.
-   */
+  /** Save a secret into `secrets.env` (requires password step-up, D19.5). */
   putSecret: (name: string, request: SecretPutRequestPayload) =>
-    requestJson<string>(`/api/secrets/${encodeURIComponent(name)}`, {
+    requestJson<SecretMutateResponse>(`/api/secrets/${encodeURIComponent(name)}`, {
       method: "PUT",
       body: request,
     }),
 
-  /** Xoá secret khỏi `secrets.env` (step-up mật khẩu). */
+  /** Delete a secret from `secrets.env` (requires password step-up). */
   deleteSecret: (name: string, password: string) =>
-    requestJson<string>(`/api/secrets/${encodeURIComponent(name)}`, {
+    requestJson<SecretMutateResponse>(`/api/secrets/${encodeURIComponent(name)}`, {
       method: "DELETE",
       body: { password },
     }),

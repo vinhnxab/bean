@@ -111,6 +111,7 @@ fn fixture() -> ServerConfig {
         env: BTreeMap::new(),
         trust: false,
         tool_tags: Vec::new(),
+        allow_untagged: true,
         call_timeout_seconds: None,
         inherit_env: Vec::new(),
     }

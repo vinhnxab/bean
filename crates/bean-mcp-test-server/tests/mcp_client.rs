@@ -45,6 +45,7 @@ fn server_config_with_tags(
         env: BTreeMap::new(),
         trust,
         tool_tags: tool_tags.iter().map(|tag| (*tag).to_string()).collect(),
+        allow_untagged: tool_tags.is_empty(),
         call_timeout_seconds: None,
         inherit_env: Vec::new(),
     }

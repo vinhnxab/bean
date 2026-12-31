@@ -1,9 +1,9 @@
 //! `bean doctor` — kiểm tra sức khoẻ cấu hình (M29 mục 7).
 //!
 //! Kiểm tra offline: quyền file (`data.dir` 0700, secret/state 0600), key sai chỗ
-//! (`bean.toml`/`voice-state.json`/`~/.config/bean/env`), slot bị env che (so giá trị
+//! (`bean.toml`/`~/.config/bean/env`), slot bị env che (so giá trị
 //! trong bộ nhớ, không in), biến proxy (K29), tiến trình Bean/port web (K27),
-//! `llm-state.json` ghi đè `bean.toml` (22.24), sandbox Docker, Chrome bản snap,
+//! `settings-state.json` ghi đè `bean.toml` (22.24), sandbox Docker, Chrome bản snap,
 //! ffmpeg cho livestream (`[live]` bật — D34).
 //!
 //! `--online` (opt-in): request tối thiểu tới LLM, ElevenLabs (voice api), Telegram

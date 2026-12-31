@@ -118,7 +118,7 @@ impl Config {
     /// Tách hai khái niệm vốn bị dính vào nhau trước đây:
     /// * *cấp phát* (provisioning): binary/model/key đã khai báo đủ trong `bean.toml`;
     /// * *bật* (enabled): trạng thái runtime, seed từ `[voice].enabled` và bị ghi đè bởi
-    ///   toggle trong UI (`data.dir/voice-state.json`, xem module [`super::voice_state`]).
+    ///   toggle trong UI (`data.dir/settings-state.json`, xem module [`super::settings_state`]).
     ///
     /// Provider được dựng lúc khởi động khi mục này `true`, kể cả khi `enabled = false` —
     /// nhờ vậy bật lại từ UI không cần restart.

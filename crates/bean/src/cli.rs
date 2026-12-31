@@ -56,7 +56,7 @@ pub enum Command {
     /// Telegram, tìm kiếm web, giọng nói; mỗi bước có thể bỏ qua.
     Setup,
 
-    /// Chọn nhà cung cấp/mô hình tương tác, lưu vào `llm-state.json` (cùng nơi
+    /// Chọn nhà cung cấp/mô hình tương tác, lưu vào `settings-state.json` (cùng nơi
     /// với giao diện web) và áp dụng khi khởi động lại Bean.
     Model,
 

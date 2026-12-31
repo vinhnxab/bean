@@ -215,7 +215,7 @@ async fn setup_provider(
             &profile.model,
         )?;
         println!(
-            "Đã chuyển sang profile `{}` và lưu llm-state.json.",
+            "Đã chuyển sang profile `{}` và lưu settings-state.json.",
             profile.name
         );
     }

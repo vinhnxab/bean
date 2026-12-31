@@ -1,7 +1,5 @@
-//! Kết nối OAuth 2.0 cho sổ tài khoản MXH (M37.5) — chạy từ UI Cài đặt, thay
-//! luồng terminal (`scripts/x_oauth2_token.py`). Bảng profile per-platform và
-//! vòng đổi token nằm ở [`super::social_oauth_client`]; slot secret ở
-//! [`super::social_slots`].
+//! Social OAuth 2.0 replaces the terminal helper and supports token refresh.
+//! Token exchange uses [`super::social_oauth_client`] and [`super::social_slots`].
 //!
 //! # Luồng (paste-back callback)
 //!

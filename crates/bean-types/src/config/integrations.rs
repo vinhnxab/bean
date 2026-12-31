@@ -51,6 +51,13 @@ pub struct McpServerConfig {
     /// `docs/decisions.md` D12.1).
     #[serde(default)]
     pub tool_tags: Vec<String>,
+    /// Explicitly allow exposing this MCP server's tools to every role when
+    /// `tool_tags` is empty and RBAC is enabled (K39 safeguard).
+    ///
+    /// Recommended only for strictly read-only servers. Leaving both `tool_tags`
+    /// empty and `allow_untagged = false` triggers a startup warning.
+    #[serde(default)]
+    pub allow_untagged: bool,
 }
 
 /// Một client MCP được phép gọi vào Bean (M25, `[[mcp_clients]]`).

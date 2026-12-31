@@ -31,11 +31,7 @@ make build
 Mở `http://127.0.0.1:7878`. `auth set-password` cần TTY và chỉ lưu hash Argon2id trong
 `data.dir/auth.toml` với quyền `0600`; web không bật được nếu chưa có file này.
 
-Về secret: cách mặc định là key **chỉ nằm trong biến môi trường** (`api_key_env`), không ghi
-vào file cấu hình. Ngoại lệ có kiểm soát: key dán trong màn **Cài đặt** của UI được Bean tự ghi
-lại (`bean.toml` cho LLM, `data.dir/voice-state.json` cho voice) với quyền `0600` và **ưu tiên
-hơn** biến môi trường cùng tên. Đừng tự tay chèn key vào `bean.toml` và đừng commit chúng —
-file này nằm trong `.gitignore`. Bảng "nơi lưu gì" xem phần dưới.
+Bean ưu tiên biến môi trường, sau đó đọc `data.dir/secrets.env` (0600). Dùng `bean secret set` hoặc Cài đặt để lưu key.
 
 > **Nâng cấp từ bản cũ (đổi tên 2026-09-28).** Tên sản phẩm đổi `BeanAgent` → `bean`, nên
 > các đường dẫn mặc định cũng đổi theo và **không có migration tự động**: chạy
@@ -80,22 +76,19 @@ File mẫu đầy đủ là `bean.example.toml`. Các trường quan trọng:
   trong `allowed_users` thấy mọi tool); có ít nhất một dòng ⇒ bật và user ngoài map là
   `no-access` (fail-closed).
 - `[[llm.providers]]`: profile LLM đổi nhanh từ UI; lựa chọn đang dùng lưu ở
-  `data.dir/llm-state.json` (file này **thắng** `bean.toml` lúc khởi động).
+  `data.dir/settings-state.json` (file này **thắng** `bean.toml` lúc khởi động).
 - `[voice]`: push-to-talk STT/TTS — xem phần **Voice (push-to-talk)**.
 
 ### Trạng thái runtime và secret nằm ở đâu
 
 | Nơi | Chứa | Ghi chú |
 |---|---|---|
-| `bean.toml` | Cấu hình tĩnh; có thể chứa `api_key` do UI ghi | `.gitignore`; key tại đây **ưu tiên hơn** `api_key_env` |
-| `data.dir/llm-state.json` | Provider + model đang chọn trong UI | **Thắng** `[llm].model` lúc khởi động; không chứa key |
-| `data.dir/voice-state.json` | Voice bật/tắt, ngôn ngữ, key ElevenLabs nhập qua UI | Key tại đây ghi đè biến môi trường `ELEVENLABS_KEY` |
-| `~/.config/bean/env` | Biến môi trường mà `scripts/beanctl` nạp trước khi chạy | Quyền `0600`, nằm ngoài repo |
-| `data.dir/auth.toml` | Hash mật khẩu web | Quyền `0600` |
+| `bean.toml` | Cấu hình tĩnh, tên biến secret | Không ghi key |
+| `data.dir/settings-state.json` | Profile, model và tuỳ chọn voice | 0600, ưu tiên khi khởi động |
+| `data.dir/secrets.env` | Kho secret | 0600, biến môi trường thắng |
+| `data.dir/auth.toml` | Hash mật khẩu web | 0600 |
 
-Hệ quả cần nhớ: đổi key trong biến môi trường mà Bean vẫn dùng key cũ ⇒ kiểm tra
-`bean.toml`/`voice-state.json` xem có key dán từ UI trước đó không (key file thắng env). Sửa
-`[llm].model` trong `bean.toml` mà UI không đổi ⇒ xoá hoặc sửa `llm-state.json`.
+Dùng `bean doctor` để kiểm tra quyền file và các biến môi trường che giá trị đã lưu.
 
 ### Dùng Bean như MCP server (read-only)
 
@@ -174,7 +167,7 @@ Bốn lỗi thường gặp:
 
 - **HTTP 401 `User not found`** — key sai, đã thu hồi, hoặc Bean không gửi được header
   `Authorization` vì biến môi trường rỗng trong tiến trình của Bean (kiểm tra môi trường Bean
-  thực kế thừa — `beanctl` nạp từ `~/.config/bean/env`, không phải shell hiện tại).
+  thực kế thừa và dùng `bean doctor` để kiểm tra `secrets.env`).
 - **HTTP 402 "requires more credits, or fewer max_tokens"** — tài khoản free tier, credit ≈ 0.
   Dùng model hậu tố `:free` (giới hạn request/ngày) hoặc nạp credit.
 - **HTTP 404 "0 endpoints ... guardrail restrictions and data policy"** — endpoint bị loại do
@@ -198,6 +191,8 @@ Mặc định chỉ nghe `127.0.0.1`. Không bind trực tiếp ra Internet. M�
 Origin/Host và `Content-Type: application/json`.
 
 ## RBAC theo role
+
+Trong cấu hình mẫu, `designer` phụ trách UI/UX và không có tag mặc định. `ops` phụ trách vận hành với `infra-read`. Các tool MCP không gắn tag vẫn có thể được mọi role gọi.
 
 `[agent.user_roles]` map identity (`web:admin`, `cli:local`, `telegram:<id>`,
 `mcp-client:<tên>`) sang role khai báo bằng `[[roles]]`:
@@ -230,8 +225,7 @@ Giữ nút micro trong khung chat để nói thay vì gõ. Hai chế độ trong
 - `provider = "api"` — ElevenLabs: STT `scribe_v2`, TTS `eleven_multilingual_v2`. **Audio người
   dùng được gửi tới nhà cung cấp bên thứ ba**; Bean cảnh báo điều này trong log lúc khởi động.
 
-Key ElevenLabs nhập trong màn Cài đặt (lưu `data.dir/voice-state.json`, quyền `0600`, thắng biến
-môi trường) hoặc đặt `ELEVENLABS_KEY`. Lượt chat bắt đầu bằng voice chỉ chạy được tool mức
+Đặt `ELEVENLABS_KEY` hoặc lưu qua Cài đặt vào `data.dir/secrets.env`. Lượt voice chỉ chạy tool mức
 `Safe`. Lỗi hay gặp: transcribe trả `502` — kiểm tra Bean có kế thừa biến proxy
 (`ALL_PROXY`/`HTTPS_PROXY`) hỏng hay không, xem `docs/known-issues.md` K29.
 
@@ -561,8 +555,7 @@ Luôn dùng `scripts/beanctl` thay vì tự `nohup`/`pkill`:
 scripts/beanctl start|stop|restart|status
 ```
 
-`beanctl` dừng hết tiến trình cũ trước khi khởi động, nạp biến môi trường từ
-`~/.config/bean/env`, và `status` cảnh báo khi có từ hai tiến trình. Bảng tra nhanh:
+`beanctl` dừng tiến trình cũ trước khi khởi động. Bean tự đọc `data.dir/secrets.env`. Bảng tra nhanh:
 
 | Triệu chứng | Nguyên nhân | Xử lý |
 |---|---|---|
@@ -572,8 +565,8 @@ scripts/beanctl start|stop|restart|status
 | LLM `401 User not found` | Key OpenRouter sai/thu hồi, hoặc env rỗng trong tiến trình Bean | Đổi key trong Cài đặt hoặc `~/.config/bean/env` |
 | LLM `503 Provider returned error` | Upstream model quá tải (thường `:free`) | Đổi model trong `allowed_models` |
 | MCP `chrome` không mở được cửa sổ | Mất `DISPLAY`/`XAUTHORITY` (khởi động bằng `env -i`) | Dùng `beanctl`; đừng dựng env sạch bằng `env -i` |
-| Đổi model không có tác dụng | `llm-state.json` thắng `bean.toml` | Xoá/sửa `data.dir/llm-state.json` |
-| Đổi key không có tác dụng | Key cũ nằm trong `bean.toml`/`voice-state.json` do UI ghi | Kiểm tra hai file đó (key file thắng env) |
+| Đổi model không có tác dụng | `settings-state.json` thắng `bean.toml` | Xoá/sửa `data.dir/settings-state.json` |
+| Đổi key không có tác dụng | Biến môi trường thắng kho secret | Kiểm tra bằng `bean doctor` |
 | UI sau build lại vẫn cũ | Cache trình duyệt | Hard-refresh (Ctrl+Shift+R) |
 
 ## Mô hình đe doạ và giới hạn

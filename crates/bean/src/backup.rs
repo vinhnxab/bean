@@ -44,7 +44,7 @@ pub struct BackupArgs {
 
 /// File khoá do tiến trình tạo, vô nghĩa khi restore.
 const LOCK_SUFFIX: &str = ".lock";
-const SECRETS_FILE: &str = "secrets.env";
+use bean_types::config::SECRETS_FILE;
 /// Thư mục PGDATA của cluster riêng (M32) — không vào tar (xem mô-đun doc).
 const PG_DIR: &str = "pg";
 /// Tên entry chứa pg_dump của PostgreSQL trong archive.

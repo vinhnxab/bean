@@ -13,7 +13,10 @@ Type=simple
 # Cấu hình camera: --cameras-file (đa camera, KHÔNG chứa secret) thắng legacy
 # --rtsp-url khi file có ít nhất một camera; file rỗng/không có ⇒ rơi về legacy.
 # Mật khẩu camera nằm trong env file — cameras.toml chỉ tham chiếu TÊN biến.
+# Unified secret store: load legacy env first as fallback, then `data.dir/secrets.env`
+# so the single canonical `secrets.env` always wins on duplicate keys.
 EnvironmentFile=-%h/.config/bean-streamer/env
+EnvironmentFile=-%h/.bean/secrets.env
 ExecStart=/bin/sh -c 'exec /home/bean/dev/bean/target/release/bean-streamer --cameras-file "%h/.config/bean-streamer/cameras.toml" --rtsp-url "$BEAN_STREAMER_RTSP_URL" --username "$BEAN_STREAMER_USERNAME" --password-env BEAN_STREAMER_CAMERA_PASSWORD'
 Restart=on-failure
 RestartSec=3

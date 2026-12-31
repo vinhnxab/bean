@@ -66,8 +66,8 @@ pub struct LlmConfig {
     pub prompt_cache: bool,
     /// Profile đang hoạt động — trạng thái runtime, **không** nằm trong `bean.toml`.
     ///
-    /// Được persist riêng ở `data.dir/llm-state.json` (module [`llm_state`]). Rỗng
-    /// (mặc định serde `skip`) coi như [`DEFAULT_PROFILE_NAME`].
+    /// Persisted in `data.dir/settings-state.json` (see `settings_state`).
+    /// An empty selection resolves to [`DEFAULT_PROFILE_NAME`].
     #[serde(skip)]
     pub active_profile: String,
 }
