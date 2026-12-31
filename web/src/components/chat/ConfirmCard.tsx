@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ShieldAlertIcon, ShieldCheckIcon, ShieldIcon } from "lucide-react";
+import { ChevronDownIcon, ShieldAlertIcon, ShieldIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { DecisionDto } from "@/api/bindings";
@@ -226,8 +226,8 @@ export function ConfirmCard({
     return () => window.clearInterval(timer);
   }, [confirm.confirm_id, confirm.receivedAt, confirm.resolution, confirm.timeout_seconds, onExpire]);
 
-  const resolved =
-    confirm.resolution === "allowed" || confirm.resolution === "denied" || confirm.resolution === "expired";
+  const allowed = confirm.resolution === "allowed";
+  const resolved = allowed || confirm.resolution === "denied" || confirm.resolution === "expired";
   const status =
     confirm.resolution === "submitting"
       ? t("confirm.submitting")
@@ -243,15 +243,14 @@ export function ConfirmCard({
     : confirm.risk === "dangerous"
       ? "border-alert/30"
       : "border-need/30";
-  const StatusIcon =
-    confirm.resolution === "allowed" ? ShieldCheckIcon : resolved ? ShieldIcon : ShieldAlertIcon;
+  const StatusIcon = resolved ? ShieldIcon : ShieldAlertIcon;
   const riskTextClass = confirm.risk === "dangerous" ? "text-alert" : "text-need";
   const riskDotClass = confirm.risk === "dangerous" ? "bg-alert" : "bg-need";
   const riskText = t(`confirm.risk.${confirm.risk}`);
   // Trạng thái sau khi giải quyết mang màu ngữ nghĩa: allowed = `--live` (xong),
   // denied/expired = mực mờ (đã đóng). Số đếm ngược dùng chữ số tabular để
   // không giật cột mỗi giây.
-  const statusClass = confirm.resolution === "allowed" ? "text-live" : resolved ? "text-ink-muted" : "";
+  const statusClass = resolved ? "text-ink-muted" : "";
   const collapsed = manualCollapsed ?? resolved;
   const firstPromptLine = confirm.prompt.split("\n")[0] ?? "";
   // (D50.1) Tiêu đề giải thích hành động: ưu tiên `purpose` do model viết theo
@@ -291,7 +290,7 @@ export function ConfirmCard({
               aria-hidden="true"
               className={`size-3.5 shrink-0 text-ink-muted transition-transform ${collapsed ? "-rotate-90" : ""}`}
             />
-            <span className="min-w-0 break-words">{title}</span>
+            <span className={`min-w-0 break-words ${allowed ? "text-live" : ""}`}>{title}</span>
           </button>
         </h2>
         <span
@@ -336,54 +335,60 @@ export function ConfirmCard({
           })()}
         </pre>
       )}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
-        <span className={`hub-num text-xs font-medium ${statusClass}`} aria-live="polite">
+      {allowed ? (
+        <span className="sr-only" role="status">
           {status}
         </span>
-        {!resolved ? (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => decide("allow")}
-              disabled={confirm.resolution === "submitting" || remaining === 0}
-              className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink hover:bg-brand-strong disabled:opacity-50"
-            >
-              {t("confirm.allow")}
-            </button>
-            {confirm.allow_session_option && confirm.risk !== "dangerous" ? (
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
+          <span className={`hub-num text-xs font-medium ${statusClass}`} aria-live="polite">
+            {status}
+          </span>
+          {!resolved ? (
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => decide("allow_in_session")}
+                onClick={() => decide("allow")}
                 disabled={confirm.resolution === "submitting" || remaining === 0}
-                className="rounded-md border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+                className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink hover:bg-brand-strong disabled:opacity-50"
               >
-                {t("confirm.allowSession")}
+                {t("confirm.allow")}
               </button>
-            ) : null}
-            {/* (D32) "Luôn cho phép (project)": bền vững theo project, sống qua restart.
+              {confirm.allow_session_option && confirm.risk !== "dangerous" ? (
+                <button
+                  type="button"
+                  onClick={() => decide("allow_in_session")}
+                  disabled={confirm.resolution === "submitting" || remaining === 0}
+                  className="rounded-md border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+                >
+                  {t("confirm.allowSession")}
+                </button>
+              ) : null}
+              {/* (D32) "Luôn cho phép (project)": bền vững theo project, sống qua restart.
                 Server đã chặn Dangerous + deny-list + untrusted sóng, UI chỉ ẩn khi
                 server báo không được phép. */}
-            {confirm.allow_project_option && confirm.risk !== "dangerous" ? (
+              {confirm.allow_project_option && confirm.risk !== "dangerous" ? (
+                <button
+                  type="button"
+                  onClick={() => decide("allow_in_project")}
+                  disabled={confirm.resolution === "submitting" || remaining === 0}
+                  className="rounded-md border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+                >
+                  {t("confirm.allowProject")}
+                </button>
+              ) : null}
               <button
                 type="button"
-                onClick={() => decide("allow_in_project")}
+                onClick={() => decide("deny")}
                 disabled={confirm.resolution === "submitting" || remaining === 0}
-                className="rounded-md border border-brand px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand-wash disabled:opacity-50"
+                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-50"
               >
-                {t("confirm.allowProject")}
+                {t("confirm.deny")}
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => decide("deny")}
-              disabled={confirm.resolution === "submitting" || remaining === 0}
-              className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-50"
-            >
-              {t("confirm.deny")}
-            </button>
-          </div>
-        ) : null}
-      </div>
+            </div>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

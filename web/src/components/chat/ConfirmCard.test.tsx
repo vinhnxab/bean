@@ -65,14 +65,15 @@ describe("ConfirmCard", () => {
     render(
       <I18nProvider>
         <ConfirmCard
-          confirm={pendingConfirm({ resolution: "allowed" })}
+          confirm={pendingConfirm({ resolution: "allowed", purpose: "Review workspace action" })}
           onDecision={vi.fn()}
           onExpire={vi.fn()}
         />
       </I18nProvider>,
     );
 
-    expect(screen.getByText("Allowed")).toBeInTheDocument();
+    expect(screen.getByText("Allowed")).toHaveClass("sr-only");
+    expect(screen.getByText("Review workspace action")).toHaveClass("text-live");
     expect(screen.queryByRole("button", { name: "Allow" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
   });
@@ -149,7 +150,7 @@ describe("ConfirmCard", () => {
     expect(screen.getByText("write_file path=ghi-chu.md")).toBeInTheDocument();
     expect(screen.queryByText(/--- a\/ghi-chu\.md/)).not.toBeInTheDocument();
     expect(screen.queryByText("Action")).not.toBeInTheDocument();
-    expect(screen.getByText("Allowed")).toBeInTheDocument();
+    expect(screen.getByText("Allowed")).toHaveClass("sr-only");
     expect(screen.getByText("Confirmation required")).toBeInTheDocument();
   });
 
