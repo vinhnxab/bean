@@ -104,6 +104,7 @@ mod routes;
 mod social_oauth_client;
 mod social_slots;
 mod ui_assets;
+mod voice_probe;
 mod ws;
 
 // ---------------------------------------------------------------------------

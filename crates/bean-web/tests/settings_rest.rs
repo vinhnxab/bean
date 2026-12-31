@@ -765,7 +765,7 @@ async fn settings_test_voice_local_warns() {
         json.get("message")
             .and_then(serde_json::Value::as_str)
             .unwrap()
-            .contains("local")
+            .contains("Local voice is missing")
     );
 }
 

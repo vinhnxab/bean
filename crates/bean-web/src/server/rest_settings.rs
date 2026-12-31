@@ -285,15 +285,11 @@ async fn test_llm(state: &WebState) -> ProbeOutcome {
     .await
 }
 
-/// Probe ElevenLabs trên đúng cấu hình hiệu lực (`settings-state.json` thắng seed) —
-/// provider `local` không có gì để kiểm qua mạng nên trả `warn` kèm hướng dẫn.
+/// Check local files or probe the configured remote voice API.
 async fn test_voice(state: &WebState) -> ProbeOutcome {
     let effective = effective_voice_config(state);
     if effective.provider != SpeechProviderKind::Api {
-        return ProbeOutcome::warn(
-            "voice: provider `local` không kiểm tra được qua HTTP — dùng `bean doctor` \
-             để kiểm tra binary/model whisper/piper",
-        );
+        return super::voice_probe::probe_local_voice(&effective);
     }
     // `resolve_voice_api_key_with` là method của `Config` — dựng bản seed với đúng
     // phần `[voice]` hiệu lực (state file thắng seed) rồi resolve theo D19.3.
