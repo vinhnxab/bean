@@ -26,6 +26,7 @@ use tracing::warn;
 
 mod api;
 mod local;
+mod tiny;
 
 pub use api::ElevenLabsSpeech;
 pub use local::LocalSpeech;
@@ -108,14 +109,21 @@ pub fn build_speech(
     }
     let timeout = Duration::from_secs(voice.timeout_seconds.max(1));
     let provider: Arc<dyn SpeechProvider> = match voice.provider {
-        SpeechProviderKind::Local => Arc::new(LocalSpeech::new(
-            voice.whisper_command.clone(),
-            voice.whisper_model.clone(),
-            voice.piper_command.clone(),
-            voice.piper_model.clone(),
-            voice.language.clone(),
-            timeout,
-        )),
+        SpeechProviderKind::Local => Arc::new(
+            LocalSpeech::new(
+                voice.whisper_command.clone(),
+                voice.whisper_model.clone(),
+                voice.piper_command.clone(),
+                voice
+                    .piper_models
+                    .get(&voice.language)
+                    .unwrap_or(&voice.piper_model)
+                    .clone(),
+                voice.language.clone(),
+                timeout,
+            )
+            .with_tinyasr(voice),
+        ),
         SpeechProviderKind::Api => {
             let key = api_key.ok_or_else(|| {
                 SpeechError::NotConfigured(

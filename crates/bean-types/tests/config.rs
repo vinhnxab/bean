@@ -1704,3 +1704,30 @@ fn direct_to_user_tag_puts_role_in_the_direct_tier() {
     // Không có tag ⇒ vẫn do Manager điều phối (hành vi cũ không đổi).
     assert_eq!(relation("legal-qua-manager"), AgentRelation::Manages);
 }
+
+#[test]
+fn local_tinyasr_and_piper_require_the_selected_language_models() {
+    let mut config = Config::default();
+    config
+        .voice
+        .tinyasr_models
+        .insert("vi".into(), "vi.tzf".into());
+    config.voice.tinyasr_vad = "silero_vad.onnx".into();
+    config
+        .voice
+        .piper_models
+        .insert("vi".into(), "vi.onnx".into());
+    assert!(config.voice_configured());
+    config.voice.language = "en".into();
+    assert!(!config.voice_configured());
+    config
+        .voice
+        .tinyasr_models
+        .insert("en".into(), "en.tzf".into());
+    assert!(!config.voice_configured());
+    config
+        .voice
+        .piper_models
+        .insert("en".into(), "en.onnx".into());
+    assert!(config.voice_configured());
+}

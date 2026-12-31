@@ -279,6 +279,10 @@ whisper_command = "whisper-cli"
 whisper_model = ""              # ví dụ "/opt/whisper/ggml-base-q5.bin"
 piper_command = "piper"
 piper_model = ""                # ví dụ "/opt/piper/vi_VN-vivos-x_low.onnx"
+# Optional bilingual offline mode. Keep these keys inside [voice].
+# tinyasr_models = { vi = "/opt/voice/vi.tzf", en = "/opt/voice/en.tzf" }
+# tinyasr_vad = "/opt/voice/silero_vad.onnx"
+# piper_models = { vi = "/opt/voice/vi.onnx", en = "/opt/voice/en.onnx" }
 
 # ---- Chế độ `api` (ElevenLabs) ----
 # Key: mặc định chỉ đọc biến môi trường. Key dán trong màn Cài đặt của UI được Bean

@@ -174,6 +174,21 @@ function VoiceForm({
             spellCheck={false}
             className="w-full sm:w-72"
           />
+          {provider === "local" && (
+            <div className="flex gap-2">
+              {(["vi", "en"] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={language === code}
+                  className="rounded-md border px-3 py-1 text-xs aria-pressed:bg-accent"
+                  onClick={() => setLanguage(code)}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">{t("voice.languageHint")}</p>
         </div>
 

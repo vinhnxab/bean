@@ -47,14 +47,25 @@ impl Config {
 
         match voice.provider {
             SpeechProviderKind::Local => {
-                if voice.whisper_command.trim().is_empty() {
+                if voice.tinyasr_models.is_empty() && voice.whisper_command.trim().is_empty() {
                     return Err(invalid(
                         "[voice].whisper_command rỗng — cần tên/đường dẫn `whisper-cli` (chế độ local)",
                     ));
                 }
-                if voice.whisper_model.trim().is_empty() {
+                if voice.tinyasr_models.is_empty() && voice.whisper_model.trim().is_empty() {
                     return Err(invalid(
                         "[voice].whisper_model rỗng — cần đường dẫn model `.bin` của whisper.cpp",
+                    ));
+                }
+                if !voice.tinyasr_models.is_empty()
+                    && (voice.tinyasr_vad.trim().is_empty()
+                        || voice
+                            .tinyasr_models
+                            .get(&voice.language)
+                            .is_none_or(|path| path.trim().is_empty()))
+                {
+                    return Err(invalid(
+                        "TinyASR requires a model for the selected language and a Silero VAD model",
                     ));
                 }
                 if voice.piper_command.trim().is_empty() {
@@ -62,7 +73,13 @@ impl Config {
                         "[voice].piper_command rỗng — cần tên/đường dẫn `piper` (chế độ local)",
                     ));
                 }
-                if voice.piper_model.trim().is_empty() {
+                if voice
+                    .piper_models
+                    .get(&voice.language)
+                    .unwrap_or(&voice.piper_model)
+                    .trim()
+                    .is_empty()
+                {
                     return Err(invalid(
                         "[voice].piper_model rỗng — cần đường dẫn model `.onnx` của Piper",
                     ));

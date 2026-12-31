@@ -38,6 +38,12 @@ pub struct VoiceConfig {
     pub piper_command: String,
     /// Đường dẫn file model `.onnx` của Piper (ví dụ `vi_VN-vivos-x_low.onnx`).
     pub piper_model: String,
+    /// Optional Piper models keyed by language, overriding piper_model.
+    pub piper_models: std::collections::BTreeMap<String, String>,
+    /// TinyASR model paths keyed by language. Empty selects Whisper.
+    pub tinyasr_models: std::collections::BTreeMap<String, String>,
+    /// Silero VAD ONNX model for TinyASR.
+    pub tinyasr_vad: String,
 
     // ---- Chế độ `api` (ElevenLabs) ----
     /// API key ElevenLabs lưu trực tiếp, **ưu tiên hơn** `api_key_env`.
@@ -96,6 +102,9 @@ impl Default for VoiceConfig {
             whisper_model: String::new(),
             piper_command: "piper".to_string(),
             piper_model: String::new(),
+            piper_models: Default::default(),
+            tinyasr_models: Default::default(),
+            tinyasr_vad: String::new(),
             api_key: None,
             api_key_env: "ELEVENLABS_KEY".to_string(),
             api_base_url: "https://api.elevenlabs.io".to_string(),

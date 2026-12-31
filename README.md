@@ -633,3 +633,13 @@ make build-headless
 Sau `make build`, chạy `target/release/bean --help` hoặc E2E với `PATH` đã loại Node để
 xác nhận binary tự chứa giao diện và không phụ thuộc runtime Node. `make check` là cổng
 chất lượng bắt buộc trước khi commit M16.
+
+### TinyASR và Piper cục bộ cho tiếng Việt và tiếng Anh
+
+Trong `[voice]`, đặt `provider = "local"` và khai báo `tinyasr_models`,
+`tinyasr_vad` cùng `piper_models` theo [cấu hình mẫu](bean.example.toml).
+Dùng model TinyASR đã giải nén thành `.tzf` và model Silero VAD dạng `.onnx`.
+Đặt file cấu hình `.onnx.json` của từng giọng Piper cạnh model `.onnx`.
+Cài `ffmpeg` và `piper` trên máy chạy Bean. Trang Cài đặt giọng nói có nút
+**VI / EN**. Lưu lựa chọn để đổi ngôn ngữ nhận dạng và mẫu giọng đọc.
+Khi bỏ trống `tinyasr_models`, chế độ local tiếp tục dùng Whisper.

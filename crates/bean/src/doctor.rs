@@ -593,10 +593,26 @@ fn check_voice_setup(config: &Config, data_dir: &Path, findings: &mut Vec<Findin
     }
     match config.voice.provider {
         SpeechProviderKind::Local => {
-            check_local_command("whisper (STT)", &config.voice.whisper_command, findings);
-            check_local_model("whisper model", &config.voice.whisper_model, findings);
+            let voice = &config.voice;
+            if voice.tinyasr_models.is_empty() {
+                check_local_command("Whisper (STT)", &voice.whisper_command, findings);
+                check_local_model("Whisper model", &voice.whisper_model, findings);
+            } else {
+                check_local_command("FFmpeg (TinyASR input)", "ffmpeg", findings);
+                check_local_model("TinyASR VAD", &voice.tinyasr_vad, findings);
+                for (language, model) in &voice.tinyasr_models {
+                    check_local_model(&format!("TinyASR {language}"), model, findings);
+                }
+            }
             check_local_command("piper (TTS)", &config.voice.piper_command, findings);
-            check_local_model("piper model", &config.voice.piper_model, findings);
+            check_local_model(
+                "Piper model",
+                voice
+                    .piper_models
+                    .get(&voice.language)
+                    .unwrap_or(&voice.piper_model),
+                findings,
+            );
         }
         SpeechProviderKind::Api => {
             // Key resolve được hay chưa — check offline; request thật ở --online.

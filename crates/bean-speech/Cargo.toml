@@ -22,6 +22,7 @@ tokio-util.workspace = true
 # File tạm cho audio input/output khi chạy whisper-cli/piper (chế độ local).
 tempfile.workspace = true
 tracing.workspace = true
+tinyasr = "=0.1.0"
 # `multipart` cho ElevenLabs STT (upload file); `json` cho TTS và parse response.
 reqwest = { workspace = true, features = ["json", "multipart"] }
 

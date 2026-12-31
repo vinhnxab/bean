@@ -56,6 +56,7 @@ async fn spawn_with_busy_retry(
 
 /// STT/TTS chạy cục bộ bằng tiến trình con.
 pub struct LocalSpeech {
+    tinyasr: Option<crate::tiny::TinyAsr>,
     whisper_command: String,
     whisper_model: String,
     piper_command: String,
@@ -76,6 +77,7 @@ impl LocalSpeech {
         timeout: Duration,
     ) -> Self {
         Self {
+            tinyasr: None,
             whisper_command,
             whisper_model,
             piper_command,
@@ -83,6 +85,18 @@ impl LocalSpeech {
             language,
             timeout,
         }
+    }
+
+    pub(crate) fn with_tinyasr(mut self, voice: &bean_types::config::VoiceConfig) -> Self {
+        self.tinyasr =
+            voice
+                .tinyasr_models
+                .get(&voice.language)
+                .map(|model| crate::tiny::TinyAsr {
+                    model: model.clone(),
+                    vad: voice.tinyasr_vad.clone(),
+                });
+        self
     }
 
     /// Phần mở rộng file tạm theo MIME của audio đầu vào.
@@ -105,6 +119,9 @@ impl LocalSpeech {
 #[async_trait::async_trait]
 impl SpeechProvider for LocalSpeech {
     async fn transcribe(&self, audio: &AudioInput) -> Result<String, SpeechError> {
+        if let Some(engine) = &self.tinyasr {
+            return engine.transcribe(audio, &self.language, self.timeout).await;
+        }
         let whisper_command = self.whisper_command.clone();
         let whisper_model = self.whisper_model.clone();
         let language = self.language.clone();
