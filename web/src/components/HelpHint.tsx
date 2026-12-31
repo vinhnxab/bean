@@ -31,10 +31,12 @@ export function HelpHint({
   testId,
   label,
   className,
+  showOnHover = false,
 }: {
   title: string;
   text: string;
   testId?: string;
+  showOnHover?: boolean;
   /** Ghi đè nhãn đọc màn hình (mặc định `common.helpHint`) — dùng khi nút đứng cạnh
    *  tiêu đề chung chung và cần nói rõ giải thích thứ gì. */
   label?: string;
@@ -48,6 +50,7 @@ export function HelpHint({
     <Popover>
       <PopoverTrigger
         type="button"
+        title={showOnHover ? text : undefined}
         aria-label={label ?? t("common.helpHint")}
         data-testid={testId ?? "help-hint"}
         className={cn(

@@ -37,12 +37,12 @@ export function VoicePanel() {
     <Panel>
       <div className="flex items-center gap-1.5">
         <h2 className="font-semibold">{t("voice.panelTitle")}</h2>
-        <HelpHint title={t("voice.panelTitle")} text={t("voice.panelHint")} />
+        <HelpHint showOnHover title={t("voice.panelTitle")} text={t("voice.panelHint")} />
       </div>
       <div className="mt-4 flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium">{t("voice.freehand")}</p>
-          <p className="text-xs text-muted-foreground">{t("voice.freehandHint")}</p>
+        <div className="flex items-center gap-1">
+          <span className="text-sm font-medium">{t("voice.freehand")}</span>
+          <HelpHint showOnHover title={t("voice.freehand")} text={t("voice.freehandHint")} />
         </div>
         <Switch
           checked={freehand}
@@ -151,6 +151,7 @@ function VoiceForm({
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">{t("voice.pushToTalk")}</span>
           <span className="text-xs text-muted-foreground">{stateText}</span>
+          {!data.configured && <HelpHint showOnHover title={stateText} text={t("voice.notConfiguredHint")} />}
         </div>
         <Switch
           checked={data.enabled}
@@ -162,9 +163,12 @@ function VoiceForm({
 
       <form className="mt-5 grid gap-4 border-t border-border pt-4" onSubmit={save}>
         <div className="grid gap-1.5">
-          <label htmlFor="voice-provider" className="text-sm font-medium">
-            {t("voice.provider")}
-          </label>
+          <div className="flex items-center gap-1">
+            <label htmlFor="voice-provider" className="text-sm font-medium">
+              {t("voice.provider")}
+            </label>
+            <HelpHint showOnHover title={t("voice.provider")} text={t("voice.providerHint")} />
+          </div>
           <Select value={provider} onValueChange={setProvider}>
             <SelectTrigger id="voice-provider" className="w-full sm:w-72">
               <SelectValue />
@@ -174,13 +178,15 @@ function VoiceForm({
               <SelectItem value="api">{t("voice.providerApi")}</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">{t("voice.providerHint")}</p>
         </div>
 
         <div className="grid gap-1.5">
-          <label htmlFor="voice-language" className="text-sm font-medium">
-            {t("voice.language")}
-          </label>
+          <div className="flex items-center gap-1">
+            <label htmlFor="voice-language" className="text-sm font-medium">
+              {t("voice.language")}
+            </label>
+            <HelpHint showOnHover title={t("voice.language")} text={t("voice.languageHint")} />
+          </div>
           <Input
             id="voice-language"
             value={language}
@@ -205,15 +211,17 @@ function VoiceForm({
               ))}
             </div>
           )}
-          <p className="text-xs text-muted-foreground">{t("voice.languageHint")}</p>
         </div>
 
         {provider === "api" ? (
           <>
             <div className="grid gap-1.5">
-              <label htmlFor="voice-tts-id" className="text-sm font-medium">
-                {t("voice.ttsVoiceId")}
-              </label>
+              <div className="flex items-center gap-1">
+                <label htmlFor="voice-tts-id" className="text-sm font-medium">
+                  {t("voice.ttsVoiceId")}
+                </label>
+                <HelpHint showOnHover title={t("voice.ttsVoiceId")} text={t("voice.ttsVoiceIdHint")} />
+              </div>
               <Input
                 id="voice-tts-id"
                 value={ttsVoiceId}
@@ -223,12 +231,14 @@ function VoiceForm({
                 spellCheck={false}
                 className="w-full sm:w-72"
               />
-              <p className="text-xs text-muted-foreground">{t("voice.ttsVoiceIdHint")}</p>
             </div>
             <div className="grid gap-1.5">
-              <label htmlFor="voice-tts-vi" className="text-sm font-medium">
-                {t("voice.ttsVoiceVi")}
-              </label>
+              <div className="flex items-center gap-1">
+                <label htmlFor="voice-tts-vi" className="text-sm font-medium">
+                  {t("voice.ttsVoiceVi")}
+                </label>
+                <HelpHint showOnHover title={t("voice.ttsVoiceVi")} text={t("voice.ttsVoiceViHint")} />
+              </div>
               <Input
                 id="voice-tts-vi"
                 value={ttsVoiceVi}
@@ -238,16 +248,20 @@ function VoiceForm({
                 spellCheck={false}
                 className="w-full sm:w-72"
               />
-              <p className="text-xs text-muted-foreground">{t("voice.ttsVoiceViHint")}</p>
             </div>
           </>
         ) : null}
 
         {provider === "api" ? (
           <div className="grid gap-1.5">
-            <label htmlFor="voice-api-key" className="text-sm font-medium">
-              {t("voice.apiKey")}
-            </label>
+            <div className="flex items-center gap-1">
+              <label htmlFor="voice-api-key" className="text-sm font-medium">
+                {t("voice.apiKey")}
+              </label>
+              {!data.api_key_set && (
+                <HelpHint showOnHover title={t("voice.apiKey")} text={t("voice.apiKeyRequiredHint")} />
+              )}
+            </div>
             <Input
               id="voice-api-key"
               type="password"
@@ -258,9 +272,6 @@ function VoiceForm({
               spellCheck={false}
               className="w-full sm:w-72"
             />
-            {data.api_key_set ? null : (
-              <p className="text-xs text-muted-foreground">{t("voice.apiKeyRequiredHint")}</p>
-            )}
           </div>
         ) : null}
 
@@ -289,10 +300,6 @@ function VoiceForm({
           </p>
         ) : null}
       </form>
-
-      {!data.configured ? (
-        <p className="mt-3 text-sm text-muted-foreground">{t("voice.notConfiguredHint")}</p>
-      ) : null}
     </>
   );
 }

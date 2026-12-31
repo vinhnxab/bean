@@ -525,6 +525,15 @@ function renderVoice() {
 }
 
 describe("SettingsPage — Voice", () => {
+  it("hides the Freehand description until its help icon is opened", async () => {
+    renderVoice();
+    const description = "Read replies aloud after microphone turns in this browser.";
+    const help = await screen.findByTitle(description);
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
+    await userEvent.click(help);
+    expect(await screen.findByText(description)).toBeVisible();
+  });
+
   it("hiển thị trạng thái: provider (nhãn Select), ngôn ngữ (input), switch phản chiếu enabled", async () => {
     renderVoice();
 
@@ -615,7 +624,7 @@ describe("SettingsPage — Voice", () => {
     expect(toggle).toBeDisabled();
     expect(screen.getByText("Not configured")).toBeInTheDocument();
     expect(
-      screen.getByText(
+      screen.getByTitle(
         "Voice is not fully configured — pick a provider and enter a key (or declare local models in bean.toml) right here, no restart needed.",
       ),
     ).toBeInTheDocument();
