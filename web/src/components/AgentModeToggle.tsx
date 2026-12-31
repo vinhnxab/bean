@@ -1,3 +1,5 @@
+import { UserIcon, UsersIcon } from "lucide-react";
+
 import { useAgentMode, useSetAgentMode } from "@/features/agent-mode/queries";
 import { useI18n } from "@/i18n";
 
@@ -8,18 +10,22 @@ export function AgentModeToggle() {
 
   if (!mode.data) return null;
 
+  const isMulti = mode.data === "multi";
+  const ModeIcon = isMulti ? UsersIcon : UserIcon;
+
   return (
     <div className="relative shrink-0">
       <button
         type="button"
         role="switch"
         aria-label={t("agentMode.label")}
-        aria-checked={mode.data === "multi"}
+        aria-checked={isMulti}
+        title={t(isMulti ? "agentMode.multi" : "agentMode.single")}
         disabled={update.isPending}
-        className="rounded-lg border border-border px-2 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50"
-        onClick={() => update.mutate(mode.data === "multi" ? "single" : "multi")}
+        className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-checked:bg-accent aria-checked:text-foreground disabled:opacity-50"
+        onClick={() => update.mutate(isMulti ? "single" : "multi")}
       >
-        {t(mode.data === "multi" ? "agentMode.multi" : "agentMode.single")}
+        <ModeIcon className="size-4" aria-hidden="true" />
       </button>
       {update.isError && (
         <p
