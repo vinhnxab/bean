@@ -214,7 +214,7 @@ pub(super) async fn push_test(
                 tracing::warn!(
                     origin = crate::push::endpoint_origin(&subscription.endpoint),
                     %reason,
-                    "push thử nghiệm thất bại"
+                    "Test push failed"
                 );
                 let _ = state
                     .store

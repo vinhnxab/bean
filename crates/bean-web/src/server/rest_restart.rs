@@ -108,10 +108,10 @@ pub(super) async fn system_restart(
         entry.decision = "allow";
         entry.decided_by = user_id.to_string();
         if let Err(error) = audit.record(&entry) {
-            tracing::warn!(error = %error, "không ghi được audit system_restart");
+            tracing::warn!(error = %error, "Failed to audit system_restart");
         }
     }
-    tracing::info!(actor = %user_id, "yêu cầu restart từ UI — tắt êm rồi exec lại binary");
+    tracing::info!(actor = %user_id, "UI requested restart, shutting down gracefully before re-exec");
     Ok((
         StatusCode::ACCEPTED,
         Json(RestartResponse { restarting: true }),

@@ -364,7 +364,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn explicit_config_thang_du_truoc_moi_ung_vien() {
+    fn explicit_config_precedes_all_candidates() {
         let temp = tempfile::tempdir().unwrap();
         let found = resolve_config_path(
             Some(Path::new("/duong/dan/tuy-chon.toml")),
@@ -378,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn bean_toml_o_thu_muc_hien_tai_uu_tien_truoc_home() {
+    fn local_config_precedes_home_config() {
         let temp = tempfile::tempdir().unwrap();
         let home = temp.path().join("home");
         let global = home.join(".config/bean");
@@ -405,7 +405,7 @@ mod tests {
     }
 
     #[test]
-    fn khong_co_file_nao_thi_tra_none() {
+    fn no_config_candidates_returns_none() {
         let temp = tempfile::tempdir().unwrap();
         let found = resolve_config_path(
             None,

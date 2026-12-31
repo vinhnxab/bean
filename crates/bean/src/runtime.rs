@@ -77,10 +77,10 @@ pub(crate) async fn open_store_with_pool(
     if repaired > 0 {
         tracing::info!(
             repaired,
-            "đã chèn tool result tổng hợp cho tool_call bị ngắt lúc restart (postgres)"
+            "Inserted synthetic result for interrupted PostgreSQL tool call after restart"
         );
     }
-    tracing::info!(backend = "postgres", env = %url_env, "mở store PostgreSQL (M33: store duy nhất)");
+    tracing::info!(backend = "postgres", env = %url_env, "Opening PostgreSQL store");
     // Clone cho sampler phần cứng (M39): store và sampler dùng chung pool.
     let mut store = PostgresStore::new(pool.clone());
     if config.embedding.enabled {
@@ -98,7 +98,7 @@ pub(crate) async fn open_store_with_pool(
                     model = %embedding.model,
                     dimensions = embedding.dimensions,
                     search_history = embedding.search_history,
-                    "hybrid search pgvector bật (M34)"
+                    "Enabled pgvector hybrid search"
                 );
                 store = store.with_embedding(
                     Arc::new(embedder),
@@ -110,7 +110,7 @@ pub(crate) async fn open_store_with_pool(
             Err(error) => {
                 // Fail-open (D31.3): lỗi dựng embedder chỉ tắt hybrid search, không
                 // chặn boot — search vẫn chạy FTS thuần.
-                tracing::warn!(%error, "không dựng được embedder — hybrid search tắt");
+                tracing::warn!(%error, "Embedder initialization failed, disabling hybrid search");
             }
         }
     }
@@ -264,7 +264,7 @@ pub(crate) fn secret_snapshot(
         Err(error) => {
             tracing::warn!(
                 error = %error,
-                "không đọc được secrets.env — key chỉ resolve từ biến môi trường"
+                "Cannot read secrets.env, using environment only"
             );
             None
         }
@@ -306,7 +306,7 @@ pub(crate) fn build_provider(
         tracing::info!(
             profile = %config.llm.active_profile_name(),
             model = %config.llm.model,
-            "áp lựa chọn provider đã lưu từ phiên trước"
+            "Applying saved provider selection"
         );
     }
     // M29: env > secrets.env (D19.3) — closure nộp thẳng cho resolve_secrets_with.
@@ -317,7 +317,7 @@ pub(crate) fn build_provider(
         Err(error) => {
             let reason = format!("đọc secret thất bại: {error:#}");
             if allow_degraded {
-                tracing::warn!(reason = %reason, "bean chat chuyển chế độ degraded");
+                tracing::warn!(reason = %reason, "Bean chat entered degraded mode");
                 return Ok(BuiltProvider {
                     provider: Arc::new(UnconfiguredProvider::new(reason.clone())),
                     web_search_api_key: None,
@@ -333,7 +333,7 @@ pub(crate) fn build_provider(
         Err(error) => {
             let reason = format!("dựng provider thất bại: {error:#}");
             if allow_degraded {
-                tracing::warn!(reason = %reason, "bean chat chuyển chế độ degraded");
+                tracing::warn!(reason = %reason, "Bean chat entered degraded mode");
                 return Ok(BuiltProvider {
                     provider: Arc::new(UnconfiguredProvider::new(reason.clone())),
                     web_search_api_key: None,

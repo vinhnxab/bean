@@ -317,30 +317,29 @@ pub fn build_router(state: WebState) -> AxumRouter {
     let router = AxumRouter::new()
         .route("/callback", get(oauth_callback_page))
         .nest("/api", api);
-    let router = match StaticRoot::from_config(&state.config) {
-        StaticRoot::Dir(dir) => {
-            if !dir.is_dir() {
-                tracing::warn!(
-                    dir = %dir.display(),
-                    "web.ui_dir không tồn tại — giao diện từ đĩa sẽ trả 404 cho tới khi thư mục được tạo"
-                );
-            }
-            router
-                .nest_service(
-                    // Tên asset không còn hash (vite.config.ts): `immutable` một
-                    // năm sẽ giữ bản cũ trong trình duyệt mãi dù `pnpm build` đã
-                    // chạy. `no-cache` + ETag của ServeDir = luôn tươi, 304 rẻ.
-                    "/assets",
-                    cache_control_layer("no-cache").layer(ServeDir::new(dir.join("assets"))),
-                )
-                .fallback_service(
-                    cache_control_layer("no-cache").layer(
+    let router =
+        match StaticRoot::from_config(&state.config) {
+            StaticRoot::Dir(dir) => {
+                if !dir.is_dir() {
+                    tracing::warn!(
+                        dir = %dir.display(),
+                        "Missing web.ui_dir, disk UI requests will return 404 until created"
+                    );
+                }
+                router
+                    .nest_service(
+                        // Tên asset không còn hash (vite.config.ts): `immutable` một
+                        // năm sẽ giữ bản cũ trong trình duyệt mãi dù `pnpm build` đã
+                        // chạy. `no-cache` + ETag của ServeDir = luôn tươi, 304 rẻ.
+                        "/assets",
+                        cache_control_layer("no-cache").layer(ServeDir::new(dir.join("assets"))),
+                    )
+                    .fallback_service(cache_control_layer("no-cache").layer(
                         ServeDir::new(&dir).fallback(ServeFile::new(dir.join("index.html"))),
-                    ),
-                )
-        }
-        StaticRoot::Embedded | StaticRoot::None => router.fallback(ui_handler),
-    };
+                    ))
+            }
+            StaticRoot::Embedded | StaticRoot::None => router.fallback(ui_handler),
+        };
 
     router
         .layer(middleware::from_fn_with_state(state.clone(), request_guard))

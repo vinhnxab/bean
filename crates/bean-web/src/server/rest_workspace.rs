@@ -199,6 +199,6 @@ fn record_write_audit(state: &WebState, user_id: &str, path: &str, size: u64) {
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = log.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit lưu file workspace");
+        tracing::warn!(error = %error, "Failed to audit workspace file save");
     }
 }

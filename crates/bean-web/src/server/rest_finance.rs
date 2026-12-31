@@ -67,7 +67,7 @@ pub(super) fn map_store_error(error: StoreError) -> ApiFailure {
             ApiFailure::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid_value", message)
         }
         other => {
-            tracing::warn!(error = %other, "lỗi store khi thao tác sổ kế toán");
+            tracing::warn!(error = %other, "Ledger storage error");
             ApiFailure::internal()
         }
     }
@@ -121,7 +121,7 @@ pub(super) fn record_finance_audit(
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit kế toán");
+        tracing::warn!(error = %error, "Failed to audit ledger action");
     }
 }
 

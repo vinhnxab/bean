@@ -98,7 +98,7 @@ pub(super) fn set_or_remove_slot(
     let registry = SecretSlotRegistry::from_names(&[slot.as_str()]);
     if value.is_empty() {
         if let Err(error) = store.remove(&registry, &slot) {
-            tracing::warn!(error = %error, slot = %slot, "xoá slot social khỏi secrets.env thất bại");
+            tracing::warn!(error = %error, slot = %slot, "Failed to remove social slot from secrets.env");
         }
         return Ok(());
     }

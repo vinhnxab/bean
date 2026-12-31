@@ -433,7 +433,7 @@ pub(super) fn required_audit(state: &WebState) -> Result<Arc<AuditLog>, ApiFailu
     }
     let dir = state.config.data.dir.join("audit");
     AuditLog::open(&dir).map(Arc::new).map_err(|error| {
-        tracing::warn!(error = %error, "không mở được audit log — từ chối mutation cài đặt");
+        tracing::warn!(error = %error, "Audit log unavailable, denying settings change");
         ApiFailure::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "audit_unavailable",
@@ -451,7 +451,7 @@ fn record_secret_audit(audit: &AuditLog, user_id: &str, event: &'static str, nam
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit secret");
+        tracing::warn!(error = %error, "Failed to audit secret action");
     }
 }
 
@@ -491,7 +491,7 @@ pub(super) fn map_settings_error(error: SettingsError) -> ApiFailure {
             error.to_string(),
         ),
         _ => {
-            tracing::warn!(error = %error, "ghi thiết lập/secret thất bại");
+            tracing::warn!(error = %error, "Failed to save settings or secret");
             ApiFailure::internal()
         }
     }

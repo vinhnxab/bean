@@ -100,17 +100,13 @@ pub(super) async fn streamer_cameras(
         .timeout(Duration::from_secs(RELAY_TIMEOUT_SECONDS))
         .build()
         .map_err(|_| ApiFailure::internal())?;
-    let response = client
-        .get(&base)
-        .send()
-        .await
-        .map_err(|error| {
-            tracing::warn!(%error, relay = %origin, "relay streamer không phản hồi khi lấy danh sách camera");
-            unreachable_failure()
-        })?;
+    let response = client.get(&base).send().await.map_err(|error| {
+        tracing::warn!(%error, relay = %origin, "Camera list request received no relay response");
+        unreachable_failure()
+    })?;
     let status = response.status();
     let payload: serde_json::Value = response.json().await.map_err(|error| {
-        tracing::warn!(%error, relay = %origin, "relay streamer trả body không phải JSON");
+        tracing::warn!(%error, relay = %origin, "Invalid JSON from streamer relay");
         ApiFailure::new(
             StatusCode::BAD_GATEWAY,
             "relay_invalid_response",
@@ -145,7 +141,7 @@ pub(super) async fn streamer_cameras(
         cameras: Vec<RawCamera>,
     }
     let raw: RawCameras = serde_json::from_value(payload).map_err(|error| {
-        tracing::warn!(%error, relay = %origin, "danh sách camera relay sai schema");
+        tracing::warn!(%error, relay = %origin, "Invalid relay camera list schema");
         ApiFailure::new(
             StatusCode::BAD_GATEWAY,
             "relay_invalid_response",
@@ -180,9 +176,9 @@ async fn forward_offer(
         Ok(response) => response,
         // Relay chưa chạy (connect error): tự khởi động một lần rồi forward lại.
         Err(error) if should_attempt_auto_start(&error) => {
-            tracing::info!(%error, relay = %origin, "relay streamer không nối được — thử tự khởi động");
+            tracing::info!(%error, relay = %origin, "Streamer relay unreachable, attempting automatic startup");
             ensure_relay_running(state).await.map_err(|detail| {
-                tracing::warn!(relay = %origin, detail = %detail, "tự khởi động relay streamer thất bại");
+                tracing::warn!(relay = %origin, detail = %detail, "Automatic streamer startup failed");
                 ApiFailure::new(
                     StatusCode::BAD_GATEWAY,
                     "relay_unreachable",
@@ -192,14 +188,14 @@ async fn forward_offer(
                     ),
                 )
             })?;
-            tracing::info!(relay = %origin, "relay streamer đã sẵn sàng — gửi lại offer");
+            tracing::info!(relay = %origin, "Streamer relay ready, resending offer");
             client.post(&base).json(request).send().await.map_err(|error| {
-                tracing::warn!(%error, relay = %origin, "relay streamer không phản hồi sau khi start");
+                tracing::warn!(%error, relay = %origin, "No response from streamer relay after startup");
                 unreachable_failure()
             })?
         }
         Err(error) => {
-            tracing::warn!(%error, relay = %origin, "relay streamer không phản hồi");
+            tracing::warn!(%error, relay = %origin, "No response from streamer relay");
             return Err(unreachable_failure());
         }
     };
@@ -231,7 +227,7 @@ fn unreachable_failure() -> ApiFailure {
 async fn ensure_relay_running(state: &WebState) -> Result<(), String> {
     let ctl = StreamerCtl::from_config(&state.config.streamer);
     let cancel = CancellationToken::new();
-    tracing::info!("auto-start: chạy streamerctl start");
+    tracing::info!("Starting streamer automatically via streamerctl");
     let output = match ctl.run_with_status(&["start"], &cancel).await {
         Ok((output, true)) => output,
         Ok((output, false)) => {
@@ -313,7 +309,7 @@ async fn interpret_response(
 ) -> Result<StreamerAnswerResponse, ApiFailure> {
     let status = response.status();
     let payload: serde_json::Value = response.json().await.map_err(|error| {
-        tracing::warn!(%error, relay = %origin, "relay streamer trả body không phải JSON");
+        tracing::warn!(%error, relay = %origin, "Invalid JSON from streamer relay");
         ApiFailure::new(
             StatusCode::BAD_GATEWAY,
             "relay_invalid_response",
@@ -322,7 +318,7 @@ async fn interpret_response(
     })?;
     if status.is_success() {
         let answer: StreamerAnswerResponse = serde_json::from_value(payload).map_err(|error| {
-            tracing::warn!(%error, relay = %origin, "answer relay thiếu trường type/sdp");
+            tracing::warn!(%error, relay = %origin, "Relay answer missing type or SDP");
             ApiFailure::new(
                 StatusCode::BAD_GATEWAY,
                 "relay_invalid_response",

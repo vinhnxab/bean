@@ -332,8 +332,7 @@ pub(crate) async fn build_registry(
         let configured = client.is_configured();
         if !configured {
             tracing::warn!(
-                "billing đang bật nhưng thiếu [billing].base_url hoặc biến credential — \
-                 tool sẽ chạy ở chế độ stub, KHÔNG gọi được nhà cung cấp cloud"
+                "Billing endpoint or credentials missing, using stub without cloud access"
             );
         }
         registry
@@ -345,10 +344,7 @@ pub(crate) async fn build_registry(
     if config.security_scan.enabled {
         let scope = ScanScope::from_config(&config.infra_scope);
         if scope.is_empty() {
-            tracing::warn!(
-                "security_scan đang bật nhưng [[infra_scope]] rỗng — MỌI lần quét sẽ bị từ chối. \
-                 Thêm target vào bean.toml trước khi dùng."
-            );
+            tracing::warn!("Empty infra_scope denies all scans, configure targets in bean.toml");
         }
         // Sandbox RIÊNG cho scanner: khác hẳn `[security.sandbox]` của run_shell vì scanner
         // bắt buộc phải có mạng để tới target (D14.3).
@@ -373,8 +369,7 @@ pub(crate) async fn build_registry(
         let catalog = SuiteCatalog::from_config(&config.qa.suites);
         if catalog.is_empty() {
             tracing::warn!(
-                "[qa].enabled = true nhưng [[qa.suites]] rỗng — MỌI lần chạy test sẽ bị từ \
-                 chối. Khai báo suite trong bean.toml trước khi giao việc cho vai trò qa."
+                "No QA suites configured, all runs will be denied until suites are added to bean.toml"
             );
         }
         // Sandbox RIÊNG cho runner test: mount `:ro` + cache ra /tmp (khác hẳn
@@ -447,10 +442,7 @@ pub(crate) async fn build_registry(
             }
             browser_session = Some(session);
         } else {
-            tracing::warn!(
-                "[browser].enabled = true nhưng [tools].enabled chưa có \"browser\" — \
-                 không đăng ký tool browser"
-            );
+            tracing::warn!("Browser enabled but missing from tools.enabled, skipping registration");
         }
     }
     // (M39) Phần cứng — chỉ đọc. Tool `hardware_status` đọc snapshot mới nhất từ
@@ -500,7 +492,7 @@ pub(crate) async fn build_registry(
     if !seed_disabled.is_empty() {
         tracing::info!(
             tools = %seed_disabled.join(", "),
-            "tool khởi động ở trạng thái tắt theo [tools].enabled (bật lại được từ màn Tools)"
+            "Tool disabled at startup by tools.enabled, available from Tools"
         );
     }
     Ok(BuiltRegistry {

@@ -108,7 +108,7 @@ async fn run_socket(
                     last_activity = Instant::now();
                 }
                 Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                    tracing::warn!(skipped, "WebSocket bị lag; gửi Sync mới");
+                    tracing::warn!(skipped, "WebSocket lagged, sending fresh Sync");
                     if send_msg(&mut socket, &sync_msg(&state.router, &state.config, &user_id)).await.is_err() { break; }
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
@@ -119,7 +119,7 @@ async fn run_socket(
                         if send_msg(&mut socket, &message).await.is_err() { break; }
                     }
                     Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                        tracing::warn!(skipped, "WebSocket notification bị lag; gửi Sync mới");
+                        tracing::warn!(skipped, "WebSocket notifications lagged, sending fresh Sync");
                         if send_msg(&mut socket, &sync_msg(&state.router, &state.config, &user_id)).await.is_err() { break; }
                     }
                     Err(broadcast::error::RecvError::Closed) => break,

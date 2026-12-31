@@ -356,6 +356,6 @@ fn record_role_audit(
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit role");
+        tracing::warn!(error = %error, "Failed to audit role action");
     }
 }

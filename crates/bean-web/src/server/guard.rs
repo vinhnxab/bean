@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn trust_proxy_false_bo_qua_forwarded_host() {
+    fn untrusted_proxy_ignores_forwarded_host() {
         // Đúng tình huống InstaBox: proxy ghi đè Host, gửi XFH đúng — vẫn phải 403 khi
         // trust_proxy = false (hành vi cũ giữ nguyên).
         let headers = make_headers(
@@ -274,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn trust_proxy_true_chap_nhan_forwarded_host() {
+    fn trusted_proxy_accepts_forwarded_host() {
         let headers = make_headers(
             Some(INTERNAL_HOST),
             Some(PUBLIC_ORIGIN),
@@ -285,7 +285,7 @@ mod tests {
     }
 
     #[test]
-    fn trust_proxy_true_khong_co_xfp_lay_port_mac_dinh_theo_scheme() {
+    fn trusted_proxy_defaults_port_by_scheme() {
         let headers = make_headers(
             Some(INTERNAL_HOST),
             Some(PUBLIC_ORIGIN),
@@ -296,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn trust_proxy_true_khong_co_xfh_fallback_ve_host() {
+    fn trusted_proxy_falls_back_to_host_without_forwarded_host() {
         // Truy cập thẳng vẫn hoạt động cả khi trust_proxy bật.
         let headers = make_headers(Some(PUBLIC_HOST), Some(PUBLIC_ORIGIN), None, None);
         assert!(same_site_allowed(&headers, &origin_url(), true));
@@ -304,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn forwarded_host_khac_doi_bat_nhay_ke_cua_origin_dung() {
+    fn mismatched_forwarded_host_rejects_origin() {
         let headers = make_headers(
             Some(INTERNAL_HOST),
             Some(PUBLIC_ORIGIN),
@@ -315,7 +315,7 @@ mod tests {
     }
 
     #[test]
-    fn origin_doi_bat_nhay_ke_cua_forwarded_host_dung() {
+    fn mismatched_origin_rejects_forwarded_host() {
         // Browser không giả mạo được Origin, nhưng client ngoài browser có thể đặt cả
         // hai header — vẫn phải bị chặn vì Origin không khớp public_origin.
         let headers = make_headers(
@@ -328,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn forwarded_port_non_chuan_khop_origin_cua_port_do() {
+    fn nonstandard_forwarded_port_matches_origin() {
         let origin = Url::parse("https://bean.example.com:8443").unwrap();
         let headers = make_headers(
             Some(INTERNAL_HOST),
@@ -348,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn chuoi_forwarded_lay_phan_tu_dau_tien() {
+    fn forwarded_chain_uses_first_element() {
         let headers = make_headers(
             Some(INTERNAL_HOST),
             Some(PUBLIC_ORIGIN),

@@ -118,7 +118,7 @@ pub(super) async fn hardware_history(
     let store = HwStore::new(shared.store_pool.clone());
     let since = since_rfc3339(minutes);
     let samples = store.load_samples_since(&since).await.map_err(|error| {
-        tracing::warn!(%error, "không đọc được lịch sử phần cứng");
+        tracing::warn!(%error, "Cannot read hardware history");
         ApiFailure::internal()
     })?;
     let mut points: Vec<series::SeriesPoint> = Vec::new();
@@ -160,7 +160,7 @@ pub(super) async fn hardware_alerts(
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let store = HwStore::new(shared.store_pool.clone());
     let events = store.load_alert_events(limit).await.map_err(|error| {
-        tracing::warn!(%error, "không đọc được sự kiện cảnh báo phần cứng");
+        tracing::warn!(%error, "Cannot read hardware alerts");
         ApiFailure::internal()
     })?;
     Ok(Json(HardwareAlertsResponse {

@@ -58,10 +58,7 @@ pub(super) fn register(
         // với tool (`ToolCtx.workspace`) — bài TikTok/YouTube có file đăng được.
         .with_workspace(workspace);
     if !client.is_configured() {
-        tracing::warn!(
-            "marketing đang bật nhưng chưa có cấu hình [marketing] và sổ tài khoản đang trống — \
-             marketing_publish sẽ ở CHẾ ĐỘ STUB, KHÔNG đăng được gì"
-        );
+        tracing::warn!("No marketing configuration or accounts, marketing_publish will use a stub");
     }
     // Chia sẻ cùng một PublishClient giữa tool `marketing_publish` và worker hàng đợi
     // (M37 Phase 3). `PublishClient: Clone` — các bên giữ bản sao độc lập nhưng chung
@@ -98,7 +95,7 @@ pub(super) fn register(
             .context("đăng ký tool live_chat_reply thất bại")?;
     } else {
         tracing::warn!(
-            "không dựng được HTTP client cho marketing — bỏ qua tool live_chat_read/live_chat_reply"
+            "Marketing HTTP client unavailable, skipping live_chat_read and live_chat_reply"
         );
     }
     Ok(Some(shared))

@@ -56,7 +56,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         tracing::warn!(
             bind = %config.web.bind,
             origin = %config.web.public_origin,
-            "web đang bind ngoài loopback; phải đặt sau reverse proxy TLS/Tailscale/VPN"
+            "Web server bound outside loopback, use a TLS reverse proxy, Tailscale or VPN"
         );
     }
     tracing::info!(
@@ -64,7 +64,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         model = %config.llm.model,
         web_enabled,
         telegram_enabled,
-        "khởi động Bean"
+        "Starting Bean"
     );
 
     std::fs::create_dir_all(&config.agent.workspace).with_context(|| {
@@ -131,7 +131,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         Err(error) if !config.voice.enabled => {
             tracing::warn!(
                 error = %error,
-                "voice khai báo trong bean.toml nhưng chưa đủ cấu hình — UI sẽ hiện 'chưa cấu hình'"
+                "Incomplete voice configuration in bean.toml, UI will report unconfigured"
             );
             None
         }
@@ -295,7 +295,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         let local_addr = listener
             .local_addr()
             .context("đọc địa chỉ listener thất bại")?;
-        tracing::info!(%local_addr, "Bean web đang lắng nghe");
+        tracing::info!(%local_addr, "Bean web server listening");
         let initial_listen = state.web_listen.borrow().clone();
         web_parts = Some((state, listener, initial_listen, rebind_rx));
     }
@@ -367,11 +367,11 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         signal = wait_for_shutdown_signal() => {
             match signal {
                 Ok(signal) => {
-                    tracing::info!(signal, "nhận tín hiệu dừng êm");
+                    tracing::info!(signal, "Received graceful shutdown signal");
                     (FirstExit::Signal, Ok(()))
                 }
                 Err(error) => {
-                    tracing::error!(%error, "không lắng nghe được tín hiệu dừng");
+                    tracing::error!(%error, "Cannot listen for shutdown signal");
                     (FirstExit::Signal, Err(error))
                 }
             }
@@ -391,32 +391,32 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
     if web_enabled && !matches!(first_exit, FirstExit::Web) {
         match tokio::time::timeout(grace, &mut web_future).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::warn!(%error, "web dừng lỗi trong graceful shutdown"),
-            Err(_) => tracing::warn!("web chưa đóng trong 20s; tiếp tục shutdown"),
+            Ok(Err(error)) => tracing::warn!(%error, "Web server failed during graceful shutdown"),
+            Err(_) => tracing::warn!("Web shutdown exceeded 20 seconds, proceeding"),
         }
     }
     if telegram_enabled && !matches!(first_exit, FirstExit::Telegram) {
         match tokio::time::timeout(grace, &mut telegram_future).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::warn!(%error, "Telegram dừng lỗi trong graceful shutdown"),
-            Err(_) => tracing::warn!("Telegram chưa đóng trong 20s; tiếp tục shutdown"),
+            Ok(Err(error)) => tracing::warn!(%error, "Telegram failed during graceful shutdown"),
+            Err(_) => tracing::warn!("Telegram shutdown exceeded 20 seconds, proceeding"),
         }
     }
     match tokio::time::timeout(grace, &mut scheduler_task).await {
         Ok(Ok(())) => {}
-        Ok(Err(error)) => tracing::warn!(%error, "scheduler worker kết thúc lỗi"),
+        Ok(Err(error)) => tracing::warn!(%error, "Scheduler worker failed"),
         Err(_) => {
             scheduler_task.abort();
-            tracing::warn!("scheduler chưa đóng trong 20s; đã abort worker");
+            tracing::warn!("Aborted scheduler after 20 seconds");
         }
     }
     if let Some(mut queue_task) = queue_worker_task.take() {
         match tokio::time::timeout(Duration::from_secs(10), &mut queue_task).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::warn!(%error, "queue worker kết thúc lỗi"),
+            Ok(Err(error)) => tracing::warn!(%error, "Queue worker failed"),
             Err(_) => {
                 queue_task.abort();
-                tracing::warn!("queue worker chưa đóng trong 10s; đã abort");
+                tracing::warn!("Aborted queue worker after 10 seconds");
             }
         }
     }
@@ -424,7 +424,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         .await
         .is_err()
     {
-        tracing::warn!("MCP chưa đóng trong 5s; tiến trình sẽ reap child khi drop");
+        tracing::warn!("MCP shutdown exceeded 5 seconds, child will be reaped on drop");
     }
     // (M26) Tắt Chrome con — lớp dọn số 1/4. Có trần 5 giây vì `kill` chờ tiến trình
     // kết thúc; quá trỉ thì chỉ log, còn lớp `reap_orphans` ở lần khởi động kế tiếp
@@ -434,7 +434,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
             .await
             .is_err()
     {
-        tracing::warn!("Chrome chưa tắt trong 5s; sẽ được dọn ở lần khởi động kế tiếp");
+        tracing::warn!("Chrome shutdown exceeded 5 seconds, deferring cleanup until next startup");
     }
     if matches!(first_exit, FirstExit::Restart) {
         // M31: thay tiến trình bằng chính nó với argv gốc — chạy được cả dưới
@@ -442,7 +442,7 @@ pub async fn run(args: &ServeArgs, config_path: Option<&Path>) -> Result<()> {
         // nonzero: systemd `Restart=always` sẽ nối lại, môi trường không
         // supervisor thì người dùng start tay theo hướng dẫn in ra.
         if let Err(error) = exec_self() {
-            tracing::error!(error = ?error, "exec lại binary thất bại sau restart");
+            tracing::error!(error = ?error, "Failed to re-exec binary after restart");
             return Err(error);
         }
     }
@@ -459,7 +459,7 @@ fn exec_self() -> anyhow::Result<()> {
     use std::os::unix::process::CommandExt;
     let exe = std::env::current_exe().context("không đọc được đường dẫn binary đang chạy")?;
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    tracing::info!(exe = %exe.display(), "exec lại binary cho restart (M31)");
+    tracing::info!(exe = %exe.display(), "Re-executing binary for restart");
     let error = std::process::Command::new(&exe).args(args).exec();
     Err(error).with_context(|| format!("exec lại {} thất bại", exe.display()))
 }

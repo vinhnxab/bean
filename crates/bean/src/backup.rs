@@ -212,7 +212,7 @@ mod tests {
     }
 
     #[test]
-    fn backup_chua_auth_audit_va_file_thuong() {
+    fn backup_includes_auth_audit_and_regular_files() {
         let (temp, data) = fixture();
         let dest = temp.path().join("out").join("backup.tar.gz");
         create_backup(&data, &dest, true, None).unwrap();
@@ -225,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn backup_no_secrets_bo_secrets_env() {
+    fn backup_without_secrets_excludes_secret_store() {
         let (temp, data) = fixture();
         fs::write(data.join(SECRETS_FILE), b"KEY=x\n").unwrap();
         let dest = temp.path().join("backup.tar.gz");
@@ -240,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn backup_bo_thu_muc_pg_va_kem_pg_dump_khi_cap() {
+    fn backup_excludes_pg_directory_and_includes_supplied_dump() {
         let (temp, data) = fixture();
         // PGDATA giả + pg_dump giả (file thường) — chỉ test tầng đóng gói.
         fs::create_dir_all(data.join(PG_DIR).join("base")).unwrap();
@@ -258,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn backup_that_bai_khi_data_dir_khong_ton_tai() {
+    fn backup_fails_for_missing_data_directory() {
         let temp = tempfile::tempdir().unwrap();
         let missing = temp.path().join("khong-ton-tai");
         let result = create_backup(&missing, &temp.path().join("b.tar.gz"), true, None);

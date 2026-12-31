@@ -192,7 +192,7 @@ pub(super) async fn host_mode_update(
     tracing::info!(
         mode = desired,
         restart_required,
-        "sandbox mode đã đổi lúc nóng (D22.5b)"
+        "Changed sandbox mode at runtime"
     );
     Ok(Json(HostModeMutateResponse {
         mode: desired.to_string(),

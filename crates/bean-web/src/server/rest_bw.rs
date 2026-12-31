@@ -128,7 +128,7 @@ pub(super) async fn create_work_project(
             }
             _ => ApiFailure::internal(),
         })?;
-    tracing::info!(user = %user_id, project_id = project.id, "tạo project Bean World");
+    tracing::info!(user = %user_id, project_id = project.id, "Creating Bean World project");
     Ok((StatusCode::CREATED, Json(work_project_dto(project))))
 }
 

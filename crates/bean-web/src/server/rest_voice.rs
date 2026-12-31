@@ -254,7 +254,7 @@ pub(super) async fn voice_update(
             Err(error) => {
                 // Chi tiết lỗi (đường dẫn binary/model thiếu) chỉ vào log server;
                 // client là người dùng đã đăng nhập nhưng không cần thiết phải thấy.
-                tracing::warn!(error = %error, "PATCH /api/voice: dựng provider thất bại");
+                tracing::warn!(error = %error, "PATCH /api/voice provider initialization failed");
                 return Err(ApiFailure::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "voice_not_configured",
@@ -351,7 +351,7 @@ fn record_update_audit(
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = log.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit voice update");
+        tracing::warn!(error = %error, "Failed to audit voice update");
     }
 }
 

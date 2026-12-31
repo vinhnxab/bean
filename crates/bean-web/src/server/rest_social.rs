@@ -279,7 +279,7 @@ pub(super) async fn social_account_create(
     let mut wrote_slots: Vec<String> = Vec::new();
     if !token.is_empty() {
         if let Err(error) = write_token(&secret_store, &credential_env, &token) {
-            tracing::error!(error = %error, "ghi token tài khoản social thất bại — xoá hàng vừa tạo");
+            tracing::error!(error = %error, "Failed to save social token, removing new row");
             let _ = state.store.delete_social_account(account.id).await;
             return Err(ApiFailure::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -293,7 +293,7 @@ pub(super) async fn social_account_create(
         && let Err(error) =
             write_client_slots(&secret_store, &credential_env, &client_id, &client_secret)
     {
-        tracing::error!(error = %error, "ghi client OAuth của tài khoản social thất bại — xoá hàng vừa tạo");
+        tracing::error!(error = %error, "Failed to save social OAuth client, removing new row");
         let _ = state.store.delete_social_account(account.id).await;
         for slot in &wrote_slots {
             let _ = secret_store.remove(&SecretSlotRegistry::from_names(&[slot.as_str()]), slot);
@@ -446,7 +446,7 @@ pub(super) async fn social_account_patch(
         if let Some(token) = &request.token
             && let Err(error) = write_token(&secret_store, &credential_env, token.trim())
         {
-            tracing::error!(error = %error, "ghi đè token social thất bại");
+            tracing::error!(error = %error, "Failed to replace social token");
             return Err(ApiFailure::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "secret_write_failed",
@@ -463,7 +463,7 @@ pub(super) async fn social_account_patch(
         ] {
             let Some(value) = value else { continue };
             if let Err(error) = set_or_remove_slot(&secret_store, &credential_env, suffix, value) {
-                tracing::error!(error = %error, slot = suffix, "ghi slot client OAuth social thất bại");
+                tracing::error!(error = %error, slot = suffix, "Failed to save social OAuth client slot");
                 return Err(ApiFailure::new(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "secret_write_failed",
@@ -556,7 +556,7 @@ pub(super) async fn social_account_delete(
     let registry = SecretSlotRegistry::from_names(&name_refs);
     for name in &names {
         if let Err(error) = secret_store.remove(&registry, name) {
-            tracing::warn!(error = %error, slot = %name, "xoá slot social khỏi secrets.env thất bại");
+            tracing::warn!(error = %error, slot = %name, "Failed to remove social slot from secrets.env");
         }
     }
 
@@ -590,7 +590,7 @@ pub(super) fn record_social_audit(
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit social");
+        tracing::warn!(error = %error, "Failed to audit social action");
     }
 }
 

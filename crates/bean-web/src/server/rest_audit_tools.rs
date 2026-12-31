@@ -242,7 +242,7 @@ fn record_revoke_audit(state: &WebState, user_id: &str, project: &str, tool: &st
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = log.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit thu hồi project-allow");
+        tracing::warn!(error = %error, "Failed to audit project approval revocation");
     }
 }
 
@@ -261,7 +261,7 @@ fn record_toggle_audit(state: &WebState, user_id: &str, name: &str, enabled: boo
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = log.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit toggle tool");
+        tracing::warn!(error = %error, "Failed to audit tool toggle");
     }
 }
 

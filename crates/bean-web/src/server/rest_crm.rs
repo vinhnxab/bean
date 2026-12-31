@@ -59,7 +59,7 @@ fn record_crm_audit(
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit CRM");
+        tracing::warn!(error = %error, "Failed to audit CRM action");
     }
 }
 

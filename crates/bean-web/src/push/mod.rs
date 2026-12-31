@@ -183,20 +183,20 @@ pub async fn run_push_dispatcher(state: WebState, shutdown: CancellationToken) {
     let keys = match load_vapid_keys(&state.config) {
         Ok(keys) => Arc::new(keys),
         Err(error) => {
-            tracing::error!(%error, "không nạp được khóa VAPID — Web Push tắt phiên này");
+            tracing::error!(%error, "VAPID key unavailable, disabling Web Push for this session");
             return;
         }
     };
     let client = match reqwest::Client::builder().timeout(SEND_TIMEOUT).build() {
         Ok(client) => client,
         Err(error) => {
-            tracing::error!(%error, "không dựng được HTTP client — Web Push tắt phiên này");
+            tracing::error!(%error, "HTTP client unavailable, disabling Web Push for this session");
             return;
         }
     };
     let mut events = state.router.events();
     let mut notifications = state.notifications.subscribe();
-    tracing::info!("push dispatcher đã khởi động");
+    tracing::info!("Push dispatcher started");
 
     loop {
         let notice = tokio::select! {
@@ -206,7 +206,7 @@ pub async fn run_push_dispatcher(state: WebState, shutdown: CancellationToken) {
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
                     // Lagged = bỏ sót sự kiện; không tái phát lại (không có lịch
                     // sử sự kiện) — chỉ log, các sự kiện sau vẫn push bình thường.
-                    tracing::warn!(skipped, "push dispatcher lagged, bỏ một số sự kiện");
+                    tracing::warn!(skipped, "Push dispatcher lagged, dropped events");
                     continue;
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -219,7 +219,7 @@ pub async fn run_push_dispatcher(state: WebState, shutdown: CancellationToken) {
                 }),
                 Ok(_) => continue,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
-                    tracing::warn!(skipped, "push dispatcher lagged kênh notification");
+                    tracing::warn!(skipped, "Push dispatcher lagged on notification channel");
                     continue;
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -233,7 +233,7 @@ pub async fn run_push_dispatcher(state: WebState, shutdown: CancellationToken) {
         }
         dispatch_to_all(&state, &client, &keys, &notice).await;
     }
-    tracing::info!("push dispatcher đã dừng");
+    tracing::info!("Push dispatcher stopped");
 }
 
 /// Gửi một thông báo tới mọi subscription; cập nhật trạng thái store theo kết quả.
@@ -247,7 +247,7 @@ pub(crate) async fn dispatch_to_all(
     let subscriptions = match state.store.list_push_subscriptions().await {
         Ok(list) => list,
         Err(error) => {
-            tracing::error!(%error, "đọc subscription push thất bại");
+            tracing::error!(%error, "Failed to read push subscriptions");
             return;
         }
     };
@@ -269,17 +269,17 @@ pub(crate) async fn dispatch_to_all(
                 {
                     Ok(true) => tracing::info!(
                         origin = endpoint_origin(&subscription.endpoint).as_str(),
-                        "subscription push đã chết (404/410), đã xoá"
+                        "Removed expired push subscription (404/410)"
                     ),
                     Ok(false) => {}
-                    Err(error) => tracing::warn!(%error, "xoá subscription chết thất bại"),
+                    Err(error) => tracing::warn!(%error, "Failed to remove expired subscription"),
                 }
             }
             PushSendOutcome::Failed(reason) => {
                 tracing::warn!(
                     origin = endpoint_origin(&subscription.endpoint).as_str(),
                     %reason,
-                    "gửi push thất bại"
+                    "Push delivery failed"
                 );
                 record_outcome(state, &subscription.endpoint, false).await;
             }
@@ -290,7 +290,7 @@ pub(crate) async fn dispatch_to_all(
 /// Ghi kết quả gửi; lỗi store chỉ log — không được làm dispatcher chết vì DB.
 async fn record_outcome(state: &WebState, endpoint: &str, ok: bool) {
     if let Err(error) = state.store.record_push_outcome(endpoint, ok).await {
-        tracing::warn!(%error, ok, "ghi kết quả push thất bại");
+        tracing::warn!(%error, ok, "Failed to save push result");
     }
 }
 

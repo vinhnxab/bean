@@ -131,7 +131,7 @@ pub(super) async fn change_password(
                 "mật khẩu hiện tại không đúng",
             ),
             crate::auth::AuthError::Io(msg) => {
-                tracing::error!(error = %msg, "lỗi I/O khi đổi mật khẩu");
+                tracing::error!(error = %msg, "I/O error while changing password");
                 ApiFailure::internal()
             }
             _ => ApiFailure::internal(),

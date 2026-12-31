@@ -110,8 +110,7 @@ async fn build_context(config: &Config) -> anyhow::Result<ServeContext> {
     // ngưỡng chống dò token (xem `McpRateLimiter`).
     let limiter = if config.mcp_server.rate_limit_per_minute == 0 {
         tracing::warn!(
-            "[mcp_server].rate_limit_per_minute = 0 — chỉ chống dò token, KHÔNG giới hạn \
-             lưu lượng; chỉ chấp nhận được khi endpoint không công khai"
+            "MCP request limits disabled, token guessing protection only, keep endpoint private"
         );
         McpRateLimiter::unlimited()
     } else {
@@ -220,7 +219,7 @@ async fn serve_http(context: ServeContext, bind: SocketAddr) -> anyhow::Result<(
     let local_addr = listener
         .local_addr()
         .context("đọc địa chỉ listener thất bại")?;
-    tracing::info!(%local_addr, "Bean MCP server (HTTP) đang lắng nghe");
+    tracing::info!(%local_addr, "Bean MCP HTTP server listening");
     let app = axum::Router::new()
         .route("/mcp", axum::routing::any(handle))
         .with_state(HttpState {
@@ -265,7 +264,7 @@ async fn handle(
     let identity = match context.authenticate_http(token, ip).await {
         Ok(identity) => identity,
         Err(McpServerError::RateLimited(retry_after)) => {
-            tracing::warn!(%ip, retry_after = retry_after.as_secs(), "MCP bị giới hạn tần suất");
+            tracing::warn!(%ip, retry_after = retry_after.as_secs(), "MCP rate limit exceeded");
             // Ghi vào `mcp.jsonl` chứ không chỉ `tracing`: mục tiêu của nhật ký riêng là
             // để **phát hiện lạm dụng tần suất**, mà đây chính là dấu vết của hành vi đó
             // (sự kiện này chưa tới handler nên không được `audit_event` ghi).
@@ -273,7 +272,7 @@ async fn handle(
             return too_many_requests(retry_after);
         }
         Err(error) => {
-            tracing::warn!(%ip, error = %error, "từ chối request MCP không xác thực được");
+            tracing::warn!(%ip, error = %error, "Rejected unauthenticated MCP request");
             context.record_denied(ip, "mcp_auth_failed", 0);
             return unauthorized("token không hợp lệ hoặc đã hết hạn");
         }
@@ -281,7 +280,7 @@ async fn handle(
     let service = match state.service_for(identity).await {
         Ok(service) => service,
         Err(error) => {
-            tracing::error!(error = %error, "không dựng được MCP service");
+            tracing::error!(error = %error, "Failed to initialize MCP service");
             return status_response(axum::http::StatusCode::INTERNAL_SERVER_ERROR, "lỗi nội bộ");
         }
     };

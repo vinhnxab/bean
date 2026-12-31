@@ -101,7 +101,7 @@ async fn forward_offer(
         .send()
         .await
         .map_err(|error| {
-            tracing::warn!(%error, relay = %base, "bean-streamer không phản hồi");
+            tracing::warn!(%error, relay = %base, "No response from bean-streamer");
             ApiFailure::new(
                 StatusCode::BAD_GATEWAY,
                 "live_unreachable",
@@ -110,7 +110,7 @@ async fn forward_offer(
         })?;
     let status = response.status();
     let payload: serde_json::Value = response.json().await.map_err(|error| {
-        tracing::warn!(%error, relay = %base, "bean-streamer trả body không phải JSON");
+        tracing::warn!(%error, relay = %base, "Invalid JSON from bean-streamer");
         ApiFailure::new(
             StatusCode::BAD_GATEWAY,
             "live_invalid_response",
@@ -119,7 +119,7 @@ async fn forward_offer(
     })?;
     if status.is_success() {
         let answer: LiveAnswerResponse = serde_json::from_value(payload).map_err(|error| {
-            tracing::warn!(%error, relay = %base, "answer bean-streamer thiếu trường type/sdp");
+            tracing::warn!(%error, relay = %base, "Missing type or SDP in bean-streamer answer");
             ApiFailure::new(
                 StatusCode::BAD_GATEWAY,
                 "live_invalid_response",
@@ -225,18 +225,18 @@ async fn restart_relay(state: &WebState) -> bool {
     let cancel = CancellationToken::new();
     match ctl.run_with_status(&["restart"], &cancel).await {
         Ok((_, true)) => {
-            tracing::info!("streamerctl restart xong sau khi lưu RTMPS");
+            tracing::info!("Restarted streamer after saving RTMPS");
             true
         }
         Ok((output, false)) => {
             tracing::warn!(
                 detail = %clamp_chars(&output, RESTART_DETAIL_CHARS),
-                "streamerctl restart thoát với lỗi sau khi lưu RTMPS"
+                "Streamer restart failed after saving RTMPS"
             );
             false
         }
         Err(error) => {
-            tracing::warn!(error = %error, "không chạy được streamerctl restart sau khi lưu RTMPS");
+            tracing::warn!(error = %error, "Cannot launch streamerctl restart after saving RTMPS");
             false
         }
     }
@@ -255,7 +255,7 @@ fn record_rtmp_audit(audit: &AuditLog, user_id: &str, replaced: bool) {
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit live.rtmp_url");
+        tracing::warn!(error = %error, "Failed to audit live.rtmp_url");
     }
 }
 

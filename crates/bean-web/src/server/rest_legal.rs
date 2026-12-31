@@ -65,7 +65,7 @@ fn record_legal_audit(
     entry.decision = "allow";
     entry.decided_by = user_id.to_string();
     if let Err(error) = audit.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit pháp lý");
+        tracing::warn!(error = %error, "Failed to audit legal action");
     }
 }
 

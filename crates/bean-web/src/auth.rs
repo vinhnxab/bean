@@ -619,7 +619,7 @@ fn record_auth_event(
     entry.decided_by = "web".into();
     entry.error = error.map(str::to_string);
     if let Err(error) = log.record(&entry) {
-        tracing::warn!(error = %error, "không ghi được audit đăng nhập");
+        tracing::warn!(error = %error, "Failed to audit login");
     }
 }
 
