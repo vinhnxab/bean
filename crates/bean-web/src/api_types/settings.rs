@@ -15,7 +15,7 @@ pub struct SettingDto {
     pub key: String,
     /// Giá trị hiện có hiệu lực (đã gộp state runtime).
     pub value: String,
-    /// Nguồn của giá trị (`default` | `bean.toml` | `llm-state.json` | `voice-state.json`).
+    /// Effective source (`default` | `bean.toml` | `settings-state.json`).
     pub source: String,
     /// Tầng theo D19.4 (`A` = UI + CLI, `B` = chỉ CLI tương tác).
     pub tier: String,

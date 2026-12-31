@@ -285,7 +285,7 @@ async fn test_llm(state: &WebState) -> ProbeOutcome {
     .await
 }
 
-/// Probe ElevenLabs trên đúng cấu hình hiệu lực (`voice-state.json` thắng seed) —
+/// Probe ElevenLabs trên đúng cấu hình hiệu lực (`settings-state.json` thắng seed) —
 /// provider `local` không có gì để kiểm qua mạng nên trả `warn` kèm hướng dẫn.
 async fn test_voice(state: &WebState) -> ProbeOutcome {
     let effective = effective_voice_config(state);

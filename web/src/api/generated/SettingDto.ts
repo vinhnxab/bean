@@ -14,7 +14,7 @@ key: string,
  */
 value: string, 
 /**
- * Nguồn của giá trị (`default` | `bean.toml` | `llm-state.json` | `voice-state.json`).
+ * Effective source (`default` | `bean.toml` | `settings-state.json`).
  */
 source: string, 
 /**

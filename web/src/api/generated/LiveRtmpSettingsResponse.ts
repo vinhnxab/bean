@@ -6,8 +6,6 @@
  */
 export type LiveRtmpSettingsResponse = { 
 /**
- * Env của bean-streamer đã có `BEAN_LIVE_TIKTOK_RTMP_URL` khác rỗng —
- * livestream có thể bắt đầu. Chỉ cờ trạng thái: giá trị URL (chứa stream
- * key, D34.8) không bao giờ được trả về client.
+ * A live URL is stored in secrets.env. Never return the stream key.
  */
 configured: boolean, };

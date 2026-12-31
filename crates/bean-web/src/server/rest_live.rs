@@ -10,8 +10,7 @@
 //! * Lỗi bean-streamer được map giữ nguyên mã HTTP (400/501) kèm JSON `{code,message}`
 //!   chuẩn của Bean.
 //! * **M36.1 — nhập URL RTMPS trên UI** (`GET /api/live/settings`, `PUT
-//!   /api/live/rtmp-url`): ghi `BEAN_LIVE_TIKTOK_RTMP_URL` vào env của
-//!   bean-streamer (D34.8) rồi `streamerctl restart`. Admin + step-up mật khẩu
+//!   /api/live/rtmp-url`) writes to `data.dir/secrets.env` and restarts the relay.
 //!   (đối xứng PUT /api/secrets), ghi atomic 0600, giá trị URL (chứa stream key)
 //!   không bao giờ log/audit/trả lại.
 

@@ -84,7 +84,7 @@ export const mediaApi = {
     requestJson<LiveRtmpSettingsResponse>("/api/live/settings", { signal }),
 
   /**
-   * Lưu URL RTMPS (kèm stream key) vào env của bean-streamer rồi restart dịch
+   * Lưu URL RTMPS (kèm stream key) vào data.dir/secrets.env rồi restart dịch
    * vụ (M36.1). Admin + step-up mật khẩu (D19.5); giá trị chỉ đi qua request
    * đúng một lần, không log. Lỗi: 401 `invalid_password`, 429 `rate_limited`,
    * 422 `invalid_url`, 403 `admin_required`.

@@ -89,9 +89,7 @@ pub struct LiveAnswerResponse {
 #[derive(Debug, Clone, Copy, Serialize, TS)]
 #[ts(export)]
 pub struct LiveRtmpSettingsResponse {
-    /// Env của bean-streamer đã có `BEAN_LIVE_TIKTOK_RTMP_URL` khác rỗng —
-    /// livestream có thể bắt đầu. Chỉ cờ trạng thái: giá trị URL (chứa stream
-    /// key, D34.8) không bao giờ được trả về client.
+    /// A live URL is stored in secrets.env. Never return the stream key.
     pub configured: bool,
 }
 
@@ -113,7 +111,7 @@ pub struct LiveRtmpUrlPutRequest {
 #[derive(Debug, Clone, Copy, Serialize, TS)]
 #[ts(export)]
 pub struct LiveRtmpUrlPutResponse {
-    /// Đã ghi env của bean-streamer (atomic, 0600).
+    /// The secret store was updated atomically (0600).
     pub ok: bool,
     /// Dịch vụ đã khởi động lại thành công (`streamerctl restart`) — URL mới có
     /// hiệu lực ngay. `false` khi môi trường không có systemd (instabox): URL

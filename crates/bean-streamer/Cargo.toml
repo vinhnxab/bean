@@ -51,6 +51,7 @@ rtp.workspace = true
 webrtc = "0.11"
 bean-tools.workspace = true
 bean-types.workspace = true
+bean-settings.workspace = true
 async-trait.workspace = true
 # HTTP client để tool live_* gọi API của bean-streamer tiến trình riêng (M36).
 reqwest = { workspace = true, features = ["json"] }

@@ -292,21 +292,29 @@ fn check_misplaced_keys(config: &Config, _data_dir: &Path, findings: &mut Vec<Fi
             );
         }
     }
-    let env_file = std::env::var("HOME")
-        .ok()
-        .map(|home| PathBuf::from(home).join(".config/bean/env"));
-    if let Some(env_file) = env_file
-        && env_file.is_file()
-    {
-        findings.push(
-            Finding::warn(format!(
-                "`{}` còn tồn tại — beanctl (M29) không nạp file này nữa",
-                env_file.display()
-            ))
-            .with_hint(
-                "`bean config migrate-secrets --from-env-file` để chuyển key còn lại rồi xoá file",
-            ),
-        );
+    if let Some(home) = std::env::var_os("HOME") {
+        check_legacy_locations(Path::new(&home), findings);
+    }
+}
+
+fn check_legacy_locations(home: &Path, findings: &mut Vec<Finding>) {
+    let root = home.join(".config");
+    for path in ["bean/env", "bean/mcp-env", "bean-streamer/env"] {
+        let file = root.join(path);
+        if file.is_file() {
+            findings.push(Finding::warn(format!("Legacy credential file: {}",file.display()))
+                .with_hint("Review registered slots with bean config migrate-secrets --from-env-file before retiring this file"));
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(root.join("bean-streamer")) {
+        for entry in entries.flatten() {
+            if entry.file_name() != "env" {
+                findings.push(Finding::warn(format!(
+                    "Separate streamer configuration: {}",
+                    entry.path().display()
+                )));
+            }
+        }
     }
 }
 
@@ -912,6 +920,28 @@ mod tests {
         config.mcp_servers[0].allow_untagged = false;
         config.mcp_servers[0].tool_tags.push("dev-write".into());
         assert_eq!(warnings(&config), 0);
+    }
+
+    #[test]
+    fn legacy_location_check_reports_paths_without_values() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join(".config");
+        let mut findings = Vec::new();
+        check_legacy_locations(home.path(), &mut findings);
+        assert!(findings.is_empty());
+        for name in [
+            "bean/env",
+            "bean/mcp-env",
+            "bean-streamer/env",
+            "bean-streamer/cameras.toml",
+        ] {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "hidden-value").unwrap();
+        }
+        check_legacy_locations(home.path(), &mut findings);
+        assert_eq!(findings.len(), 4);
+        assert!(findings.iter().all(|f| !f.message.contains("hidden-value")));
     }
 
     #[test]

@@ -9,8 +9,7 @@ use clap::{Args, Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(name = "bean", version, about, long_about = None)]
 pub struct Cli {
-    /// File cấu hình TOML. Mặc định: `./bean.toml` nếu tồn tại, sau đó
-    /// `~/.config/bean/bean.toml` — chạy được từ thư mục bất kỳ.
+    /// Config file. Defaults to ./bean.toml, ~/.bean/bean.toml, then ~/.config/bean/bean.toml.
     #[arg(long, global = true, env = "BEAN_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
 
@@ -284,6 +283,9 @@ pub enum ConfigCommandAction {
     Get {
         /// Đường dẫn khoá (ví dụ agent.timezone).
         key: String,
+        /// Print only the effective value for scripts.
+        #[arg(long)]
+        raw: bool,
     },
     /// Ghi giá trị một khoá (chỉ tầng A).
     Set {
@@ -317,10 +319,7 @@ pub enum McpTokenCommand {
 }
 
 impl Cli {
-    /// File cấu hình hiệu dụng, thứ tự ưu tiên: `--config` (hoặc env
-    /// `BEAN_CONFIG`) → `./bean.toml` → `~/.config/bean/bean.toml`. Bước cuối
-    /// cho phép chạy `bean` từ thư mục bất kỳ (ví dụ `cd ~` rồi `bean chat`)
-    /// mà không đứng trong repo — `beanctl` cũng nạp env từ thư mục này (K23).
+    /// Explicit config wins over local, home and legacy locations.
     #[must_use]
     pub fn config_path(&self) -> Option<PathBuf> {
         resolve_config_path(
@@ -345,8 +344,11 @@ fn resolve_config_path(
     if local.is_file() {
         return Some(local.to_path_buf());
     }
-    home.map(|home| home.join(".config").join("bean").join(DEFAULT_CONFIG_FILE))
-        .filter(|candidate| candidate.is_file())
+    let home = home?;
+    [home.join(".bean"), home.join(".config/bean")]
+        .into_iter()
+        .map(|dir| dir.join(DEFAULT_CONFIG_FILE))
+        .find(|candidate| candidate.is_file())
 }
 
 /// Thư mục home: `HOME` trên Unix, `USERPROFILE` trên Windows (host mode D22.x).
@@ -395,12 +397,20 @@ mod tests {
             Some(local.join(DEFAULT_CONFIG_FILE).as_path())
         );
 
-        // Không có file local nhưng home có → dùng home.
+        // Legacy home location still works when no local file exists.
         std::fs::remove_file(local.join(DEFAULT_CONFIG_FILE)).unwrap();
         let found = resolve_config_path(None, &local.join(DEFAULT_CONFIG_FILE), Some(&home));
         assert_eq!(
             found.as_deref(),
             Some(global.join(DEFAULT_CONFIG_FILE).as_path())
+        );
+        let canonical = home.join(".bean");
+        std::fs::create_dir_all(&canonical).unwrap();
+        let path = canonical.join(DEFAULT_CONFIG_FILE);
+        std::fs::write(&path, "").unwrap();
+        assert_eq!(
+            resolve_config_path(None, &local.join(DEFAULT_CONFIG_FILE), Some(&home)),
+            Some(path)
         );
     }
 

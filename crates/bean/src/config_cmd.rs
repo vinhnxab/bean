@@ -39,7 +39,7 @@ pub fn run(command: &ConfigCommandAction, config_path: Option<&Path>) -> Result<
             from_env_file,
         } => migrate_secrets(*apply, from_env_file.as_deref(), config_path),
         ConfigCommandAction::List => config_list(config_path),
-        ConfigCommandAction::Get { key } => config_get(key, config_path),
+        ConfigCommandAction::Get { key, raw } => config_get(key, *raw, config_path),
         ConfigCommandAction::Set { key, value } => config_set(key, value, config_path),
         ConfigCommandAction::Unset { key } => config_unset(key, config_path),
     }
@@ -107,11 +107,15 @@ fn config_list(config_path: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
-fn config_get(key: &str, config_path: Option<&Path>) -> Result<()> {
+fn config_get(key: &str, raw: bool, config_path: Option<&Path>) -> Result<()> {
     let entry = require_entry(key)?;
     let config = Config::load_or_default(config_path).context("nạp cấu hình thất bại")?;
     let service = SettingsService::new(&config, config_path);
     let read = service.get(entry);
+    if raw {
+        println!("{}", read.value);
+        return Ok(());
+    }
     println!(
         "{} = {} [nguồn: {}]",
         entry.path,

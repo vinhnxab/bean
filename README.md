@@ -90,6 +90,24 @@ File mẫu đầy đủ là `bean.example.toml`. Các trường quan trọng:
 
 Dùng `bean doctor` để kiểm tra quyền file và các biến môi trường che giá trị đã lưu.
 
+Với cài đặt cá nhân mới, đặt `bean.toml` tại `~/.bean/bean.toml` và dùng `data.dir = "~/.bean"`.
+Thứ tự tìm cấu hình là `--config` hoặc `BEAN_CONFIG`, rồi `./bean.toml`, `~/.bean/bean.toml`,
+cuối cùng `~/.config/bean/bean.toml`. Hai script điều khiển chạy từ gốc repo.
+Để dùng đường dẫn riêng với systemd, đặt cùng `BEAN_CONFIG` tuyệt đối trong cả hai unit.
+Kiểm tra bằng `bean config get data.dir --raw` và `bean doctor`.
+
+Streamer vẫn chạy riêng. Sau khi nâng cấp, cài lại unit bằng `scripts/streamerctl install`.
+Mật khẩu camera trong kho chung dùng tên `BEAN_STREAMER_*_PASSWORD`, ví dụ
+`BEAN_STREAMER_CAMERA_PASSWORD`. URL live dùng `BEAN_LIVE_TIKTOK_RTMP_URL`.
+Streamer tra biến môi trường trước, sau đó `data.dir/secrets.env`, cuối cùng file cũ
+`~/.config/bean-streamer/env` dạng `NAME=value` thuần. Không dùng cú pháp shell trong file này.
+Sau khi đổi secret, chạy `scripts/streamerctl restart`. Danh sách camera hiện vẫn ở
+`~/.config/bean-streamer/cameras.toml` (D33.10). Giữ file này khi dọn các file env cũ.
+
+Dùng `bean config migrate-secrets --from-env-file PATH` để xem trước các slot đã đăng ký,
+thêm `--apply` để ghi. Kiểm tra riêng các biến tùy chỉnh và URL/username RTSP cũ trước khi
+bỏ file nguồn. Hai file `llm-state.json` và `voice-state.json` chỉ phục vụ chuyển đổi dữ liệu cũ.
+
 ### Dùng Bean như MCP server (read-only)
 
 Agent khác gọi vào Bean để đọc dữ liệu Bean đang quản lý: log hạ tầng, chi phí cloud, ghi

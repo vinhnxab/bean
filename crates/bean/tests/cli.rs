@@ -591,3 +591,23 @@ fn run_one_shot_denies_confirm_without_tty() {
         "file KHÔNG được ghi khi bị tự từ chối"
     );
 }
+
+#[test]
+fn raw_data_dir_uses_toml_and_preserves_spaces() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("bean.toml");
+    let data = root.path().join("custom data");
+    std::fs::write(
+        &config,
+        format!("[data]\ndir = '{}' # comment\n", data.display()),
+    )
+    .unwrap();
+    let output = Command::new(bin())
+        .arg("--config")
+        .arg(config)
+        .args(["config", "get", "data.dir", "--raw"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, format!("{}\n", data.display()).as_bytes());
+}

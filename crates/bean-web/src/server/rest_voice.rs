@@ -16,9 +16,8 @@
 //!   `Content-Type: application/json` của `request_guard`.
 //! * Voice tắt (chưa cấu hình hoặc bị tắt qua UI) trả `503 voice_disabled` — fail-closed,
 //!   không âm thầm gọi provider nào.
-//! * `PATCH /api/voice` persist ở `data.dir/voice-state.json` (mẫu `llm-state.json`):
-//!   lựa chọn provider/ngôn ngữ/key từ UI sống sót qua restart, và **không bao giờ** ghi
-//!   giá trị key vào audit hay response.
+//! * Voice preferences go to settings-state.json and credentials to secrets.env.
+//!   Never include credentials in audit events or responses.
 //! * Đổi provider/ngôn ngữ/key dựng lại provider ngay lúc chạy (`set_speech_provider`)
 //!   — không cần restart hay sửa `bean.toml`; toggle-only thì tái dùng provider cũ.
 
@@ -180,7 +179,7 @@ pub(super) async fn voice_update(
     }
     // Chuỗi rỗng là ý định XOÁ key đã lưu (fallback về `api_key_env`), không phải lỗi.
     // M29: key ElevenLabs chỉ sống ở `secrets.env` (0600) dưới slot `voice.api_key_env`
-    // — không bao giờ ghi vào `voice-state.json`/`bean.toml`. Ý định key chỉ được ghi
+    // — không bao giờ ghi vào `settings-state.json`/`bean.toml`. Ý định key chỉ được ghi
     // đĩa SAU khi mọi validation + dựng provider thành công (mặc dưới) — request hỏng
     // không để lại dấu vết trên đĩa.
     let key_changed = request.api_key.is_some();

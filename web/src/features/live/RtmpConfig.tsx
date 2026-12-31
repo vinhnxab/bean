@@ -10,7 +10,7 @@ import { useLiveRtmp } from "./useLiveRtmp";
 /**
  * Khung **Cấu hình RTMPS** trên trang Livestream (M36.1) — dán URL RTMPS kèm
  * stream key (TikTok LIVE Center…) ngay trên UI thay vì sửa
- * `~/.config/bean-streamer/env` + `streamerctl restart` bằng tay.
+ * `data.dir/secrets.env` + `streamerctl restart` bằng tay.
  *
  * # Ranh giới bảo mật
  *

@@ -5,7 +5,7 @@
  */
 export type LiveRtmpUrlPutResponse = { 
 /**
- * Đã ghi env của bean-streamer (atomic, 0600).
+ * The secret store was updated atomically (0600).
  */
 ok: boolean, 
 /**

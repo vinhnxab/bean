@@ -18,7 +18,8 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
 use bean_streamer::audio::{AudioIngest, SdpAudioCodec, ingest_for_codec};
-use bean_streamer::cameras::{CameraConfig, CameraHandle, parse_cameras_file, resolve_camera};
+mod credentials;
+use bean_streamer::cameras::{CameraConfig, CameraHandle, parse_cameras_file, resolve_camera_with};
 use bean_streamer::live::{LiveConfig, LiveManager, LiveState, handle_offer as live_handle_offer};
 use bean_streamer::rtsp::{RtspEndpoint, parse_endpoint};
 use bean_streamer::rtsp_client::{CredentialSource, Credentials, RtspClient};
@@ -64,6 +65,12 @@ struct Args {
     /// relay serves 501 until the file exists and the service restarts).
     #[arg(long, value_name = "FILE")]
     cameras_file: Option<PathBuf>,
+    /// Bean secret store. Only streamer credentials are resolved.
+    #[arg(long)]
+    secrets_file: Option<PathBuf>,
+    /// Temporary fallback for existing NAME=value installations.
+    #[arg(long)]
+    legacy_env_file: Option<PathBuf>,
 
     /// Camera username. With --password-env the streamer never prompts.
     #[arg(long)]
@@ -602,7 +609,19 @@ async fn main() -> anyhow::Result<()> {
     // candidate pair churn) that are invisible without a logger installed.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    let args = Args::parse();
+    let mut args = Args::parse();
+    let credentials = credentials::Credentials::load(
+        args.secrets_file.as_deref(),
+        args.legacy_env_file.as_deref(),
+    )?;
+    if args.legacy_env_file.is_some() {
+        args.rtsp_url = args
+            .rtsp_url
+            .or_else(|| credentials.legacy_setting("BEAN_STREAMER_RTSP_URL"));
+        args.username = args
+            .username
+            .or_else(|| credentials.legacy_setting("BEAN_STREAMER_USERNAME"));
+    }
     let loopback = args.listen.is_loopback();
     if !loopback && !args.allow_lan {
         anyhow::bail!(
@@ -627,7 +646,7 @@ async fn main() -> anyhow::Result<()> {
                 let entries = parse_cameras_file(&text)
                     .map_err(|e| anyhow::anyhow!("{}: {e}", cameras_file.display()))?;
                 for entry in entries {
-                    match resolve_camera(&entry) {
+                    match resolve_camera_with(&entry, &|name| credentials.camera(name)) {
                         Ok(handle) => {
                             if let Err(e) = check_camera_network(&handle.config.endpoint).await {
                                 warn!("camera '{}' skipped: {e}", entry.id);
@@ -676,17 +695,7 @@ async fn main() -> anyhow::Result<()> {
             check_camera_network(&endpoint).await?;
 
             let password = match &args.password_env {
-                Some(var) => match std::env::var(var) {
-                    Ok(pw) if !pw.is_empty() => Some(pw),
-                    Ok(_) | Err(std::env::VarError::NotPresent) => {
-                        warn!(
-                            "camera password env {var} is unset or empty; per-challenge stdin prompts \"
-                            \"will be used, which cannot work unattended (no tty under systemd)"
-                        );
-                        None
-                    }
-                    Err(e) => anyhow::bail!("camera password env {var} is not readable: {e}"),
-                },
+                Some(var) => credentials.camera(var),
                 // Interactive one-shot prompt so a manual run still works
                 // without --password-env. Empty input defers to per-challenge
                 // prompts (e.g. cameras without authentication).
@@ -740,9 +749,8 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let live_rtmp_url = std::env::var("BEAN_LIVE_TIKTOK_RTMP_URL")
-        .ok()
-        .filter(|u| !u.is_empty());
+    let live_rtmp_url = credentials.live_url();
+    drop(credentials);
     if live_rtmp_url.is_none() {
         info!("BEAN_LIVE_TIKTOK_RTMP_URL chưa đặt — livestream tắt (401/501 cho /api/live/offer)");
     }

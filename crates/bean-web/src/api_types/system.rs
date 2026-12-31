@@ -440,8 +440,7 @@ pub struct VoiceStatusResponse {
     pub tts_voice_vi: String,
 }
 
-/// `PATCH /api/voice` — bật/tắt voice runtime (màn Cài đặt), persist qua restart ở
-/// `data.dir/voice-state.json`.
+/// `PATCH /api/voice` persists runtime preferences in `data.dir/settings-state.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -455,9 +454,8 @@ pub struct VoiceUpdateRequest {
     /// Đổi ngôn ngữ STT/TTS (ISO, vd `vi`); bỏ qua khi `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// API key cho chế độ `api`. Server persist vào `voice-state.json` (`0600`) và
-    /// **không bao giờ trả lại** — GET chỉ báo `api_key_set`. Chuỗi rỗng = ý định xoá
-    /// key đã lưu (fallback về biến môi trường nếu còn).
+    /// API credentials are stored in `secrets.env` (0600). GET returns only api_key_set.
+    /// An empty string clears the stored value. Environment variables still take precedence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
     /// Đổi voice ID mặc định (tiếng Anh + fallback); bỏ qua khi `None`. Bắt buộc

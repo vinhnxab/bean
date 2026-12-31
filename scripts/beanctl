@@ -20,8 +20,7 @@ set -uo pipefail
 
 REPO="/home/bean/dev/bean"
 BIN="$REPO/target/release/bean"
-CONFIG="$REPO/bean.toml"
-ENV_FILE="$HOME/.config/bean/env"
+source "$REPO/scripts/bean-paths.sh" || exit 1
 LOG="/tmp/bean-run/serve.log"
 
 # Khi unit systemd user đã cài (~/.config/systemd/user/bean.service), các lệnh
@@ -91,17 +90,9 @@ stop_all() {
 }
 
 check_secrets() {
-  # M29: cảnh báo mềm (không chặn — provider tự host không cần key).
-  local dir="$(grep -m1 -E '^[[:space:]]*dir[[:space:]]*=' "$CONFIG" 2>/dev/null \
-    | sed -E 's/^[^=]*=[[:space:]]*"([^"]*)".*/\1/' | sed -E "s|^~|$HOME|")"
-  [ -n "$dir" ] || dir="$HOME/.bean"
-  if [ ! -f "$dir/secrets.env" ]; then
-    echo "⚠  Chưa có $dir/secrets.env — Bean chỉ resolve key từ biến môi trường." >&2
-    if [ -f "$ENV_FILE" ]; then
-      echo "   Key cũ đang nằm trong $ENV_FILE? Chạy một lần:" >&2
-      echo "     bean --config $CONFIG config migrate-secrets --apply" >&2
-    fi
-  fi
+  local dir
+  dir=$(bean_data_dir) || return 1
+  bean_check_paths "$dir"
 }
 
 case "${1:-start}" in
@@ -151,6 +142,7 @@ case "${1:-start}" in
     check_secrets; stop_all; launch; sleep 3
     bean_pids | grep -q . && echo "Đã restart." || { echo "Không lên, xem $LOG" >&2; exit 1; } ;;
   status)
+    check_secrets
     if unit_installed; then
       # is-active/is-enabled in đúng trạng thái (active/inactive/…) và exit != 0
       # khi inactive — KHÔNG dùng `|| echo '?'` kẻo in thừa dấu ? sau trạng thái.

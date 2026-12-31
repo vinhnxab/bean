@@ -125,7 +125,7 @@ fn map_profile_error(error: bean_core::RouterError) -> ApiFailure {
         RouterError::Persist(_) => ApiFailure::new(
             axum::http::StatusCode::UNPROCESSABLE_ENTITY,
             "llm_state_unwritable",
-            "không ghi được llm-state.json — kiểm tra quyền ghi data.dir",
+            "không ghi được settings-state.json — kiểm tra quyền ghi data.dir",
         ),
         RouterError::ConfigPersist(_) => ApiFailure::new(
             axum::http::StatusCode::UNPROCESSABLE_ENTITY,
