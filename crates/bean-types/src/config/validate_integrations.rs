@@ -11,6 +11,15 @@ use super::validators::validate_origin_pattern;
 use super::*;
 
 impl Config {
+    /// Servers visible to every role without explicit acknowledgment (K39).
+    pub fn unacknowledged_mcp_servers(&self) -> impl Iterator<Item = &McpServerConfig> {
+        self.mcp_servers.iter().filter(|server| {
+            !self.agent.user_roles.is_empty()
+                && server.tool_tags.is_empty()
+                && !server.allow_untagged
+        })
+    }
+
     /// Kiểm tra hai trường mới của `[[mcp_servers]]` — phía Bean là MCP **client**
     /// (mục 16): `call_timeout_seconds` và `inherit_env`.
     ///
@@ -39,15 +48,12 @@ impl Config {
             for variable in &server.inherit_env {
                 validate_inherited_env_name(&server.name, variable)?;
             }
-            if !self.agent.user_roles.is_empty()
-                && server.tool_tags.is_empty()
-                && !server.allow_untagged
-            {
-                tracing::warn!(
-                    server = %server.name,
-                    "MCP server has empty `tool_tags` while RBAC is enabled (K39); every role can call its tools. Set `tool_tags` to restrict access, or set `allow_untagged = true` if strictly read-only."
-                );
-            }
+        }
+        for server in self.unacknowledged_mcp_servers() {
+            tracing::warn!(
+                server = %server.name,
+                "MCP server has empty `tool_tags` while RBAC is enabled (K39); every role can call its tools. Set `tool_tags` to restrict access, or set `allow_untagged = true` if strictly read-only."
+            );
         }
         Ok(())
     }

@@ -689,6 +689,8 @@ trust = false                           # false => Confirm; true chỉ sau khi a
 # qua cửa MCP. Vụ thật: qa sửa file qua mcp__filesystem__edit_file vì server
 # `filesystem` để tool_tags rỗng (đã vá 2026-12-16).
 tool_tags = []
+# Under RBAC, only acknowledge untagged tools after auditing all of them as read-only.
+# allow_untagged = true
 
 # call_timeout_seconds: timeout cho MỘT lần gọi tool của server này. Bỏ trống => 60s.
 #   Cần cho tool chạy lâu thực sự (truy vấn SIEM, xuất báo cáo, quét hạ tầng): bị cắt ở
