@@ -220,6 +220,10 @@ agent. Mặc định là Multi. Các lượt đang chạy giữ chế độ lúc
 
 ## RBAC theo role
 
+Khi bật RBAC, mỗi `[[mcp_servers]]` phải khai báo `tool_tags`. Nếu muốn mở một server
+đã kiểm tra là chỉ đọc cho mọi role, đặt `allow_untagged = true` tường minh.
+Rà lại các server đang thiếu tag trước khi nâng cấp để Bean có thể khởi động.
+
 Trong cấu hình mẫu, `designer` phụ trách UI/UX và không có tag mặc định. `ops` phụ trách vận hành với `infra-read`. Các tool MCP không gắn tag vẫn có thể được mọi role gọi.
 
 `[agent.user_roles]` map identity (`web:admin`, `cli:local`, `telegram:<id>`,

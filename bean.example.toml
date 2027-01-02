@@ -678,17 +678,11 @@ command = "/usr/local/bin/some-mcp-server" # executable; không phải dòng she
 args = []
 # env = { APP_MODE = "production" }     # chỉ biến không bí mật; không ghi token vào config
 trust = false                           # false => Confirm; true chỉ sau khi audit server
-# M22 — tag RBAC áp cho MỌI tool của server này. Bỏ trống (mặc định) ⇒ mọi role đã
-# cấp quyền đều thấy, giữ hành vi cũ. Đặt ["infra-read"] cho server SIEM/CVE để chỉ
-# role `monitor` / `it-security` thấy tool đó.
-# CẢNH BÁO (K39, 2026-12-16): tool untagged thì MỌI role gọi được (RBAC: required
-# rỗng ⇒ true). Server có tool GHI (filesystem, postgres, …) bắt buộc gắn tag, ví dụ
-# tool_tags = ["dev-write"] — nếu không, role chỉ đọc (qa, monitor…) vẫn sửa được file
-# qua cửa MCP. Vụ thật: qa sửa file qua mcp__filesystem__edit_file vì server
-# `filesystem` để tool_tags rỗng (đã vá 2026-12-16).
-tool_tags = []
-# Under RBAC, only acknowledge untagged tools after auditing all of them as read-only.
-# allow_untagged = true
+# RBAC applies these tags to every tool exposed by this server.
+# Use tags appropriate for the server and grant them only to authorized roles.
+tool_tags = ["infra-read"]
+# For an audited read-only server intended for all roles, use tool_tags = []
+# and explicitly set allow_untagged = true.
 
 # call_timeout_seconds: timeout cho MỘT lần gọi tool của server này. Bỏ trống => 60s.
 #   Cần cho tool chạy lâu thực sự (truy vấn SIEM, xuất báo cáo, quét hạ tầng): bị cắt ở

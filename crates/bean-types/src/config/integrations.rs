@@ -55,7 +55,7 @@ pub struct McpServerConfig {
     /// `tool_tags` is empty and RBAC is enabled (K39 safeguard).
     ///
     /// Recommended only for strictly read-only servers. Leaving both `tool_tags`
-    /// empty and `allow_untagged = false` triggers a startup warning.
+    /// empty and `allow_untagged = false` is rejected when RBAC is enabled.
     #[serde(default)]
     pub allow_untagged: bool,
 }

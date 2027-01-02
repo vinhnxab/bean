@@ -137,7 +137,6 @@ pub async fn run(online: bool, config_path: Option<&Path>) -> anyhow::Result<i32
     let mut findings = Vec::new();
     check_permissions(config_path, &data_dir, &mut findings);
     check_misplaced_keys(&config, &data_dir, &mut findings);
-    check_mcp_tags(&config, &mut findings);
     check_shadowed_slots(&config, &data_dir, &mut findings);
     check_proxy_env(&mut findings);
     check_processes_and_port(&config, &mut findings);
@@ -262,13 +261,6 @@ fn check_permissions(config_path: Option<&Path>, data_dir: &Path, findings: &mut
 
 fn non_empty_secret(value: Option<&secrecy::SecretString>) -> bool {
     value.is_some_and(|key| !key.expose_secret().trim().is_empty())
-}
-
-fn check_mcp_tags(config: &Config, findings: &mut Vec<Finding>) {
-    for server in config.unacknowledged_mcp_servers() {
-        findings.push(Finding::warn(format!("K39: every role can call untagged MCP tools on {}", server.name))
-            .with_hint("Set tool_tags or explicitly acknowledge audited read-only tools with allow_untagged = true"));
-    }
 }
 
 fn check_misplaced_keys(config: &Config, _data_dir: &Path, findings: &mut Vec<Finding>) {
@@ -912,30 +904,6 @@ mod tests {
         assert_eq!(exit_code(&[Finding::ok("x")]), 0);
         assert_eq!(exit_code(&[Finding::ok("x"), Finding::warn("y")]), 2);
         assert_eq!(exit_code(&[Finding::warn("y"), Finding::error("z")]), 1);
-    }
-
-    #[test]
-    fn mcp_warning_requires_rbac_and_unacknowledged_empty_tags() {
-        let mut config = Config::default();
-        config
-            .mcp_servers
-            .push(toml::from_str("name='demo'\ncommand='demo'").unwrap());
-        let warnings = |config: &Config| {
-            let mut findings = Vec::new();
-            check_mcp_tags(config, &mut findings);
-            findings.len()
-        };
-        assert_eq!(warnings(&config), 0);
-        config
-            .agent
-            .user_roles
-            .insert("web:test".into(), "qa".into());
-        assert_eq!(warnings(&config), 1);
-        config.mcp_servers[0].allow_untagged = true;
-        assert_eq!(warnings(&config), 0);
-        config.mcp_servers[0].allow_untagged = false;
-        config.mcp_servers[0].tool_tags.push("dev-write".into());
-        assert_eq!(warnings(&config), 0);
     }
 
     #[test]

@@ -11,29 +11,6 @@ use super::validators::validate_origin_pattern;
 use super::*;
 
 impl Config {
-    /// Servers visible to every role without explicit acknowledgment (K39).
-    pub fn unacknowledged_mcp_servers(&self) -> impl Iterator<Item = &McpServerConfig> {
-        self.mcp_servers.iter().filter(|server| {
-            !self.agent.user_roles.is_empty()
-                && server.tool_tags.is_empty()
-                && !server.allow_untagged
-        })
-    }
-
-    /// Kiểm tra hai trường mới của `[[mcp_servers]]` — phía Bean là MCP **client**
-    /// (mục 16): `call_timeout_seconds` và `inherit_env`.
-    ///
-    /// Không lặp lại kiểm tra `name`/`command` — [`Self::validate_web_and_channels`]
-    /// đã làm việc đó (và với thông điệp riêng). Ở đây chỉ những gì **chỉ** trường mới
-    /// mới làm hỏng được.
-    ///
-    /// Chặn ở **tầng config** (nguyên tắc đã dùng cho `forbid_tags` M21.6) vì cả hai
-    /// lỗi dưới đây đều im lặng nếu để tới tầng spawn:
-    ///
-    /// * `call_timeout_seconds = 0` ⇒ `Duration::ZERO` ⇒ **mọi** tool call bị treo tức
-    ///   thì và trả về lỗi, model sẽ tưởng server hỏng rồi thử lại vô tận;
-    /// * tên biến sai trong `inherit_env` ⇒ `Command::env` **panic** — tệ hơn lỗi
-    ///   (`unwrap` trên dữ liệu bên ngoài, mục 22.11).
     pub(super) fn validate_mcp_servers(&self) -> Result<(), ConfigError> {
         for server in &self.mcp_servers {
             if let Some(seconds) = server.call_timeout_seconds
@@ -49,11 +26,16 @@ impl Config {
                 validate_inherited_env_name(&server.name, variable)?;
             }
         }
-        for server in self.unacknowledged_mcp_servers() {
-            tracing::warn!(
-                server = %server.name,
-                "MCP server has empty `tool_tags` while RBAC is enabled (K39); every role can call its tools. Set `tool_tags` to restrict access, or set `allow_untagged = true` if strictly read-only."
-            );
+        if !self.agent.user_roles.is_empty()
+            && let Some(server) = self
+                .mcp_servers
+                .iter()
+                .find(|server| server.tool_tags.is_empty() && !server.allow_untagged)
+        {
+            return Err(invalid(format!(
+                "MCP server `{}` needs tool_tags while RBAC is enabled. Use allow_untagged = true only for an audited read-only server.",
+                server.name
+            )));
         }
         Ok(())
     }

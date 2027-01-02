@@ -1731,3 +1731,16 @@ fn local_tinyasr_and_piper_require_the_selected_language_models() {
         .insert("en".into(), "en.onnx".into());
     assert!(config.voice_configured());
 }
+
+#[test]
+fn rbac_requires_mcp_tags_or_explicit_acknowledgment() {
+    let rbac =
+        "[agent.user_roles]\n'web:admin' = 'admin'\n[[roles]]\nname = 'admin'\ntool_tags = ['*']\n";
+    let (_dir, path) = write_config(&format!("{rbac}{}", mcp_client_server("")));
+    let error = Config::load(&path).expect_err("RBAC must reject implicit untagged access");
+    assert!(error.to_string().contains("needs tool_tags"), "{error}");
+    for declaration in ["tool_tags = ['dev-read']", "allow_untagged = true"] {
+        let (_dir, path) = write_config(&format!("{rbac}{}", mcp_client_server(declaration)));
+        Config::load(&path).expect("explicit MCP policy should load");
+    }
+}

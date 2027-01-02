@@ -123,22 +123,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-
-      - name: Build UI (web/dist)
-        working-directory: web
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-
       - name: Đọc pin toolchain từ rust-toolchain.toml (K33)
         id: rustpin-eval
         run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
@@ -151,7 +135,7 @@ jobs:
 
       # Mã thoát khác 0 khi có task fail — vạch chuẩn eval là cổng CI.
       - name: bean eval run --provider fake
-        run: cargo run --locked -p bean -- eval run --provider fake
+        run: cargo run --locked -p bean --no-default-features -- eval run --provider fake
 
   audit:
     name: audit
