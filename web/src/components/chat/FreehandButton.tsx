@@ -14,9 +14,9 @@ export function FreehandButton() {
       aria-pressed={enabled}
       title={t(enabled ? "voice.freehandDisable" : "voice.freehandEnable")}
       onClick={() => setFreehandEnabled(!enabled)}
-      className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-ink aria-pressed:bg-brand-wash aria-pressed:text-brand"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-ink aria-pressed:bg-brand-wash"
     >
-      <KeyboardIcon className="size-4" aria-hidden="true" />
+      <KeyboardIcon className={`size-4 ${enabled ? "text-live" : "text-destructive"}`} aria-hidden="true" />
     </button>
   );
 }
